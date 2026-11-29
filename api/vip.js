@@ -27,6 +27,8 @@ const iguales = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const J = o => JSON.stringify(o);
 
 // Dólar del día (USD→MXN) para pasar los precios en USD a pesos. Mercado en vivo; si falla, la última buena o USD_MXN_RESPALDO.
+// Piso del dólar para tus precios: nunca se calcula con menos de esto (por defecto 19.70; cámbialo con USD_MXN_MINIMO en Vercel, 0 = sin piso). Si el mercado sube, se usa el mercado.
+const MINIMO_TC = process.env.USD_MXN_MINIMO != null && process.env.USD_MXN_MINIMO !== '' ? (Number(process.env.USD_MXN_MINIMO) || 0) : 19.7;
 let _tc = null;
 async function tasaMXN(){
   if(_tc && Date.now() - _tc.t < 5 * 60000) return _tc;
@@ -35,18 +37,31 @@ async function tasaMXN(){
     try{
       const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/USDMXN=X?interval=1m&range=1d', { signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0' } });
       const j = await r.json(), m = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
-      if(m && m.regularMarketPrice > 5 && m.regularMarketPrice < 100){ _tc = { v: Number(m.regularMarketPrice), t: Date.now(), hora: m.regularMarketTime ? m.regularMarketTime * 1000 : Date.now(), fuente: 'mercado' }; return _tc; }
+      if(m && m.regularMarketPrice > 5 && m.regularMarketPrice < 100){ _tc = { v: Math.max(Math.round(Number(m.regularMarketPrice) * (1 + Math.max(0, Math.min(Number(process.env.USD_MXN_MARGEN_PCT) || 0, 20)) / 100) * 10000) / 10000, MINIMO_TC), t: Date.now(), hora: m.regularMarketTime ? m.regularMarketTime * 1000 : Date.now(), fuente: 'mercado' }; return _tc; }
     } finally { clearTimeout(t); }
   }catch(e){}
   if(_tc && Date.now() - _tc.t < 12 * 3600000) return _tc;
-  const f = Number(process.env.USD_MXN_RESPALDO) || 18.5;
-  return { v: f, t: Date.now(), hora: Date.now(), fuente: 'respaldo' };
+  const f = Number(process.env.USD_MXN_RESPALDO);
+  return f > 5 ? { v: f, t: Date.now(), hora: Date.now(), fuente: 'respaldo' } : null;   // sin dato fiable NO se inventa un dólar: no se cambia ningún precio
 }
 const cubos = new Map();
 function limite(clave, max, ms){
   const t = Date.now(), l = (cubos.get(clave) || []).filter(x => t - x < ms);
   if(l.length >= max){ cubos.set(clave, l); return true; }
   l.push(t); cubos.set(clave, l); if(cubos.size > 5000) cubos.clear(); return false;
+}
+
+// El MXN de los diamantes sigue al dólar: cada ~20 min (cuando alguien abre la tienda) se compara con el dólar de mercado y, si cambió más de 0.3%, se recalcula.
+let _sync = 0;
+async function sincronizarDolar(){
+  if(Date.now() - _sync < 20 * 60000) return; _sync = Date.now();
+  try{
+    const tc = await tasaMXN(); if(!tc || tc.fuente !== 'mercado') return;
+    const pr = await rest('vip_precios?precio_usd=not.is.null&select=precio_usd,precio_cliente&order=precio_usd.desc&limit=1');
+    const f = Array.isArray(pr.json) ? pr.json[0] : null; if(!f || !(Number(f.precio_usd) > 1)) return;
+    const implicito = Number(f.precio_cliente) / Number(f.precio_usd);
+    if(Math.abs(implicito / tc.v - 1) > 0.003) await rpc('vip_precios_aplicar_tc', { p_tc: Math.round(tc.v * 10000) / 10000, p_actor: 'auto-dolar' });
+  }catch(e){}
 }
 async function db(path, opts){
   const c = cfg(), ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 15000);
@@ -128,7 +143,7 @@ module.exports = async function handler(req, res){
         const pr = await rest('vip_precios?select=package_id,diamantes,nombre,precio_cliente,precio_vip,precio_usd,activo,orden,actualizada&order=orden.asc');
         if(pr.status >= 400 || !Array.isArray(pr.json)) return falla(pr);
         const tc = await tasaMXN();
-        return enviar(res, { ok: true, precios: pr.json, tc: { mxn: tc.v, hora: tc.hora, fuente: tc.fuente } });
+        return enviar(res, { ok: true, precios: pr.json, tc: tc ? { mxn: tc.v, hora: tc.hora, fuente: tc.fuente } : null });
       }
       // Guardar precios. Nuevo: { precios:[{package_id, usd}] } → el MXN se calcula aquí con el dólar de hoy. (Compatibilidad: { package_id, precio } en MXN.)
       if(a === 'admin_precios_guardar'){
@@ -140,6 +155,7 @@ module.exports = async function handler(req, res){
           if(!(pk > 0) || !(x && x.usd != null ? (u > 0 && u <= 5000) : (n > 0 && n <= 100000))) return enviar(res, { ok: false, code: 'valor', message: 'Cada precio debe ser un número mayor a 0' });
         }
         const tc = await tasaMXN();
+        if(!tc && lista.some(x => x && x.usd != null)) return enviar(res, { ok: false, code: 'tc', message: 'No se pudo leer el dólar de hoy. Intenta de nuevo en un momento.' });
         let guardados = 0; const salida = [];
         for(const x of lista){
           const pk = Math.floor(Number(x.package_id));
@@ -152,12 +168,13 @@ module.exports = async function handler(req, res){
           }
           guardados++;
         }
-        return enviar(res, { ok: true, guardados, precios: salida, tc: { mxn: tc.v, hora: tc.hora, fuente: tc.fuente } });
+        return enviar(res, { ok: true, guardados, precios: salida, tc: tc ? { mxn: tc.v, hora: tc.hora, fuente: tc.fuente } : null });
       }
       // Recalcular el MXN de todos los paquetes con el dólar de hoy
       if(a === 'admin_precios_tc'){
         if(limite('ptc|' + adm, 10, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
         const tc = await tasaMXN();
+        if(!tc) return enviar(res, { ok: false, code: 'tc', message: 'No se pudo leer el dólar de hoy. Intenta de nuevo en un momento.' });
         const r = await rpc('vip_precios_aplicar_tc', { p_tc: Math.round(tc.v * 10000) / 10000, p_actor: adm });
         if(r.status >= 400 || !r.json || !r.json.ok) return enviar(res, { ok: false, code: 'db', message: /does not exist|schema cache|Could not find/i.test(msgErr(r)) ? 'Falta ejecutar precios_usd.sql en Supabase.' : ('No se pudo aplicar: ' + (msgErr(r) || 'error')) });
         return enviar(res, { ok: true, paquetes: r.json.paquetes, tc: { mxn: tc.v, hora: tc.hora, fuente: tc.fuente } });
@@ -181,6 +198,7 @@ module.exports = async function handler(req, res){
     }
     // Los precios se pueden ver sin sesión (precios Cliente). Con sesión inválida también: nunca se muestra un precio VIP.
     if(a === 'precios'){
+      await sincronizarDolar();
       const r = await rpc('vip_precios_para', { p_user: p ? String(p.id) : null });
       if(r.status >= 400) return enviar(res, sinVip(r) ? { ok: false, code: 'sin_vip', message: 'Falta ejecutar vip.sql' } : { ok: false, code: 'db', message: 'No se pudieron leer los precios' });
       return enviar(res, r.json);
