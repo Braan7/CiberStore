@@ -7818,12 +7818,12 @@ var _diamSeleccionado = null;
 // ═══════════ RECARGAS AUTOMÁTICAS (Recargas América type=recharge) ═══════════
 // package_id = el ID de Recargas América | precio = costo USD × 20 (redondeado)
 var RECARGAS_AUTO = [
-  { package_id:351, catalog_id:5,  sku:'FFCH100Z',  nombre:'100 Diamantes + 10 Bono',      diamantes:110,   costoUSD:0.6650, precioUSD:0.7754, precioMXN:14.34, precio:14.34,   img:'img/diam-100.png'  },
-  { package_id:348, catalog_id:6,  sku:'FFCH310Z',  nombre:'310 Diamantes + 31 Bono',      diamantes:341,   costoUSD:1.9999, precioUSD:2.2642, precioMXN:42.01, precio:42.01,   img:'img/diam-310.png'  },
-  { package_id:350, catalog_id:7,  sku:'FFCH520Z',  nombre:'520 Diamantes + 52 Bono',      diamantes:572,   costoUSD:3.3955, precioUSD:3.5722, precioMXN:66.58, precio:66.58,   img:'img/diam-520.png'  },
-  { package_id:347, catalog_id:8,  sku:'FFCH1060Z', nombre:'1.060 Diamantes + 106 Bono',   diamantes:1166,  costoUSD:6.3089, precioUSD:6.5989, precioMXN:123.25, precio:123.25,  img:'img/diam-1060.png' },
-  { package_id:346, catalog_id:9,  sku:'FFCH2180Z', nombre:'2.180 Diamantes + 218 Bono',   diamantes:2398,  costoUSD:12.5203, precioUSD:12.8797, precioMXN:239.71, precio:239.71,  img:'img/diam-2180.png' },
-  { package_id:349, catalog_id:10, sku:'FFCH5600Z', nombre:'5.600 Diamantes + 560 Bono',   diamantes:6160,  costoUSD:31.8640, precioUSD:31.9529, precioMXN:597.17, precio:597.17,  img:'img/diam-5600.png' },
+  { package_id:351, catalog_id:5,  sku:'FFCH100Z',  nombre:'100 Diamantes + 10 Bono',      diamantes:110,   costoUSD:0.6650, precioUSD:0.6276, precioMXN:11.61, precio:11.61,   img:'img/diam-100.png'  },
+  { package_id:348, catalog_id:6,  sku:'FFCH310Z',  nombre:'310 Diamantes + 31 Bono',      diamantes:341,   costoUSD:1.9999, precioUSD:1.8834, precioMXN:34.84, precio:34.84,   img:'img/diam-310.png'  },
+  { package_id:350, catalog_id:7,  sku:'FFCH520Z',  nombre:'520 Diamantes + 52 Bono',      diamantes:572,   costoUSD:3.3955, precioUSD:3.1849, precioMXN:58.92, precio:58.92,   img:'img/diam-520.png'  },
+  { package_id:347, catalog_id:8,  sku:'FFCH1060Z', nombre:'1.060 Diamantes + 106 Bono',   diamantes:1166,  costoUSD:6.3089, precioUSD:5.9162, precioMXN:109.45, precio:109.45,  img:'img/diam-1060.png' },
+  { package_id:346, catalog_id:9,  sku:'FFCH2180Z', nombre:'2.180 Diamantes + 218 Bono',   diamantes:2398,  costoUSD:12.5203, precioUSD:11.739, precioMXN:217.17, precio:217.17,  img:'img/diam-2180.png' },
+  { package_id:349, catalog_id:10, sku:'FFCH5600Z', nombre:'5.600 Diamantes + 560 Bono',   diamantes:6160,  costoUSD:31.8640, precioUSD:29.885, precioMXN:552.87, precio:552.87,  img:'img/diam-5600.png' },
   { package_id:null, catalog_id:null, nombre:'11.200 Diamantes + 1.120 Bono', diamantes:12320, costoUSD:66.32, precio:1300, manual:true }
 ];
 // Precios de los diamantes: en USD (precioUSD) y en MXN (precioMXN) son FIJOS y salen de tu lista de precios.
@@ -19632,7 +19632,7 @@ function vipApi(action, extra, auth){
 /* ── PRECIOS DE DIAMANTES POR RANGO ── */
 function vipAplicarPrecios(){
   if(!VIP.precios || typeof RECARGAS_AUTO === 'undefined') return;
-  VIP.precios.forEach(function(p){ RECARGAS_AUTO.forEach(function(r){ if(Number(r.package_id) === Number(p.package_id)){ r.precioMXN = Number(p.precio); r.precio = Number(p.precio); } }); });
+  VIP.precios.forEach(function(p){ RECARGAS_AUTO.forEach(function(r){ if(Number(r.package_id) === Number(p.package_id)){ r.precioMXN = Number(p.precio); r.precio = Number(p.precio); if(p.precio_usd != null && Number(p.precio_usd) > 0) r.precioUSD = Number(p.precio_usd); } }); });
 }
 function vipRefrescarCatalogo(){
   try{ if(typeof renderDiamCatalogo === 'function' && vipEl('diam-grid')) renderDiamCatalogo(); }catch(e){}
@@ -21372,56 +21372,69 @@ function sistemaPintar(){
   h += '</div>';
   s.innerHTML = h;
 }
-/* ═══════════ PANEL ADMIN · PRECIOS DE DIAMANTES ═══════════
-   Cambias el precio de cada paquete aquí; se guarda en la base de datos (vip_precios) y la tienda lo toma al instante
-   (el servidor es quien cobra: el navegador no puede cambiar el monto). Precio único para todos. */
-var PRD = { filas:[], busy:false };
+/* ═══════════ PANEL ADMIN · PRECIOS DE DIAMANTES (en DÓLARES) ═══════════
+   Fijas el precio de cada paquete en USD; el MXN que se cobra = USD × dólar del día (lo calcula el servidor al guardar
+   o al pulsar "Aplicar dólar de hoy"). Se guarda en vip_precios y la tienda lo toma al instante. Precio único para todos. */
+var PRD = { filas:[], busy:false, tc:0 };
 function prdE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-function prdMXN(n){ return '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits:2, maximumFractionDigits:2 }); }
+function prdMXN(n){ return '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' MXN'; }
+function prdUSD(n){ return 'US$ ' + Number(n || 0).toFixed(4); }
 function prdCosto(pkg){ var c = null; try{ RECARGAS_AUTO.forEach(function(r){ if(Number(r.package_id) === Number(pkg) && r.costoUSD) c = r.costoUSD; }); }catch(e){} return c; }
-function prdFH(iso){ if(!iso) return '—'; try{ return new Date(iso).toLocaleString('es-MX', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'America/Mexico_City' }); }catch(e){ return '—'; } }
 function preciosAdmCargar(){
   var s = document.getElementById('adms-precios'); if(!s) return;
-  s.innerHTML = '<div class="prd-wrap"><div class="prd-nota">Precio único para todos los clientes. Aplica a las compras nuevas; los pedidos anteriores conservan el precio con el que se cobraron.</div><div id="prd-body" class="prd-v">Cargando…</div></div>';
+  s.innerHTML = '<div class="prd-wrap"><div class="prd-nota">Fija el precio de cada paquete en <b>dólares (USD)</b>. El MXN que se cobra se calcula con el dólar del día. Aplica a las compras nuevas; los pedidos anteriores conservan el precio con el que se cobraron.</div><div id="prd-body" class="prd-v">Cargando…</div></div>';
   vipAdmApi('admin_precios').then(function(r){
     var b = document.getElementById('prd-body'); if(!b) return;
-    if(!r || !r.ok){ if(r && r.code === 'sesion_invalida'){ return; } b.innerHTML = '<div class="prd-err">' + prdE((r && r.message) || 'No se pudo cargar') + (r && r.code === 'accion' ? '<br><small>Falta subir el api/vip.js actualizado a GitHub (y correr vip.sql en Supabase).</small>' : '') + '</div>'; return; }
-    PRD.filas = r.precios || [];
+    if(!r || !r.ok){ if(r && r.code === 'sesion_invalida'){ return; } b.innerHTML = '<div class="prd-err">' + prdE((r && r.message) || 'No se pudo cargar') + (r && r.code === 'accion' ? '<br><small>Falta subir el api/vip.js actualizado a GitHub.</small>' : '') + '</div>'; return; }
+    PRD.filas = r.precios || []; PRD.tc = (r.tc && r.tc.mxn > 0) ? Number(r.tc.mxn) : 0;
     if(!PRD.filas.length){ b.innerHTML = '<div class="prd-err">No hay paquetes en la base de datos. Ejecuta vip.sql en Supabase.</div>'; return; }
-    var rate = (typeof USD_MXN !== 'undefined' && USD_MXN > 0) ? USD_MXN : 0;
+    if(PRD.filas.some(function(p){ return p.precio_usd == null; })){ b.innerHTML = '<div class="prd-err">Falta ejecutar <b>precios_usd.sql</b> en Supabase (agrega los precios en dólares).</div>'; return; }
     b.className = '';
-    b.innerHTML = PRD.filas.map(function(p){
-      var costo = prdCosto(p.package_id), cmx = costo && rate ? costo * rate : null;
+    var hora = ''; try{ hora = r.tc && r.tc.hora ? new Date(r.tc.hora).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'America/Mexico_City' }) : ''; }catch(e){}
+    b.innerHTML = '<div class="prd-tc"><span>Dólar de hoy</span><b>1 USD = ' + (PRD.tc ? PRD.tc.toFixed(4) : '—') + ' MXN</b><small>' + (r.tc && r.tc.fuente === 'respaldo' ? '(valor de respaldo, no se pudo leer el mercado)' : (hora ? 'actualizado ' + prdE(hora) : '')) + '</small></div>'
+    + PRD.filas.map(function(p){
+      var costo = prdCosto(p.package_id);
       return '<div class="prd-c" data-pk="' + p.package_id + '"><div class="prd-top"><b>' + prdE(Number(p.diamantes).toLocaleString('es-MX')) + ' 💎</b><small>' + prdE(p.nombre) + ' · ID ' + p.package_id + '</small></div>'
-        + '<div class="prd-row"><label>Precio de venta (MXN)<input id="prd-' + p.package_id + '" type="number" inputmode="decimal" step="0.01" min="0.01" value="' + Number(p.precio_cliente).toFixed(2) + '" oninput="prdMargen(' + p.package_id + ')"></label>'
-        + '<div class="prd-g"><span>Costo proveedor</span><b>' + (costo ? 'US$ ' + Number(costo).toFixed(2) + (cmx ? ' ≈ ' + prdMXN(cmx) : '') : '—') + '</b><span>Ganancia estimada</span><b id="prd-m-' + p.package_id + '" data-c="' + (cmx || '') + '"></b><span>Actualizado</span><b>' + prdE(prdFH(p.actualizada)) + '</b></div></div></div>';
-    }).join('') + '<div class="prd-fl"><button type="button" class="prd-go" id="prd-save" onclick="prdGuardar()">Guardar todos los precios</button></div><div id="prd-msg" class="prd-nota"></div>'
-      + '<div class="prd-nota">La ganancia es una estimación con el tipo de cambio del día; el costo real lo cobra Central One.</div>';
+        + '<div class="prd-row"><label>Precio de venta (USD)<input id="prd-' + p.package_id + '" type="number" inputmode="decimal" step="0.0001" min="0.0001" value="' + Number(p.precio_usd).toFixed(4) + '" oninput="prdMargen(' + p.package_id + ')"></label>'
+        + '<div class="prd-g"><span>Se cobra en MXN</span><b id="prd-mx-' + p.package_id + '">' + prdMXN(p.precio_cliente) + '</b><span>Costo proveedor</span><b>' + (costo ? prdUSD(costo) : '—') + '</b><span>Ganancia estimada</span><b id="prd-m-' + p.package_id + '" data-c="' + (costo || '') + '"></b></div></div></div>';
+    }).join('') + '<div class="prd-fl"><button type="button" class="prd-go" id="prd-save" onclick="prdGuardar()">Guardar precios</button><button type="button" class="prd-sec" id="prd-tcb" onclick="prdAplicarTC()">Aplicar dólar de hoy</button></div><div id="prd-msg" class="prd-nota"></div>'
+      + '<div class="prd-nota">Los pesos se calculan al guardar. Si el dólar cambia mucho, pulsa «Aplicar dólar de hoy» para actualizar el MXN de todos los paquetes con los mismos precios en USD.</div>';
     PRD.filas.forEach(function(p){ prdMargen(p.package_id); });
   });
 }
 function prdMargen(pk){
-  var inp = document.getElementById('prd-' + pk), m = document.getElementById('prd-m-' + pk); if(!inp || !m) return;
+  var inp = document.getElementById('prd-' + pk), m = document.getElementById('prd-m-' + pk), mx = document.getElementById('prd-mx-' + pk); if(!inp || !m) return;
   var c = Number(m.getAttribute('data-c')), v = Number(inp.value);
+  if(mx && v > 0 && PRD.tc > 0) mx.textContent = '≈ ' + prdMXN(Math.round(v * PRD.tc * 100) / 100);
   if(!(c > 0) || !(v > 0)){ m.textContent = '—'; m.className = ''; return; }
-  var g = v - c; m.textContent = prdMXN(g) + ' (' + Math.round(g / v * 1000) / 10 + '%)'; m.className = g < 0 ? 'prd-mal' : 'prd-bien';
+  var g = v - c; m.textContent = prdUSD(g) + ' (' + Math.round(g / v * 1000) / 10 + '%)'; m.className = g < 0 ? 'prd-mal' : 'prd-bien';
+}
+function prdAplicarTC(){
+  if(PRD.busy) return;
+  if(!confirm('¿Recalcular el MXN de todos los paquetes con el dólar de hoy? Los precios en USD no cambian.')) return;
+  PRD.busy = true; var bt = document.getElementById('prd-tcb'); if(bt) bt.disabled = true;
+  vipAdmApi('admin_precios_tc').then(function(r){
+    PRD.busy = false; if(bt) bt.disabled = false; var msg = document.getElementById('prd-msg');
+    if(r && r.ok){ if(typeof showToast === 'function') showToast('MXN actualizado · 1 USD = ' + Number(r.tc.mxn).toFixed(2), 3500); preciosAdmCargar(); }
+    else if(msg){ msg.textContent = '✗ ' + ((r && r.message) || 'No se pudo aplicar'); }
+  });
 }
 function prdGuardar(){
   if(PRD.busy) return;
   var lista = [], mal = [];
-  PRD.filas.forEach(function(p){ var v = Number((document.getElementById('prd-' + p.package_id) || {}).value); if(!(v > 0)){ mal.push(p.diamantes); return; } if(Math.abs(v - Number(p.precio_cliente)) > 0.004) lista.push({ package_id:p.package_id, precio:Math.round(v * 100) / 100, d:p.diamantes }); });
+  PRD.filas.forEach(function(p){ var v = Number((document.getElementById('prd-' + p.package_id) || {}).value); if(!(v > 0)){ mal.push(p.diamantes); return; } if(Math.abs(v - Number(p.precio_usd)) > 0.00004) lista.push({ package_id:p.package_id, usd:Math.round(v * 10000) / 10000, d:p.diamantes }); });
   var msg = document.getElementById('prd-msg');
   if(mal.length){ if(msg) msg.textContent = '✗ Revisa el precio de: ' + mal.join(', ') + ' (debe ser mayor a 0).'; return; }
   if(!lista.length){ if(msg) msg.textContent = 'No cambiaste ningún precio.'; return; }
-  var neg = lista.filter(function(x){ var m = document.getElementById('prd-m-' + x.package_id); var c = m && Number(m.getAttribute('data-c')); return c > 0 && x.precio < c; });
-  if(neg.length && !confirm('⚠️ Estos precios quedan POR DEBAJO del costo estimado: ' + neg.map(function(x){ return x.d; }).join(', ') + '. ¿Guardar así?')) return;
+  var neg = lista.filter(function(x){ var m = document.getElementById('prd-m-' + x.package_id); var c = m && Number(m.getAttribute('data-c')); return c > 0 && x.usd < c; });
+  if(neg.length && !confirm('⚠️ Estos precios quedan POR DEBAJO del costo: ' + neg.map(function(x){ return x.d; }).join(', ') + '. ¿Guardar así?')) return;
   if(!confirm('¿Guardar ' + lista.length + ' precio(s) nuevo(s)? Se aplican de inmediato a las compras nuevas.')) return;
   PRD.busy = true; var bt = document.getElementById('prd-save'); if(bt) bt.disabled = true;
-  vipAdmApi('admin_precios_guardar', { precios:lista.map(function(x){ return { package_id:x.package_id, precio:x.precio }; }) }).then(function(r){
+  vipAdmApi('admin_precios_guardar', { precios:lista.map(function(x){ return { package_id:x.package_id, usd:x.usd }; }) }).then(function(r){
     PRD.busy = false; if(bt) bt.disabled = false; msg = document.getElementById('prd-msg');
     if(r && r.ok){
       // la tienda de este navegador también toma el precio nuevo
-      try{ lista.forEach(function(x){ RECARGAS_AUTO.forEach(function(a){ if(Number(a.package_id) === Number(x.package_id)){ a.precioMXN = x.precio; a.precio = x.precio; } }); }); }catch(e){}
+      try{ (r.precios || []).forEach(function(x){ RECARGAS_AUTO.forEach(function(a){ if(Number(a.package_id) === Number(x.package_id)){ a.precioUSD = x.usd; a.precioMXN = x.mxn; a.precio = x.mxn; } }); }); }catch(e){}
       if(typeof showToast === 'function') showToast('Precios guardados', 3000);
       preciosAdmCargar();
     } else if(msg){ msg.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); }

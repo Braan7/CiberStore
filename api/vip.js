@@ -11,6 +11,7 @@
 //   admin_resumen · admin_usuarios {q, rango, limit} · admin_detalle {user_id}
 //   admin_accion {user_id, accion:'activar'|'extender'|'desactivar', dias}
 //   admin_config {clave, valor} · admin_precio {package_id, cliente, vip}
+//   admin_precios · admin_precios_guardar {precios:[{package_id, usd}]} · admin_precios_tc   (precios en USD; MXN = USD × dólar del día)
 // Variables: SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY · ADMIN_* (las mismas del resto de la tienda)
 // ═════════════════════════════════════════════════════════════════
 'use strict';
@@ -24,6 +25,23 @@ const cfg = () => ({ url: String((process.env.SUPABASE_URL || process.env.NEXT_P
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 const iguales = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const J = o => JSON.stringify(o);
+
+// Dólar del día (USD→MXN) para pasar los precios en USD a pesos. Mercado en vivo; si falla, la última buena o USD_MXN_RESPALDO.
+let _tc = null;
+async function tasaMXN(){
+  if(_tc && Date.now() - _tc.t < 5 * 60000) return _tc;
+  try{
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 6000);
+    try{
+      const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/USDMXN=X?interval=1m&range=1d', { signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const j = await r.json(), m = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
+      if(m && m.regularMarketPrice > 5 && m.regularMarketPrice < 100){ _tc = { v: Number(m.regularMarketPrice), t: Date.now(), hora: m.regularMarketTime ? m.regularMarketTime * 1000 : Date.now(), fuente: 'mercado' }; return _tc; }
+    } finally { clearTimeout(t); }
+  }catch(e){}
+  if(_tc && Date.now() - _tc.t < 12 * 3600000) return _tc;
+  const f = Number(process.env.USD_MXN_RESPALDO) || 18.5;
+  return { v: f, t: Date.now(), hora: Date.now(), fuente: 'respaldo' };
+}
 const cubos = new Map();
 function limite(clave, max, ms){
   const t = Date.now(), l = (cubos.get(clave) || []).filter(x => t - x < ms);
@@ -107,22 +125,42 @@ module.exports = async function handler(req, res){
       }
       // Precios de diamantes (precio único: Cliente = VIP). Pestaña "Precios de diamantes" del panel.
       if(a === 'admin_precios'){
-        const pr = await rest('vip_precios?select=package_id,diamantes,nombre,precio_cliente,precio_vip,activo,orden,actualizada&order=orden.asc');
+        const pr = await rest('vip_precios?select=package_id,diamantes,nombre,precio_cliente,precio_vip,precio_usd,activo,orden,actualizada&order=orden.asc');
         if(pr.status >= 400 || !Array.isArray(pr.json)) return falla(pr);
-        return enviar(res, { ok: true, precios: pr.json });
+        const tc = await tasaMXN();
+        return enviar(res, { ok: true, precios: pr.json, tc: { mxn: tc.v, hora: tc.hora, fuente: tc.fuente } });
       }
+      // Guardar precios. Nuevo: { precios:[{package_id, usd}] } → el MXN se calcula aquí con el dólar de hoy. (Compatibilidad: { package_id, precio } en MXN.)
       if(a === 'admin_precios_guardar'){
         if(limite('pg|' + adm, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiados cambios seguidos, espera un momento' }, 429);
         const lista = Array.isArray(b.precios) ? b.precios.slice(0, 20) : [];
         if(!lista.length) return enviar(res, { ok: false, code: 'valor', message: 'No hay precios para guardar' });
-        for(const x of lista){ const n = Number(x && x.precio), pk = Math.floor(Number(x && x.package_id)); if(!(pk > 0) || !(n > 0) || n > 100000) return enviar(res, { ok: false, code: 'valor', message: 'Cada precio debe ser un número mayor a 0 (y menor a 100,000)' }); }
-        let guardados = 0;
         for(const x of lista){
-          const r = await rpc('vip_admin_precio', { p_package: Math.floor(Number(x.package_id)), p_cliente: Number(x.precio), p_vip: Number(x.precio), p_actor: adm });
-          if(r.status >= 400) return enviar(res, { ok: false, code: 'db', guardados, message: 'Se guardaron ' + guardados + '. Falló el paquete ' + x.package_id + ': ' + (msgErr(r) || 'error') });
+          const pk = Math.floor(Number(x && x.package_id)), u = Number(x && x.usd), n = Number(x && x.precio);
+          if(!(pk > 0) || !(x && x.usd != null ? (u > 0 && u <= 5000) : (n > 0 && n <= 100000))) return enviar(res, { ok: false, code: 'valor', message: 'Cada precio debe ser un número mayor a 0' });
+        }
+        const tc = await tasaMXN();
+        let guardados = 0; const salida = [];
+        for(const x of lista){
+          const pk = Math.floor(Number(x.package_id));
+          let r, mxn;
+          if(x.usd != null){ const u = Math.round(Number(x.usd) * 10000) / 10000; mxn = Math.round(u * tc.v * 100) / 100; r = await rpc('vip_admin_precio_usd', { p_package: pk, p_usd: u, p_mxn: mxn, p_actor: adm }); salida.push({ package_id: pk, usd: u, mxn }); }
+          else { mxn = Number(x.precio); r = await rpc('vip_admin_precio', { p_package: pk, p_cliente: mxn, p_vip: mxn, p_actor: adm }); salida.push({ package_id: pk, mxn }); }
+          if(r.status >= 400){
+            const m = msgErr(r); const falta = /vip_admin_precio_usd|precio_usd|does not exist|schema cache|Could not find/i.test(m);
+            return enviar(res, { ok: false, code: 'db', guardados, message: falta ? 'Falta ejecutar precios_usd.sql en Supabase.' : ('Se guardaron ' + guardados + '. Falló el paquete ' + pk + ': ' + (m || 'error')) });
+          }
           guardados++;
         }
-        return enviar(res, { ok: true, guardados });
+        return enviar(res, { ok: true, guardados, precios: salida, tc: { mxn: tc.v, hora: tc.hora, fuente: tc.fuente } });
+      }
+      // Recalcular el MXN de todos los paquetes con el dólar de hoy
+      if(a === 'admin_precios_tc'){
+        if(limite('ptc|' + adm, 10, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
+        const tc = await tasaMXN();
+        const r = await rpc('vip_precios_aplicar_tc', { p_tc: Math.round(tc.v * 10000) / 10000, p_actor: adm });
+        if(r.status >= 400 || !r.json || !r.json.ok) return enviar(res, { ok: false, code: 'db', message: /does not exist|schema cache|Could not find/i.test(msgErr(r)) ? 'Falta ejecutar precios_usd.sql en Supabase.' : ('No se pudo aplicar: ' + (msgErr(r) || 'error')) });
+        return enviar(res, { ok: true, paquetes: r.json.paquetes, tc: { mxn: tc.v, hora: tc.hora, fuente: tc.fuente } });
       }
       if(a === 'admin_precio'){
         const r = await rpc('vip_admin_precio', { p_package: Math.floor(Number(b.package_id)), p_cliente: Number(b.cliente), p_vip: Number(b.vip), p_actor: adm });
