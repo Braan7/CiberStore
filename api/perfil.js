@@ -69,9 +69,9 @@ function formatoReal(buf){
 async function aviso(userId, tipo, titulo, cuerpo){
   try{ await rest('notificaciones_cuenta', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: J({ user_id: userId, tipo, titulo, cuerpo }) }); }catch(e){}
 }
-async function borrarFotos(userId){
+async function borrarFotos(userId, conservar){
   const c = cfg();
-  try{ await db('/storage/v1/object/' + BUCKET, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: J({ prefixes: ['jpg', 'png', 'webp'].map(x => userId + '.' + x) }) }); }catch(e){}
+  try{ await db('/storage/v1/object/' + BUCKET, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: J({ prefixes: ['jpg', 'png', 'webp'].filter(x => x !== conservar).map(x => userId + '.' + x) }) }); }catch(e){}
   return c;
 }
 
@@ -103,13 +103,15 @@ module.exports = async function handler(req, res){
       if(!buf.length || buf.length > MAX_BYTES) return enviar(res, { ok: false, code: 'tamano', message: 'La imagen es demasiado grande (máximo ' + Math.round(MAX_BYTES / 1024) + ' KB)' });
       const tipo = formatoReal(buf);
       if(!tipo) return enviar(res, { ok: false, code: 'formato', message: 'El archivo no es una imagen válida (JPG, PNG o WEBP)' });
-      await borrarFotos(uid);                                   // una sola foto por cuenta: se retira la anterior (cualquier formato)
+      // Primero se SUBE la foto nueva; la anterior solo se retira cuando la nueva ya quedó guardada y asociada
+      // (antes se borraba primero: si la subida fallaba, la foto vieja se perdía y el perfil quedaba apuntando a un archivo inexistente)
       const ruta = uid + '.' + FORMATOS[tipo];
       const up = await db('/storage/v1/object/' + BUCKET + '/' + ruta, { method: 'POST', headers: { 'Content-Type': tipo, 'x-upsert': 'true', 'Cache-Control': 'max-age=3600' }, body: buf });
       if(up.status >= 400) return enviar(res, { ok: false, code: 'storage', message: 'No se pudo guardar la foto. ¿Ejecutaste perfil_cuenta.sql (crea el almacenamiento "avatares")?' });
       const url = c.url + '/storage/v1/object/public/' + BUCKET + '/' + ruta + '?v=' + Date.now().toString(36);
       const pr = await rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ avatar_url: url }) });
       if(pr.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'No se pudo asociar la foto a tu cuenta' });
+      await borrarFotos(uid, FORMATOS[tipo]);                   // una sola foto por cuenta: se retiran las de otros formatos
       return enviar(res, { ok: true, avatar_url: url });
     }
     if(a === 'foto_borrar'){

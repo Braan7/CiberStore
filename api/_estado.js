@@ -224,8 +224,10 @@ function grupoInv(lista){
   else if(c.no_disponible === lista.length) estado = 'no_disponible';
   else if(c.no_informado > 0 && c.sin_stock === 0) estado = 'no_informado';
   else estado = 'sin_stock';
-  const todasCant = lista.every(x => x.cantidad !== null && x.cantidad !== undefined);
-  return { estado, items: lista, disponibles: c.ok, total: lista.length, cantidad: todasCant ? lista.reduce((a, x) => a + x.cantidad, 0) : null };
+  const con = lista.filter(x => x.cantidad !== null && x.cantidad !== undefined), todasCant = con.length === lista.length;
+  const suma = con.reduce((a, x) => a + x.cantidad, 0), equiv = con.reduce((a, x) => a + x.cantidad * (x.unidades || 1), 0);
+  return { estado, items: lista, disponibles: c.ok, total: lista.length, cantidad: todasCant ? suma : null, informadas: con.length,
+    suma_informada: con.length ? suma : null, equivalente: con.length ? equiv : null, equivalente_completo: todasCant };
 }
 
 function construir(cfgv, ult, fallidos, nSond){
@@ -264,7 +266,7 @@ function construir(cfgv, ult, fallidos, nSond){
   const fall = fallidos ? fallidos.filter(x => x.n === 'verificar' || x.n === 'reembolsada').length : null;
   // Estado general (tarjetas de arriba)
   const sv = k => servicios.find(x => x.k === k), apis = servicios.filter(x => x.grupo === 'api' && x.estado !== 'no_configurado' && x.estado !== 'desconocido');
-  const inv = ult && ult.inv ? { diamantes: grupoInv(ult.inv.diamantes), cajas: grupoInv(ult.inv.cajas), fragmentos: grupoInv(ult.inv.fragmentos) } : null;
+  const inv = ult && ult.inv ? { diamantes: grupoInv(ult.inv.diamantes), cajas: grupoInv(ult.inv.cajas), fragmentos: grupoInv(ult.inv.fragmentos), muestra: ult.inv.muestra || null } : null;
   const bd = sv('bd'), tr = sv('transferencias');
   const estados = { ok: 0, aviso: 0, error: 0 }; apis.forEach(x => { estados[x.estado] = (estados[x.estado] || 0) + 1; });
   const generales = {

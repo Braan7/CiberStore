@@ -17,6 +17,7 @@
 // Variables: SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY · CO_API_KEY (entrega automática) · ADMIN_* · (opcional) TG_BOT_TOKEN + TG_CHAT_ID
 // ═════════════════════════════════════════════════════════════════
 'use strict';
+const BQ = require('./_bloqueo.js');
 const crypto = require('crypto');
 const S = require('./_sesion.js');
 const AL = require('./_alerta.js');
@@ -582,6 +583,8 @@ module.exports = async function handler(req, res){
     const p = Array.isArray(r0.json) ? r0.json[0] : null;
     if(!p || !p.password_hash || !iguales(h, p.password_hash)) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión' }, 401);
     const uid = String(p.id);
+    // Modo "solo admin": mientras esté activo (bloqueo_saldo.sql) nadie más gasta saldo
+    if((a === 'pagar' || a === 'likes_enviar' || a === 'lc_enviar') && await BQ.bloqueado(p.username)) return enviar(res, { ok: false, code: 'mantenimiento', message: BQ.MSG });
 
     // ── Venta de cuentas: acciones del cliente (sus propias cuentas) ──
     if(a.slice(0, 8) === 'cuentas_'){

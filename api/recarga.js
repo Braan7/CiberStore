@@ -25,6 +25,7 @@
 'use strict';
 
 const A = require('./_alerta.js');
+const BQ = require('./_bloqueo.js');
 const BASE = (process.env.CO_BASE || 'https://portal.centraloneglobal.com/api/v1').replace(/\/+$/, '');
 const TOL = Number(process.env.CO_TOLERANCIA || 0.35);
 const LIM_DIA = Number(process.env.CO_LIMITE_DIA_USD || 40);
@@ -445,6 +446,7 @@ module.exports = async function handler(req, res){
     if(limite(ip, 'c', 20)) return enviar(res, NO_HECHO('Demasiadas compras seguidas, espera un momento', 'ENDPOINT_DISABLED'));
 
     const u = await usuarioValido(cliente); if(!u.ok) return enviar(res, NO_HECHO(u.motivo, 'ENDPOINT_DISABLED'));
+    if(await BQ.bloqueado(cliente)) return enviar(res, NO_HECHO(BQ.MSG, 'ENDPOINT_DISABLED'));
     const c = await catalogo(); if(!c.ok){ await vigilarProveedor(c, 0); return enviar(res, NO_HECHO('Proveedor no disponible', 'ENDPOINT_DISABLED')); }
     const d = elegir(c.items); if(d.error) return enviar(res, NO_HECHO(d.error));
     armarTarget.falta = []; const tg = rbx ? undefined : armarTarget(d.item, pid); if(!rbx && !tg) return enviar(res, NO_HECHO('El proveedor pide datos que no se pueden completar (' + armarTarget.falta.join(', ') + ')'));

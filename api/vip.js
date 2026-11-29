@@ -14,6 +14,7 @@
 // Variables: SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY · ADMIN_* (las mismas del resto de la tienda)
 // ═════════════════════════════════════════════════════════════════
 'use strict';
+const BQ = require('./_bloqueo.js');
 const crypto = require('crypto');
 const S = require('./_sesion.js');
 
@@ -155,6 +156,7 @@ module.exports = async function handler(req, res){
       return enviar(res, Object.assign({}, r.json, { saldo: Number(p.saldo) || 0 }));
     }
     if(a === 'comprar'){
+      if(await BQ.bloqueado(p.username)) return enviar(res, { ok: false, code: 'mantenimiento', message: BQ.MSG });
       if(p.banned) return enviar(res, { ok: false, code: 'suspendida', message: 'Tu cuenta está suspendida. Contacta a soporte.' });
       const idem = String(b.idem || '');
       if(!/^[A-Za-z0-9_-]{8,100}$/.test(idem)) return enviar(res, { ok: false, code: 'solicitud', message: 'Solicitud inválida. Recarga la página.' });
