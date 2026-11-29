@@ -16128,12 +16128,7 @@ function rk2Montar(){
   w.insertAdjacentHTML('beforeend',
     '<section class="rk2-sec" id="rk-premios" aria-labelledby="rk-premios-h"><h3 class="rk-h" id="rk-premios-h">🎁 Premios del mes</h3>'
     + '<p class="rk-info" id="rk-premios-info"></p><div class="rk2-premios" id="rk-premios-lista"><div class="rk-vacio">Cargando…</div></div></section>'
-    + '<section class="rk2-sec" id="rk-gastos" aria-labelledby="rk-gastos-h"><h3 class="rk-h" id="rk-gastos-h">💰 Estadísticas de compras y gastos</h3>'
-    + '<p class="rk-info">Clientes que más han gastado en recargas de diamantes completadas. Toca una fila para ver su última recarga.</p>'
-    + '<div class="rk-tabs" id="rg-tabs" role="tablist" aria-label="Periodo de las estadísticas"></div>'
-    + '<div class="rg-head" aria-hidden="true"><span>#</span><span>Usuario</span><span>Recargas</span><span>Total gastado</span><span>Diamantes</span><span>Última recarga</span></div>'
-    + '<div class="rg-lista" id="rg-lista" aria-live="polite"><div class="rk-vacio">Cargando…</div></div>'
-    + '<p class="rk-nota">Montos en pesos mexicanos. Solo suman recargas de diamantes completadas; las rechazadas, reembolsadas o anuladas no cuentan. Algunas recargas anteriores a este registro no guardaron su monto y aparecen como «sin monto».</p></section>');
+    );
 }
 function rk2RenderPremios(){
   var c = document.getElementById('rk-premios-lista'), info = document.getElementById('rk-premios-info'); if(!c) return;
@@ -20161,8 +20156,8 @@ function paGuardarEq(d){
 /* ═══════════ RANKINGS POR PRODUCTO: PASES · FRAGMENTOS · CAJAS ═══════════
    Va debajo del ranking de diamantes (no lo modifica). Datos: ranking_productos.sql (compras con saldo, sin reembolsos).
    Si el SQL aún no está instalado, la sección muestra un aviso y todo lo demás sigue igual. */
-var RKP = { g:'pase', per:'historico', seq:0, ini:false, t:0 };
-var RKP_GR = [ { id:'pase', n:'Pases', u:'pases', u1:'pase' }, { id:'fragmento', n:'Fragmentos', u:'fragmentos', u1:'fragmento' }, { id:'caja', n:'Cajas', u:'cajas', u1:'caja' } ];
+var RKP = { g:'fragmento', per:'historico', seq:0, ini:false, t:0 };
+var RKP_GR = [ { id:'fragmento', n:'Fragmentos', u:'fragmentos', u1:'fragmento' }, { id:'caja', n:'Cajas', u:'cajas', u1:'caja' } ];
 var RKP_PER = [ { id:'historico', n:'Histórico' }, { id:'dia', n:'Hoy' }, { id:'semana', n:'Semana' }, { id:'mes', n:'Mes' } ];
 function rkpE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function rkpN(n){ return (Number(n) || 0).toLocaleString('es-MX'); }
@@ -20267,7 +20262,7 @@ var SBX_GRUPOS = [
   { id:'juegos',  t:'Juegos y recargas', ic:'game',   items:[ ['ni-freefire','Diamantes y más'], ['ni-cuentas','Venta de cuentas'], ['ni-recargas','Recargas y pines'], ['ni-giftcards','Tarjetas de regalo'] ] },
   { id:'serv',    t:'Servicios',         ic:'bolt',   items:[ ['ni-likes','Likes para tu cuenta'], ['ni-api',''] ] },
   { id:'otras',   t:'Otras cosas',       ic:'grid',   items:[ ['ni-tarjetas',''], ['ni-niveles','Subidas de nivel'] ] },
-  { id:'ayuda',   t:'Comunidad y ayuda', ic:'help',   items:[ ['ni-ranking','Top compradores'], ['ni-soporte','Te ayudamos'], ['ni-faq','Preguntas frecuentes'], ['ni-estado','Estado del servicio'], ['ni-creadores',''], ['ni-sobre',''] ] }
+  { id:'ayuda',   t:'Comunidad y ayuda', ic:'help',   items:[ ['ni-ranking','Top compradores'], ['ni-soporte','Te ayudamos'], ['ni-discord','Únete a la comunidad'], ['ni-faq','Preguntas frecuentes'], ['ni-estado','Estado del servicio'], ['ni-creadores',''], ['ni-sobre',''] ] }
 ];
 var SBX = { hecho:false, abiertos:null };
 function sbxEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -22046,6 +22041,7 @@ function ldAplicar(){
   var h = document.getElementById('page-home'); if(!h) return;
   var guest = (typeof authSession === 'undefined') || !authSession;
   h.classList.toggle('ld-guest', !!guest);
+  try{ hnBody(); }catch(e){}
 }
 function ldCuenta(tab){ if(typeof showAuthModal === 'function'){ showAuthModal(); if(typeof authTab === 'function') authTab(tab); } }
 function ldIr(id){ var e = document.getElementById(id); if(e && e.scrollIntoView) e.scrollIntoView({ behavior:'smooth', block:'start' }); }
@@ -22066,7 +22062,7 @@ function ldGo(pagina, sub){
 /* Inicio: sin hamburguesa ni buscador; helpers del nuevo Inicio */
 function hnIr(id){ var e = document.getElementById(id); if(e && e.scrollIntoView) e.scrollIntoView({ behavior:'smooth', block:'start' }); }
 function hnGo(pagina, sub){ ldGo(pagina, sub); }
-function hnBody(){ var h = document.getElementById('page-home'); document.body.classList.toggle('cs-inicio', !!(h && h.classList.contains('active'))); }
+function hnBody(){ var h = document.getElementById('page-home'); var ini = !!(h && h.classList.contains('active')); document.body.classList.toggle('cs-inicio', ini); document.body.classList.toggle('cs-visita', ini && ((typeof authSession === 'undefined') || !authSession)); }
 (function(){
   if(typeof goPage === 'function'){ var _g2 = goPage; goPage = function(){ var r = _g2.apply(this, arguments); try{ hnBody(); }catch(e){} return r; }; window.goPage = goPage; }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hnBody); else hnBody();
