@@ -19571,6 +19571,7 @@ function osaCargar(){
         + '<div class="dp-g"><span>Producto</span><b>' + osaE(prod) + '</b><span>IDs destino</span><b>' + ids.map(osaE).join(', ') + '</b><span>Método de pago</span><b>Saldo CiberStore</b><span>ID transacción</span><b>' + osaE(o.codigo) + ' · ' + osaE(String(o.idem || '').slice(0, 14)) + '</b><span>Entrega</span><b>' + o.entregadas + ' entregadas · ' + o.pendientes + ' pendientes · ' + o.reembolsadas + ' reembolsadas</b></div>'
         + o.items.map(function(i){ var ver = i.estado === 'verificar';
           return '<div class="dp-g" style="margin:0 0 .35rem;border-top:1px solid rgba(255,255,255,.06);padding-top:.35rem"><span>' + osaE(i.nombre) + ' · ' + osaE(i.ff_id) + '</span><b>' + osaE(OSA_FASE[i.fase] || i.fase) + (i.error ? ' · ' + osaE(i.error) : '') + '</b></div>'
+            + (!ver && i.entrega === 'manual' && i.fase !== 'entregado' && i.fase !== 'reembolsado' ? '<div class="dp-fl"><button type="button" onclick="osaFase(' + i.id + ',\'preparando\')">Preparando</button><button type="button" onclick="osaFase(' + i.id + ',\'en_proceso\')">En proceso</button><button type="button" onclick="osaAccion(' + i.id + ',\'entregada\')">✅ Entregado</button><button type="button" onclick="osaAccion(' + i.id + ',\'reembolsar\')">❌ Cancelar y reembolsar</button></div>' : '')
             + (ver ? '<div class="dp-fl"><button type="button" onclick="osaAccion(' + i.id + ',\'entregada\')">Marcar entregada</button><button type="button" onclick="osaAccion(' + i.id + ',\'reembolsar\')">Reembolsar al saldo</button>' + (i.grupo === 'robux' ? '<button type="button" onclick="osaCodigo(' + i.id + ')">Poner código PIN</button>' : '') + '</div>' : ''); }).join('') + '</div>';
     }).join('');
   });
@@ -19581,10 +19582,14 @@ function osaCodigo(id){
   OSA.busy = true;
   osaApi('admin_item', { item_id:id, accion:'codigo', codigo:c }).then(function(r){ OSA.busy = false; if(typeof showToast === 'function') showToast(r && r.ok ? 'Código entregado al cliente' : ((r && r.message) || 'Error'), 3500); osaCargar(); });
 }
+function osaFase(id, fase){
+  if(OSA.busy) return; OSA.busy = true;
+  osaApi('admin_item', { item_id:id, accion:'fase', fase:fase }).then(function(r){ OSA.busy = false; if(typeof showToast === 'function') showToast(r && r.ok ? 'Listo' : ((r && r.message) || 'Error'), 2500); osaCargar(); });
+}
 function osaFiltro(f){ OSA.filtro = f; osaCargar(); }
 function osaAccion(id, accion){
   if(OSA.busy) return;
-  if(!confirm(accion === 'reembolsar' ? '¿Reembolsar esta unidad al saldo del usuario? Solo se hace una vez.' : '¿Confirmas que esta unidad SÍ fue entregada?')) return;
+  if(!confirm(accion === 'reembolsar' ? '¿Cancelar y reembolsar esta unidad al saldo del usuario? Solo se hace una vez.' : '¿Confirmas que esta unidad SÍ fue entregada?')) return;
   OSA.busy = true;
   osaApi('admin_item', { item_id:id, accion:accion }).then(function(r){ OSA.busy = false; if(typeof showToast === 'function') showToast(r && r.ok ? 'Listo' : ((r && r.message) || 'Error'), 3000); var au = document.getElementById('osa-aud'), hab = au && au.innerHTML; osaCargar(); if(hab && r && r.ok){ setTimeout(function(){ osaAuditar(3); }, 400); } });
 }

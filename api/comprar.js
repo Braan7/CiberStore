@@ -500,7 +500,7 @@ module.exports = async function handler(req, res){
       }
       if(a === 'admin_item'){
         const id = Number(b.item_id); if(!(id > 0)) return enviar(res, { ok: false, code: 'solicitud', message: 'Unidad inválida' });
-        const ri = await rest('ordenes_saldo_items?id=eq.' + id + '&select=id,orden_id,estado,pedido_id,nombre,precio,ff_id'); const it = Array.isArray(ri.json) && ri.json[0];
+        const ri = await rest('ordenes_saldo_items?id=eq.' + id + '&select=id,orden_id,estado,pedido_id,nombre,precio,ff_id,entrega'); const it = Array.isArray(ri.json) && ri.json[0];
         if(!it) return enviar(res, { ok: false, code: 'no_existe', message: 'No existe esa unidad' });
         if(b.accion === 'reembolsar'){
           if(it.estado === 'reembolsada') return enviar(res, { ok: false, code: 'ya', message: 'Esa unidad ya fue reembolsada' });
@@ -549,6 +549,16 @@ module.exports = async function handler(req, res){
           const r = await rpc('checkout_item_resultado', { p_item: id, p_estado: 'completada', p_ref: null, p_error: 'Confirmada por ' + adm });
           if(r.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'No se pudo actualizar: ' + msgErr(r) });
           await pedidoEstado(it.pedido_id, 'completado');
+          return enviar(res, { ok: true });
+        }
+        // Entrega manual: pasar la unidad a "Preparando" / "En proceso" (lo que ve el cliente en Mis Compras)
+        if(b.accion === 'fase'){
+          const f = ({ preparando: 'procesando', en_proceso: 'enviado' })[b.fase];
+          if(!f) return enviar(res, { ok: false, code: 'solicitud', message: 'Estado inválido' });
+          if(it.estado === 'reembolsada') return enviar(res, { ok: false, code: 'ya', message: 'Esa unidad ya fue reembolsada' });
+          if(it.entrega !== 'manual' || !it.pedido_id) return enviar(res, { ok: false, code: 'grupo', message: 'Solo las entregas manuales se mueven así.' });
+          if(it.estado === 'completada') return enviar(res, { ok: false, code: 'ya', message: 'Esa unidad ya está entregada' });
+          await pedidoEstado(it.pedido_id, f);
           return enviar(res, { ok: true });
         }
         return enviar(res, { ok: false, code: 'accion', message: 'Acción desconocida' });
