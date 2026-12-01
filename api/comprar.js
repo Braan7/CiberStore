@@ -110,16 +110,37 @@ function armar(o, items, peds){
 // ── Productos AGOTADOS por falla del proveedor: si al entregar el proveedor dice que no hay stock (o Lojaff manda error), la tienda deja de vender ese producto
 //    hasta que pase la ventana de reintento (AGOTADO_MIN, 10 min por defecto: entonces se deja pasar UNA compra de prueba; si falla, se bloquea otros 10 min) o el admin lo reabra.
 //    Se guarda en estado_config (clave "agotado:<srv>") para que valga en todas las instancias; si esa tabla no existe, queda en memoria. ──
-const AGOTADO_MS = Math.max(1, Number(process.env.AGOTADO_MIN) || 10) * 60000;
+const AGOTADO_MS = Math.max(1, Number(process.env.AGOTADO_MIN) || 3) * 60000;
 const RX_SINSTOCK = /stock|agotad|out of|sold out|unavailable|no disponible|existencia|inventory/i;
+// El bloqueo se DEDUCE de la base de datos (últimas unidades de cada producto automático), así vale en todas las instancias de Vercel aunque no exista la tabla estado_config.
+const RX_FALLA = /stock|agotad|out of|sold out|unavailable|no disponible|existencia|inventory|HTTP 5\d\d|bad gateway|inesperada|contactar|no respond|timeout|tiempo agotado|cortó/i;
 async function agotadoMapa(forzar){
   const mem = global.__agot = global.__agot || { t: 0, v: {} };
   if(!forzar && Date.now() - mem.t < 8000) return mem.v;
+  const v = {};
   try{
-    const r = await rest('estado_config?clave=like.agotado:*&select=clave,valor');
-    if(r.status < 400 && Array.isArray(r.json)){ const v = {}; r.json.forEach(x => { try{ const o = JSON.parse(x.valor); if(o && o.hasta) v[String(x.clave).slice(8)] = o; }catch(e){} }); Object.keys(mem.loc || {}).forEach(k => { if(!v[k]) v[k] = mem.loc[k]; }); mem.v = v; mem.t = Date.now(); return v; }
+    const [r, rb, ri] = await Promise.all([
+      rest('estado_config?clave=like.agotado:*&select=clave,valor').catch(() => ({ status: 500 })),
+      rest('estado_config?clave=like.reabierto:*&select=clave,valor').catch(() => ({ status: 500 })),
+      process.env.AGOTADO_DERIVAR === '0' ? Promise.resolve({ status: 500 }) : rest('ordenes_saldo_items?entrega=eq.auto&actualizada=gte.' + encodeURIComponent(new Date(Date.now() - AGOTADO_MS).toISOString()) + '&order=actualizada.desc&limit=120&select=id,srv,estado,error,actualizada').catch(() => ({ status: 500 }))
+    ]);
+    const reab = Object.assign({}, mem.reab || {});
+    if(rb.status < 400 && Array.isArray(rb.json)) rb.json.forEach(x => { const t = Number(x.valor); if(t) reab[String(x.clave).slice(10)] = Math.max(reab[String(x.clave).slice(10)] || 0, t); });
+    if(r.status < 400 && Array.isArray(r.json)) r.json.forEach(x => { try{ const o = JSON.parse(x.valor); if(o && o.hasta) v[String(x.clave).slice(8)] = o; }catch(e){} });
+    Object.keys(mem.loc || {}).forEach(k => { if(!v[k]) v[k] = mem.loc[k]; });
+    if(ri.status < 400 && Array.isArray(ri.json)){
+      const visto = {};
+      ri.json.forEach(x => {   // la más reciente de cada producto decide: si fue falla del proveedor → bloqueado; si se entregó → abierto
+        if(!x.srv || visto[x.srv]) return; visto[x.srv] = 1;
+        const t = Date.parse(x.actualizada) || 0;
+        if(t <= (reab[x.srv] || 0)) return;
+        if(['reembolsada', 'rechazada', 'verificar'].indexOf(x.estado) >= 0 && RX_FALLA.test(String(x.error || ''))) v[x.srv] = { hasta: t + AGOTADO_MS, t: t, motivo: String(x.error || '').slice(0, 160), auto: true };
+        else if(x.estado === 'completada' || x.estado === 'enviada') delete v[x.srv];
+      });
+    }
+    Object.keys(v).forEach(k => { if(v[k].t && v[k].t <= (reab[k] || 0)) delete v[k]; });
   }catch(e){}
-  mem.v = Object.assign({}, mem.loc || {}); mem.t = Date.now(); return mem.v;
+  mem.v = v; mem.t = Date.now(); return v;
 }
 async function agotadoMarcar(srv, motivo){
   if(!srv) return; const mem = global.__agot = global.__agot || { t: 0, v: {} }, o = { hasta: Date.now() + AGOTADO_MS, t: Date.now(), motivo: String(motivo || '').slice(0, 160) };
@@ -128,6 +149,8 @@ async function agotadoMarcar(srv, motivo){
 }
 async function agotadoQuitar(srv){
   const mem = global.__agot = global.__agot || { t: 0, v: {} }; if(mem.loc) delete mem.loc[srv]; if(mem.v) delete mem.v[srv];
+  mem.reab = mem.reab || {}; mem.reab[srv] = Date.now();
+  try{ await rest('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J([{ clave: 'reabierto:' + srv, valor: String(Date.now()), actualizada: new Date().toISOString() }]) }); }catch(e){}
   try{ await rest('estado_config?clave=eq.' + encodeURIComponent('agotado:' + srv), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); }catch(e){}
   mem.t = 0;
 }
