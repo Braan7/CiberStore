@@ -92,10 +92,10 @@ function faseItem(i, ped){
   if(i.entrega === 'manual') return (ped && PED[ped.estado]) || 'recibido';
   return ({ pendiente: 'recibido', procesando: 'preparando', enviada: 'en_proceso', completada: 'entregado', verificar: 'verificar' })[i.estado] || 'recibido';
 }
-function armar(o, items, peds){
+function armar(o, items, peds, adm){
   const its = items.filter(i => i.orden_id === o.id).map(i => {
     const p = i.pedido_id ? peds[String(i.pedido_id)] : null;
-    return { id: i.id, clave: i.clave, nombre: i.nombre, grupo: i.grupo, img: i.img, entrega: i.entrega, precio: Number(i.precio), ff_id: i.ff_id, estado: i.estado, fase: faseItem(i, p), error: i.error || null, actualizada: i.actualizada, ref: i.ref_rbx || null, codigos: (i.grupo === 'robux' && i.proveedor && Array.isArray(i.proveedor.codigos) && i.proveedor.codigos.length) ? i.proveedor.codigos : null };
+    return { id: i.id, clave: i.clave, nombre: i.nombre, grupo: i.grupo, img: i.img, entrega: i.entrega, precio: Number(i.precio), ff_id: i.ff_id, estado: i.estado, fase: faseItem(i, p), error: adm ? (i.error || null) : paraCliente(i.error), actualizada: i.actualizada, ref: i.ref_rbx || null, codigos: (i.grupo === 'robux' && i.proveedor && Array.isArray(i.proveedor.codigos) && i.proveedor.codigos.length) ? i.proveedor.codigos : null };
   });
   const act = its.filter(i => i.fase !== 'reembolsado'), ent = act.filter(i => i.fase === 'entregado').length;
   let fase = 'recibido';
@@ -114,6 +114,14 @@ const AGOTADO_MS = Math.max(1, Number(process.env.AGOTADO_MIN) || 3) * 60000;
 const RX_SINSTOCK = /stock|agotad|out of|sold out|unavailable|no disponible|existencia|inventory/i;
 // El bloqueo se DEDUCE de la base de datos (últimas unidades de cada producto automático), así vale en todas las instancias de Vercel aunque no exista la tabla estado_config.
 const RX_FALLA = /stock|agotad|out of|sold out|unavailable|no disponible|existencia|inventory|HTTP 5\d\d|bad gateway|inesperada|contactar|no respond|timeout|tiempo agotado|cortó/i;
+// ── Lo que ve el CLIENTE nunca nombra a los proveedores ni da detalles técnicos: cualquier falla del proveedor se muestra como "sin stock por este momento". El admin sí ve el texto real. ──
+const RX_PROV = /loja\s?ff|central\s?one|centralone|volsever|autolikes\w*|likes?\s?api|recargas\s?am[eé]rica|proveedor/i;
+function paraCliente(msg){
+  if(msg == null || msg === '') return null;
+  const t = String(msg);
+  if(RX_FALLA.test(t) || RX_PROV.test(t)) return 'Sin stock por este momento. Intenta más tarde.';
+  return t.replace(/\(?\s*HTTP\s*\d+\s*\)?/gi, '').replace(/\s*\(reembolsada por [^)]*\)/gi, '').trim() || 'Sin stock por este momento. Intenta más tarde.';
+}
 async function agotadoMapa(forzar){
   const mem = global.__agot = global.__agot || { t: 0, v: {} };
   if(!forzar && Date.now() - mem.t < 8000) return mem.v;
@@ -487,7 +495,7 @@ module.exports = async function handler(req, res){
         if(x.error) return enviar(res, { ok: false, code: 'db', message: 'Falta ejecutar checkout_saldo.sql en Supabase' });
         const filas = [];
         x.os.forEach(o => {
-          const ar = armar(o, x.items, x.peds);
+          const ar = armar(o, x.items, x.peds, true);
           ar.items.filter(i => i.grupo === 'pase').forEach(i => filas.push({ item_id: i.id, orden: ar.codigo, usuario: o.username, ff_id: i.ff_id, producto: i.nombre, precio: i.precio, creada: o.creada, actualizada: i.actualizada, fase: i.fase, estado: i.estado, entrega: i.entrega, error: i.error }));
         });
         filas.sort((p, q) => String(q.creada).localeCompare(String(p.creada)) || q.item_id - p.item_id);
@@ -568,7 +576,7 @@ module.exports = async function handler(req, res){
         const lim = Math.max(1, Math.min(200, Number(b.limit) || 60));
         const x = await cargarOrdenes('id=gt.0' + est, '&limit=' + lim);
         if(x.error) return enviar(res, { ok: false, code: 'db', message: 'Falta ejecutar checkout_saldo.sql en Supabase' });
-        return enviar(res, { ok: true, ordenes: x.os.map(o => Object.assign(armar(o, x.items, x.peds), { usuario: o.username, user_id: o.user_id, idem: o.idem })) });
+        return enviar(res, { ok: true, ordenes: x.os.map(o => Object.assign(armar(o, x.items, x.peds, true), { usuario: o.username, user_id: o.user_id, idem: o.idem })) });
       }
       // Auditoría: compara las unidades "completadas" con lo que dice el proveedor ahora (por si devolvió el saldo después)
       if(a === 'admin_auditar'){
@@ -1079,7 +1087,7 @@ module.exports = async function handler(req, res){
           // no se pudo guardar el resultado: queda "procesando" y se reintentará con la MISMA llave (el proveedor no entrega dos veces)
           telegram('🔥 <b>OS' + oid + ' · no se pudo guardar el resultado</b>\n' + esc(item.nombre) + ' → ID ' + esc(item.ff_id) + '\nResultado: ' + est + ' · ' + esc(err || '') + '\nLlave: ' + llave);
         } else {
-          await pedidoEstado(ped, PEDIDO_EST[est] || 'procesando', est === 'rechazada' ? 'Reembolsado a tu saldo: ' + (err || '') : (est === 'verificar' ? 'En verificación por el equipo' : null));
+          await pedidoEstado(ped, PEDIDO_EST[est] || 'procesando', est === 'rechazada' ? 'Reembolsado a tu saldo: ' + (paraCliente(err) || '') : (est === 'verificar' ? 'En verificación por el equipo' : null));
           if(est === 'rechazada' && pr && pr.sin_stock) telegram('📦 <b>SIN STOCK · OS' + oid + ' reembolsada automáticamente</b>\n👤 ' + esc(p.username) + '\n🎁 ' + esc(item.nombre) + ' → ID ' + esc(item.ff_id) + '\n❗ ' + esc(err) + (pr.detalle ? '\n' + esc(pr.detalle) : '') + '\nLojaff no pudo enviar el pase (cuentas/stock agotados o caído). El saldo ya volvió al cliente. Recarga o revisa tu billetera/cuentas en lojaff.com.');
           else if(est === 'rechazada') telegram('↩️ <b>OS' + oid + ' · unidad rechazada y reembolsada</b>\n👤 ' + esc(p.username) + '\n🎁 ' + esc(item.nombre) + ' → ID ' + esc(item.ff_id) + '\n❗ ' + esc(err));
           if(est === 'verificar' && ref && ref.forma) telegram('🔎 <b>OS' + oid + ' · formato que mandó Central One (sin códigos)</b>\n<code>' + esc(String(ref.forma).slice(0, 2600)) + '</code>\nPásaselo a tu desarrollador para que el código se lea solo.');

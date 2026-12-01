@@ -60,6 +60,8 @@ async function proxy(body){
   if(r.status === 200 && (j.status === 'ok' || j.ok === true)) return { success: true, status: 'COMPLETED', order_id: null, reference: j.uid ? String(j.uid) : uid, via: 'Lojaff · ' + (j.nickname || '') + (j.level ? ' · Nv ' + j.level : ''), nickname: j.nickname || null, debitado: j.debitado != null ? Number(j.debitado) : null, saldo_restante: j.saldo_restante != null ? Number(j.saldo_restante) : null };
   // errores DEFINITIVOS documentados (el proveedor asegura que no cobró): 401 llave · 402 sin saldo · 422 ID/región · 502 entrega fallida
   if([401, 402, 422, 502].indexOf(r.status) >= 0 && j && (j.ok === false || j.error)){
+    // 502 (entrega fallida) · 402 (sin saldo) · 401 (llave): el proveedor no puede vender ahora → SIN STOCK (se reembolsa y se bloquea la venta). 422 es del ID/región del cliente: no bloquea.
+    if(r.status !== 422) return { success: false, code: 'PURCHASE_FAILED', sin_stock: true, http: r.status, error: 'SIN STOCK en Lojaff (HTTP ' + r.status + '): ' + msgDe(j, 'sin detalle').slice(0, 140), detalle: msgDe(j, '').slice(0, 160) };
     return { success: false, code: 'PURCHASE_FAILED', error: msgDe(j, 'HTTP ' + r.status), http: r.status };
   }
   // Cualquier otra respuesta de error HTTP (502/503/504 de Cloudflare, 500, 429…): el proveedor no pudo enviar el pase (sin stock / cuentas agotadas o caído).
