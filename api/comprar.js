@@ -810,7 +810,11 @@ module.exports = async function handler(req, res){
       for(const pv of [LK.lunexis, LK.likesystem]){ if(!pv.configurado()) continue; const x = await pv.jugador(idF2); if(x.ok){ j2 = x; break; } if(x.code === 'NOT_FOUND'){ j2 = x; break; } j2 = j2 || x; }
       if(!j2) return enviar(res, { ok: false, code: 'sin_proveedor', message: 'Verificador no disponible.' });
       if(!j2.ok) return enviar(res, { ok: false, code: j2.code, message: j2.message }, j2.code === 'NOT_FOUND' ? 404 : 503);
-      return enviar(res, { ok: true, perfil: Object.assign({ ff_id: idF2, nick: j2.nick, region: j2.region, likes: j2.likes }, j2.perfil || {}) });
+      const pf2 = Object.assign({ ff_id: idF2, nick: j2.nick, region: j2.region, likes: j2.likes }, j2.perfil || {});
+      // El proveedor suele dar solo el ID del avatar (headPic): la imagen sale de una plantilla de iconos ({id}). Cámbiala con FF_ICON_URL en Vercel ('' = sin foto).
+      const plantilla = process.env.FF_ICON_URL !== undefined ? process.env.FF_ICON_URL : 'https://cdn.jsdelivr.net/gh/ShahGCreator/icon@main/PNG/{id}.png';
+      if(!pf2.avatar && pf2.avatar_id && /^https:\/\/[^\s"'<>]+\{id\}[^\s"'<>]*$/.test(plantilla)) pf2.avatar = plantilla.replace('{id}', pf2.avatar_id);
+      return enviar(res, { ok: true, perfil: pf2 });
     }
     if(a === 'catalogo'){
       const k = await leerCatalogo();

@@ -19008,7 +19008,7 @@ window.addEventListener('resize', ckPosicion);
 function ckAbrir(clave){
   if(typeof authSession === 'undefined' || !authSession){ ckToast('Inicia sesión para comprar'); if(typeof showAuthModal === 'function') setTimeout(showAuthModal, 500); return; }
   try{ window.scrollTo(0, 0); }catch(e){}
-  CK.clave = clave; CK.q = 1; CK.modo = 'mismo'; CK.idU = ''; CK.ids = []; CK.err = ''; CK.errSaldo = false; CK.nick = ''; CK.nickId = ''; CK.perfil = null; CK.modo = 'mismo'; CK.fase = 'form'; CK.orden = null; CK.busy = false; CK.base = ckUUID(); CK.msg = '';
+  CK.clave = clave; CK.q = 1; CK.modo = 'mismo'; CK.idU = ''; CK.ids = []; CK.err = ''; CK.errSaldo = false; CK.nick = ''; CK.nickId = ''; CK.perfil = null; CK.pdet = false; CK.modo = 'mismo'; CK.fase = 'form'; CK.orden = null; CK.busy = false; CK.base = ckUUID(); CK.msg = '';
   var ov = ckOverlay(); ov.innerHTML = '<div class="ck-wrap"><div class="ck-card"><div class="ck-note">Cargando…</div></div></div>';
   ov.classList.add('on'); ckPosicion();
   document.documentElement.classList.add('cs-sin-nav', 'ck-abierto');
@@ -19057,7 +19057,8 @@ function ckVerificarCO(id){
   }).catch(function(){ CK.nick = 'No se pudo verificar ahora; puedes continuar con tu ID.'; CK.nickId = id; ckRender(); });
 }
 function ckN(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
-/* tarjeta del jugador: foto de perfil (si el proveedor la trae; si no, la inicial) + datos del juego */
+/* tarjeta del jugador (como los verificadores de otras tiendas): CUENTA ENCONTRADA + foto + nick + UID, y un botón ▾ con más datos */
+function ckPerfDet(){ CK.pdet = !CK.pdet; ckRender(); }
 function ckPerfilHtml(){
   var p = CK.perfil;
   if(!p){ return CK.nick ? '<div class="ck-nick">' + (CK.nick.indexOf('No se pudo') === 0 ? '' : '✅ ') + ckEsc(CK.nick) + '</div>' : ''; }
@@ -19067,8 +19068,11 @@ function ckPerfilHtml(){
   if(p.region) ch.push('<span><i>Región</i><b>' + ckEsc(p.region) + '</b></span>');
   if(p.clan) ch.push('<span><i>Clan</i><b>' + ckEsc(p.clan) + '</b></span>');
   if(p.creada) ch.push('<span><i>Cuenta creada</i><b>' + ckEsc(p.creada) + '</b></span>');
-  return '<div class="ck-perf"><span class="ck-pav">' + (p.avatar ? '<img src="' + ckEsc(p.avatar) + '" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.innerHTML=\'<b>' + ini + '</b>\'">' : '<b>' + ini + '</b>') + '</span>'
-    + '<div class="ck-pin"><b>' + ckEsc(p.nick || 'Jugador') + ' <em>✓ Cuenta verificada</em></b><small>ID ' + ckEsc(p.ff_id || CK.nickId) + '</small>' + (ch.length ? '<div class="ck-pch">' + ch.join('') + '</div>' : '') + '</div></div>';
+  var abierto = !!CK.pdet && ch.length > 0;
+  return '<div class="ck-perf"><div class="ck-pr1"><span class="ck-pav">' + (p.avatar ? '<img src="' + ckEsc(p.avatar) + '" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.innerHTML=\'<b>' + ini + '</b>\'">' : '<b>' + ini + '</b>') + '</span>'
+    + '<div class="ck-pin"><em class="ck-pok"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>Cuenta encontrada</em><b>' + ckEsc(p.nick || 'Jugador') + '</b><small>UID ' + ckEsc(p.ff_id || CK.nickId) + '</small></div>'
+    + (ch.length ? '<button type="button" class="ck-pchev' + (abierto ? ' on' : '') + '" onclick="ckPerfDet()" aria-label="Ver más datos de la cuenta" aria-expanded="' + abierto + '"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>' : '') + '</div>'
+    + (abierto ? '<div class="ck-pch">' + ch.join('') + '</div>' : '') + '</div>';
 }
 function ckRender(){
   var ov = ckEl('ck-ov'); if(!ov) return;
