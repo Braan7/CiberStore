@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="cs-build" content="e0f3f25dab">
-<script>var CS_BUILD="e0f3f25dab";</script>
+<meta name="cs-build" content="9ea9efb4be">
+<script>var CS_BUILD="9ea9efb4be";</script>
 <meta charset="UTF-8"/>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2863,7 +2863,7 @@ button[style*="linear-gradient"]{
 
 <script>
 /* Block devtools */
-document.addEventListener('contextmenu',function(e){e.preventDefault();});
+document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable],code,pre'))return;try{if(String(window.getSelection()||'').length)return;}catch(x){}e.preventDefault();});
 document.addEventListener('keydown',function(e){
   if(e.key==='F12'||(e.ctrlKey&&e.shiftKey&&['I','J','C','U'].includes(e.key))||(e.ctrlKey&&e.key==='U')){
     e.preventDefault();
@@ -10387,6 +10387,9 @@ body.light-mode .ux-tx b{color:#0f172a}
 #page-estado .uxs-empty{display:none;padding:1.2rem;border:1px dashed #202b3b;border-radius:14px;text-align:center;color:#8d9bb0;font-size:.82rem}
 @media(min-width:700px){#page-estado .uxs-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+/* Pegar y copiar siempre permitido en cualquier campo y en códigos/referencias */
+input,textarea,select,[contenteditable],code,pre,.ck-pin,.ux-sel{-webkit-user-select:text!important;-moz-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}
+
 /* ═══ Diamantes al 50 % ═══ */
 .d50-tabs{display:flex;gap:.4rem;margin:0 0 1.1rem;background:rgba(0,0,0,.25);padding:.3rem;border-radius:14px;max-width:640px}
 .d50-tabs .dtab-btn{flex:1;font-size:.8rem;padding:.65rem .4rem;white-space:nowrap}
@@ -11140,9 +11143,9 @@ body.cs-visita{padding-bottom:0!important}
 @media(min-width:700px){#adms-pases .ps-st{grid-template-columns:repeat(6,minmax(0,1fr))}}
 
 </style>
-<script src="supabase.js?v=e0f3f25dab"></script>
-<script src="supabase_integration.js?v=e0f3f25dab"></script>
-<script src="script.js?v=e0f3f25dab"></script>
+<script src="supabase.js?v=9ea9efb4be"></script>
+<script src="supabase_integration.js?v=9ea9efb4be"></script>
+<script src="script.js?v=9ea9efb4be"></script>
 
 <!-- BARRA DE NAVEGACION INFERIOR -->
 
