@@ -20736,22 +20736,51 @@ function uxSaldoEnRecibo(){
 }
 
 /* ── 4) Página de estado del servicio ── */
-var UXE = { t: null };
-var UXE_TXT = { ok: ['Operativo', 'ok'], parcial: ['Stock limitado', 'wa'], sin_stock: ['Sin stock', 'ko'], pausa: ['En pausa', 'wa'], caido: ['Sin conexión', 'ko'], lento: ['Lento', 'wa'], apagado: ['Desactivado', 'ko'] };
+var UXE = { t: null, q: '' };
+var UXE_MS = function(ms){ return ms == null ? '' : (ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s'); };
+/* estado = ok | out | wait ;  tarjeta = [clave de búsqueda, icono, nombre, descripción, estado, etiqueta, categoría, nota del pie] */
+function uxEstTarjeta(t){
+  var cl = { ok: 'good', out: 'out', wait: 'wait' }[t[4]] || 'wait', pt = { ok: '● ', out: '● ', wait: '◷ ' }[t[4]] || '◷ ';
+  return '<article class="uxs-svc" data-key="' + uxEsc(t[0]) + '"><div class="uxs-top"><div class="uxs-ic">' + t[1] + '</div><span class="uxs-st ' + cl + '">' + pt + uxEsc(t[5]) + '</span></div><h3>' + uxEsc(t[2]) + '</h3><p>' + uxEsc(t[3]) + '</p><div class="uxs-ft"><span>' + uxEsc(t[6]) + '</span><span>' + uxEsc(t[7]) + '</span></div></article>';
+}
 function uxEstadoCargar(){
   var box = document.getElementById('ux-estado-c'); if(!box) return;
-  fetch('/api/recarga', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'salud' }) })
-    .then(function(r){ return r.json(); }).then(function(j){
-      if(!j || !j.ok) throw new Error('x');
-      var f = function(k){ return UXE_TXT[k] || ['Desconocido', 'wa']; };
-      var filas = [['Diamantes', '💎', j.diamantes], ['Cajas Evo', '📦', j.cajas], ['Fragmentos Evo', '🔧', j.fragmentos]];
-      var malo = filas.some(function(x){ return x[2] !== 'ok'; }) || (j.proveedor && j.proveedor !== 'ok');
-      var h = '<div class="ux-ban ' + (malo ? 'wa' : 'ok') + '"><b>' + (malo ? 'Algunos servicios tienen retrasos' : 'Todo funciona con normalidad') + '</b><span>' + (j.ms ? 'El proveedor responde en ' + (j.ms < 1000 ? j.ms + ' ms' : (j.ms / 1000).toFixed(1) + ' s') : '') + '</span></div>';
-      filas.forEach(function(x){ var e = f(x[2]); h += '<div class="ux-row"><span class="ux-ri">' + x[1] + '</span><b>' + x[0] + '</b><em class="ux-chip ' + e[1] + '">' + e[0] + '</em></div>'; });
-      h += '<div class="ux-row"><span class="ux-ri">🎫</span><b>Pases y regalos</b><em class="ux-chip ok">Entrega por regalo (1–4 días)</em></div>';
-      h += '<div class="ux-hora">Actualizado ' + new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' · se refresca solo cada 30 s</div>';
-      box.innerHTML = h;
-    }).catch(function(){ box.innerHTML = '<div class="ux-ban ko"><b>No pudimos consultar el estado</b><span>Intenta de nuevo en un momento.</span></div>'; });
+  var pj = function(u, b){ return fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(function(r){ return r.json(); }).catch(function(){ return null; }); };
+  Promise.all([pj('/api/recarga', { action: 'salud' }), pj('/api/comprar', { action: 'stock_servicios' })]).then(function(rs){
+    var j = rs[0], k = rs[1];
+    if(!j || !j.ok){ box.innerHTML = '<div class="ux-ban ko"><b>No pudimos consultar el estado</b><span>Intenta de nuevo en un momento.</span></div>'; return; }
+    var T = [], ms = j.ms ? UXE_MS(j.ms) : '';
+    var gr = function(v, nombre, ic, desc, cat){
+      var e = v === 'ok' ? ['ok', 'OPERATIVO', 'Disponible para pedidos'] : v === 'parcial' ? ['wait', 'STOCK LIMITADO', 'Algunos paquetes agotados'] : v === 'sin_stock' ? ['out', 'SIN STOCK', 'En espera de reposición']
+        : v === 'pausa' ? ['wait', 'EN PAUSA', 'Pausado temporalmente'] : v === 'caido' ? ['out', 'SIN CONEXIÓN', 'El proveedor no responde'] : v === 'lento' ? ['wait', 'LENTO', 'Respuesta lenta del proveedor'] : v === 'apagado' ? ['out', 'DESACTIVADO', 'Servicio desactivado'] : ['wait', 'SIN DATOS', 'Sin información'];
+      T.push([nombre + ' ' + cat, ic, nombre, v === 'sin_stock' ? 'Por el momento no hay unidades disponibles.' : desc, e[0], e[1], cat, e[2] + (ms && v !== 'caido' ? ' · ' + ms : '')]);
+    };
+    gr(j.diamantes, 'Diamantes', '💎', 'Recargas de diamantes Free Fire.', 'RECARGAS');
+    gr(j.cajas, 'Cajas Evo', '📦', 'Cajas de fragmentos, entrega automática.', 'CAJAS');
+    gr(j.fragmentos, 'Fragmentos Evo', '⚙️', 'Fragmentos de arma Evo, entrega automática.', 'FRAGMENTOS');
+    /* Pases: lo que responde el proveedor → EN STOCK / AGOTADO / NO RESPONDE (sin tiempos estimados) */
+    var ps = k && k.ok ? k.pase : null, pms = ps && ps.ms != null ? UXE_MS(ps.ms) : '';
+    if(!ps || !ps.ok) T.push(['pases regalos pase booyah', '🎟️', 'Pases Booyah', 'El proveedor no está respondiendo ahora mismo.', 'out', 'SIN RESPUESTA', 'PASES', 'Proveedor sin conexión']);
+    else if(ps.disponible === false || (k.bloqueados && (k.bloqueados.pase || k.bloqueados.pase_oferta))) T.push(['pases regalos pase booyah', '🎟️', 'Pases Booyah', 'Por el momento no hay pases disponibles.', 'out', 'AGOTADO', 'PASES', 'En espera de reposición' + (pms ? ' · ' + pms : '')]);
+    else T.push(['pases regalos pase booyah', '🎟️', 'Pases Booyah', 'Entrega automática por regalo dentro del juego.', 'ok', 'EN STOCK', 'PASES', 'Disponible para pedidos' + (pms ? ' · ' + pms : '')]);
+    if(k && k.ok){
+      if(k.likes && k.likes.ok) T.push(['likes free fire', '👍', 'Likes', 'Likes para tu perfil de Free Fire.', k.likes.disponible === false ? 'out' : 'ok', k.likes.disponible === false ? 'AGOTADO' : 'EN STOCK', 'LIKES', k.likes.disponible === false ? 'En espera de reposición' : 'Disponible para pedidos']);
+      if(k.craftland && k.craftland.ok) T.push(['nick color craftland', '🎨', 'Nick color', 'Nick de color para tu cuenta (Craftland).', k.craftland.disponible === false ? 'out' : 'ok', k.craftland.disponible === false ? 'AGOTADO' : 'EN STOCK', 'CRAFTLAND', k.craftland.disponible === false ? 'En espera de reposición' : 'Disponible para pedidos']);
+    }
+    var nOk = T.filter(function(t){ return t[4] === 'ok'; }).length, nOut = T.filter(function(t){ return t[4] === 'out'; }).length, nWa = T.filter(function(t){ return t[4] === 'wait'; }).length;
+    var malo = nOut || nWa || (j.proveedor && j.proveedor !== 'ok');
+    var h = '<div class="uxs-sum"><div><small>Disponibles</small><strong>' + nOk + ' <i>/ ' + T.length + '</i></strong></div><div><small>Sin stock</small><strong>' + nOut + '</strong></div><div><small>Con incidencia</small><strong>' + nWa + '</strong></div></div>';
+    h += '<div class="uxs-note ' + (malo ? 'wa' : 'ok') + '"><span class="uxs-ni">' + (malo ? '!' : '✓') + '</span><div><strong>' + (malo ? 'Algunos servicios no están disponibles ahora' : 'Todo funciona con normalidad') + '</strong><p>' + (ms ? 'Tiempo de respuesta del proveedor: ' + ms + '. ' : '') + 'Revisa el estado antes de comprar.</p></div></div>';
+    h += '<label class="uxs-q"><span>⌕</span><input id="uxs-q" type="search" placeholder="Filtrar servicios…" value="' + uxEsc(UXE.q || '') + '" oninput="uxEstadoFiltrar(this.value)"></label>';
+    h += '<div class="uxs-grid" id="uxs-grid">' + T.map(uxEstTarjeta).join('') + '</div><div class="uxs-empty" id="uxs-empty">No hay servicios que coincidan con tu búsqueda.</div>';
+    h += '<div class="ux-hora">Actualizado ' + new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' · se refresca solo cada 30 s · Los estados mostrados son informativos.</div>';
+    box.innerHTML = h; uxEstadoFiltrar(UXE.q || '');
+  });
+}
+function uxEstadoFiltrar(v){
+  UXE.q = String(v || ''); var t = UXE.q.toLocaleLowerCase('es').trim(), n = 0;
+  document.querySelectorAll('#uxs-grid .uxs-svc').forEach(function(el){ var m = !t || (el.getAttribute('data-key') + ' ' + el.innerText).toLocaleLowerCase('es').indexOf(t) >= 0; el.style.display = m ? '' : 'none'; if(m) n++; });
+  var e = document.getElementById('uxs-empty'); if(e) e.style.display = n ? 'none' : 'block';
 }
 (function(){
   if(typeof goPage !== 'function') return;

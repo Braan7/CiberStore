@@ -386,11 +386,11 @@ module.exports = async function handler(req, res){
       if(adm && !S.verificar(b.token)) return enviar(res, { ok: false, code: 'sesion_invalida', message: 'Tu sesión del panel venció. Entra de nuevo.' }, 401);
       if(!adm && limite('stk|' + ip, 40, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento.' }, 429);
       if(!global.__stk || Date.now() - global.__stk.t > (adm ? 8000 : 45000) || global.__stk.adm !== adm){
-        const [lk, cf, pj] = await Promise.all([LK.creditos().catch(() => ({ ok: false })), CRAFT.stockInfo().catch(() => ({ ok: false })), LJ.saldo().catch(() => ({ ok: false }))]);
+        const tj = Date.now(), [lk, cf, pj] = await Promise.all([LK.creditos().catch(() => ({ ok: false })), CRAFT.stockInfo().catch(() => ({ ok: false })), (process.env.LOJAFF_API_KEY ? LJ.saldoDirecto() : LJ.saldo()).then(r => Object.assign({}, r, { ms: Date.now() - tj })).catch(() => ({ ok: false, ms: Date.now() - tj }))]);
         global.__stk = { t: Date.now(), adm, v: { ok: true,
           likes: { ok: !!lk.ok, restantes: lk.ok ? lk.restantes : null, disponible: lk.ok ? (lk.restantes == null ? true : lk.restantes > 0) : null },
           craftland: { ok: !!cf.ok, disponible: cf.ok ? cf.disponible : null, unidades: cf.ok ? cf.unidades : null },
-          pase: { ok: !!pj.ok, unidades: pj.ok ? pj.unidades : null, disponible: pj.ok && pj.unidades != null ? pj.unidades > 0 : null },
+          pase: { ok: !!pj.ok, unidades: pj.ok ? pj.unidades : null, disponible: pj.ok && pj.unidades != null ? pj.unidades > 0 : null, ms: pj.ms == null ? null : pj.ms },
           precio_likes_2000: await lkPrecioPub(), precio_craftland: await clPrecioPub(),
           detalle: adm ? { likes: lk, craftland: cf, pase: pj } : undefined, ts: Date.now() } };
       }

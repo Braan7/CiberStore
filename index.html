@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="cs-build" content="44ac766d13">
-<script>var CS_BUILD="44ac766d13";</script>
+<meta name="cs-build" content="e0f3f25dab">
+<script>var CS_BUILD="e0f3f25dab";</script>
 <meta charset="UTF-8"/>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10363,6 +10363,30 @@ body.light-mode .ux-tx b{color:#0f172a}
 .ux-hora{font-size:.7rem;color:#6b7280;text-align:center;margin-top:.8rem}
 .ux-dl{display:block;width:100%;margin-top:.8rem;border:0;border-radius:12px;padding:.8rem;background:#1b87f5;color:#fff;font-weight:700;font-size:.88rem;cursor:pointer}
 
+/* ── Estado del servicio (centro de estado) ── */
+#page-estado .uxs-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:.55rem;margin-bottom:.9rem}
+#page-estado .uxs-sum>div{padding:.8rem .9rem;border-radius:14px;background:linear-gradient(140deg,#111b2a,#0d131e);border:1px solid #202b3b}
+#page-estado .uxs-sum small{display:block;color:#8d9bb0;font-size:.68rem;margin-bottom:.35rem}
+#page-estado .uxs-sum strong{font-size:1.45rem;letter-spacing:-.04em}#page-estado .uxs-sum i{font-style:normal;font-size:.8rem;color:#8494aa}
+#page-estado .uxs-note{display:flex;align-items:center;gap:.8rem;padding:.85rem 1rem;border-radius:14px;margin-bottom:.8rem;border:1px solid #664b26;background:linear-gradient(100deg,#2a2115,#171711)}
+#page-estado .uxs-note.ok{border-color:#1e4739;background:linear-gradient(100deg,#0c211b,#0d1713)}
+#page-estado .uxs-ni{width:32px;height:32px;flex:none;border-radius:10px;background:#ffbd5920;color:#ffbd59;display:grid;place-items:center;font-weight:900}
+#page-estado .uxs-note.ok .uxs-ni{background:#2bd88920;color:#2bd889}
+#page-estado .uxs-note strong{display:block;font-size:.8rem;color:#ffd08a;margin-bottom:.2rem}#page-estado .uxs-note.ok strong{color:#75e9b1}
+#page-estado .uxs-note p{margin:0;font-size:.72rem;color:#b8a88e;line-height:1.45}#page-estado .uxs-note.ok p{color:#8fb9a6}
+#page-estado .uxs-q{display:flex;align-items:center;gap:.5rem;border:1px solid #202b3b;background:#0d1420;border-radius:11px;padding:0 .8rem;height:40px;margin-bottom:.8rem}
+#page-estado .uxs-q span{color:#8494aa}#page-estado .uxs-q input{border:0;outline:0;background:transparent;color:#fff;width:100%;font-size:.82rem}
+#page-estado .uxs-grid{display:grid;grid-template-columns:1fr;gap:.7rem}
+#page-estado .uxs-svc{position:relative;overflow:hidden;border:1px solid #202b3b;border-radius:16px;padding:1rem;background:linear-gradient(145deg,#121b29,#0d131d)}
+#page-estado .uxs-top{display:flex;justify-content:space-between;align-items:flex-start;gap:.6rem}
+#page-estado .uxs-ic{width:42px;height:42px;border-radius:13px;background:#1a2a40;border:1px solid #2a3b52;display:grid;place-items:center;font-size:1.25rem}
+#page-estado .uxs-st{font-size:.64rem;font-weight:850;border-radius:20px;padding:.42rem .65rem;white-space:nowrap}
+#page-estado .uxs-st.good{color:#66e8aa;background:#123426}#page-estado .uxs-st.out{color:#ff8993;background:#3b2028}#page-estado .uxs-st.wait{color:#ffd18a;background:#3b2d1a}
+#page-estado .uxs-svc h3{font-size:.95rem;margin:.9rem 0 .25rem}#page-estado .uxs-svc p{font-size:.72rem;color:#8d9bb0;margin:0}
+#page-estado .uxs-ft{margin-top:.8rem;padding-top:.65rem;border-top:1px solid #ffffff0f;color:#718198;font-size:.62rem;display:flex;justify-content:space-between;gap:.6rem}
+#page-estado .uxs-empty{display:none;padding:1.2rem;border:1px dashed #202b3b;border-radius:14px;text-align:center;color:#8d9bb0;font-size:.82rem}
+@media(min-width:700px){#page-estado .uxs-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 /* ═══ Diamantes al 50 % ═══ */
 .d50-tabs{display:flex;gap:.4rem;margin:0 0 1.1rem;background:rgba(0,0,0,.25);padding:.3rem;border-radius:14px;max-width:640px}
 .d50-tabs .dtab-btn{flex:1;font-size:.8rem;padding:.65rem .4rem;white-space:nowrap}
@@ -11116,9 +11140,9 @@ body.cs-visita{padding-bottom:0!important}
 @media(min-width:700px){#adms-pases .ps-st{grid-template-columns:repeat(6,minmax(0,1fr))}}
 
 </style>
-<script src="supabase.js?v=44ac766d13"></script>
-<script src="supabase_integration.js?v=44ac766d13"></script>
-<script src="script.js?v=44ac766d13"></script>
+<script src="supabase.js?v=e0f3f25dab"></script>
+<script src="supabase_integration.js?v=e0f3f25dab"></script>
+<script src="script.js?v=e0f3f25dab"></script>
 
 <!-- BARRA DE NAVEGACION INFERIOR -->
 
