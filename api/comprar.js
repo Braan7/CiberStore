@@ -107,6 +107,38 @@ function armar(o, items, peds){
   return { id: o.id, codigo: 'OS' + o.id, total: Number(o.total), metodo: o.metodo, estado: o.estado, fase, creada: o.creada, actualizada: o.actualizada, saldo_despues: o.saldo_despues == null ? null : Number(o.saldo_despues),
     unidades: its.length, entregadas: ent, pendientes: act.length - ent, reembolsadas: its.length - act.length, por_entregar: its.filter(i => i.entrega === 'auto' && (i.estado === 'pendiente' || i.estado === 'procesando')).length, items: its };
 }
+// ── Productos AGOTADOS por falla del proveedor: si al entregar el proveedor dice que no hay stock (o Lojaff manda error), la tienda deja de vender ese producto
+//    hasta que pase la ventana de reintento (AGOTADO_MIN, 10 min por defecto: entonces se deja pasar UNA compra de prueba; si falla, se bloquea otros 10 min) o el admin lo reabra.
+//    Se guarda en estado_config (clave "agotado:<srv>") para que valga en todas las instancias; si esa tabla no existe, queda en memoria. ──
+const AGOTADO_MS = Math.max(1, Number(process.env.AGOTADO_MIN) || 10) * 60000;
+const RX_SINSTOCK = /stock|agotad|out of|sold out|unavailable|no disponible|existencia|inventory/i;
+async function agotadoMapa(forzar){
+  const mem = global.__agot = global.__agot || { t: 0, v: {} };
+  if(!forzar && Date.now() - mem.t < 8000) return mem.v;
+  try{
+    const r = await rest('estado_config?clave=like.agotado:*&select=clave,valor');
+    if(r.status < 400 && Array.isArray(r.json)){ const v = {}; r.json.forEach(x => { try{ const o = JSON.parse(x.valor); if(o && o.hasta) v[String(x.clave).slice(8)] = o; }catch(e){} }); Object.keys(mem.loc || {}).forEach(k => { if(!v[k]) v[k] = mem.loc[k]; }); mem.v = v; mem.t = Date.now(); return v; }
+  }catch(e){}
+  mem.v = Object.assign({}, mem.loc || {}); mem.t = Date.now(); return mem.v;
+}
+async function agotadoMarcar(srv, motivo){
+  if(!srv) return; const mem = global.__agot = global.__agot || { t: 0, v: {} }, o = { hasta: Date.now() + AGOTADO_MS, t: Date.now(), motivo: String(motivo || '').slice(0, 160) };
+  mem.loc = mem.loc || {}; mem.loc[srv] = o; mem.v = Object.assign({}, mem.v, { [srv]: o });
+  try{ await rest('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J([{ clave: 'agotado:' + srv, valor: J(o), actualizada: new Date().toISOString() }]) }); }catch(e){}
+}
+async function agotadoQuitar(srv){
+  const mem = global.__agot = global.__agot || { t: 0, v: {} }; if(mem.loc) delete mem.loc[srv]; if(mem.v) delete mem.v[srv];
+  try{ await rest('estado_config?clave=eq.' + encodeURIComponent('agotado:' + srv), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); }catch(e){}
+  mem.t = 0;
+}
+const agotadoVigente = (m, srv) => !!(srv && m && m[srv] && m[srv].hasta > Date.now());
+// clave del catálogo → true, para los productos cuyo proveedor está marcado sin stock
+async function agotadoClaves(){
+  const m = await agotadoMapa(); if(!Object.keys(m).some(k => agotadoVigente(m, k))) return {};
+  const kc = await leerCatalogo().catch(() => ({ productos: [] })), o = {};
+  (kc.productos || []).forEach(x => { if(agotadoVigente(m, x.srv)) o[x.clave] = true; });
+  return o;
+}
 async function cargarOrdenes(filtro, extra){
   const r = await rest('ordenes_saldo?' + filtro + '&order=id.desc' + (extra || ''));
   if(r.status >= 400) return { error: true, status: r.status };
@@ -362,7 +394,9 @@ module.exports = async function handler(req, res){
           precio_likes_2000: await lkPrecioPub(), precio_craftland: await clPrecioPub(),
           detalle: adm ? { likes: lk, craftland: cf, pase: pj } : undefined, ts: Date.now() } };
       }
-      return enviar(res, global.__stk.v);
+      const vb = Object.assign({}, global.__stk.v), bl = await agotadoClaves().catch(() => ({}));
+      vb.bloqueados = bl; if(bl.pase || bl.pase_oferta) vb.pase = Object.assign({}, vb.pase, { ok: true, unidades: 0, disponible: false });
+      return enviar(res, vb);
     }
     // ═════════════ ADMINISTRADOR ═════════════
     if(a.slice(0, 6) === 'admin_'){
@@ -404,7 +438,39 @@ module.exports = async function handler(req, res){
       if(a === 'admin_ganancias') return enviar(res, await calcularGanancias(Number(b.dias) || 7));
       if(a === 'admin_estado'){
         if(limite('es|' + adm, 60, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiadas consultas, espera un momento' }, 429);
-        return enviar(res, await E.estado({ rest, db }, { forzar: b.forzar === true }));
+        const out = await E.estado({ rest, db }, { forzar: b.forzar === true });
+        // Stock + latencia de los proveedores que informan cantidad (Likes 2K, Craftland, Pase Booyah). Se mide cada llamada; caché de 20 s
+        try{
+          if(!global.__stkMs || Date.now() - global.__stkMs.t > 20000){
+            const med = async (fn) => { const t0 = Date.now(); let r; try{ r = await fn(); }catch(e){ r = { ok: false, code: 'proveedor' }; } return Object.assign({}, r, { ms: Date.now() - t0 }); };
+            const [lk, cf, pj] = await Promise.all([med(() => LK.creditos()), med(() => CRAFT.stockInfo()), med(() => process.env.LOJAFF_API_KEY ? LJ.saldoDirecto() : LJ.saldo())]);
+            const f = (r, stock, unidad) => ({ ok: !!r.ok, ms: r.ms, stock: r.ok ? stock : null, unidad, disponible: r.ok ? (stock == null ? true : stock > 0) : null, motivo: r.ok ? null : (r.code || 'proveedor') });
+            global.__stkMs = { t: Date.now(), v: { likes2k: f(lk, lk.restantes, 'likes'), craftland: Object.assign(f(cf, cf.unidades, 'nicks'), cf.ok ? { disponible: cf.disponible } : {}), pase: f(pj, pj.unidades, 'pases') } };
+          }
+          out.stock = global.__stkMs.v;
+        }catch(e){ out.stock = null; }
+        try{ const m = await agotadoMapa(true), kc = await leerCatalogo().catch(() => ({ productos: [] })); out.agotados = Object.keys(m).filter(k => agotadoVigente(m, k)).map(k => ({ srv: k, nombre: ((kc.productos || []).filter(x => x.srv === k).map(x => x.nombre)[0]) || k, hasta: m[k].hasta, motivo: m[k].motivo || '' })); }catch(e){ out.agotados = []; }
+        return enviar(res, out);
+      }
+      if(a === 'admin_agotado_reabrir'){
+        const srv = String(b.srv || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); if(!srv) return enviar(res, { ok: false, code: 'solicitud', message: 'Producto inválido' });
+        await agotadoQuitar(srv); return enviar(res, { ok: true });
+      }
+      // ───────── Pases Booyah: quién compró, desde una fecha/hora (por defecto 30 nov 2026, 11:00 pm hora de México) ─────────
+      if(a === 'admin_pases'){
+        if(limite('ps|' + adm, 60, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
+        let desde = Date.parse(String(b.desde || '2026-12-01T05:00:00Z')); if(!isFinite(desde)) desde = Date.parse('2026-12-01T05:00:00Z');
+        const x = await cargarOrdenes('creada=gte.' + encodeURIComponent(new Date(desde).toISOString()), '&limit=1000');
+        if(x.error) return enviar(res, { ok: false, code: 'db', message: 'Falta ejecutar checkout_saldo.sql en Supabase' });
+        const filas = [];
+        x.os.forEach(o => {
+          const ar = armar(o, x.items, x.peds);
+          ar.items.filter(i => i.grupo === 'pase').forEach(i => filas.push({ item_id: i.id, orden: ar.codigo, usuario: o.username, ff_id: i.ff_id, producto: i.nombre, precio: i.precio, creada: o.creada, actualizada: i.actualizada, fase: i.fase, estado: i.estado, entrega: i.entrega, error: i.error }));
+        });
+        filas.sort((p, q) => String(q.creada).localeCompare(String(p.creada)) || q.item_id - p.item_id);
+        const act = filas.filter(f => f.fase !== 'reembolsado'), por = {};
+        act.forEach(f => { const u = por[f.usuario] || (por[f.usuario] = { usuario: f.usuario, pases: 0, total: 0, ultima: f.creada }); u.pases++; u.total += f.precio; if(String(f.creada) > String(u.ultima)) u.ultima = f.creada; });
+        return enviar(res, { ok: true, desde: new Date(desde).toISOString(), filas, resumen: { unidades: act.length, ingresos: act.reduce((t, f) => t + f.precio, 0), compradores: Object.keys(por).length, entregados: act.filter(f => f.fase === 'entregado').length, pendientes: act.filter(f => f.fase !== 'entregado').length, reembolsados: filas.length - act.length }, compradores: Object.keys(por).map(k => por[k]).sort((p, q) => q.pases - p.pases) });
       }
       // ───────── Likes 2K con créditos: admin ─────────
       if(a === 'admin_lc_buscar'){
@@ -892,6 +958,17 @@ module.exports = async function handler(req, res){
           if(!dsp.ok) return enviar(res, { ok: false, code: dsp.code, message: dsp.message }, 503);
         }
       }
+      // Producto marcado SIN STOCK por una falla reciente del proveedor: no se cobra (un reintento de un pedido ya hecho sí pasa)
+      {
+        const m0 = await agotadoMapa();
+        if(Object.keys(m0).some(k => agotadoVigente(m0, k))){
+          const kc0 = await leerCatalogo().catch(() => ({ productos: [] })), mal = lim.map(x => (kc0.productos || []).find(y => y.clave === x.clave)).filter(c => c && agotadoVigente(m0, c.srv));
+          if(mal.length){
+            const rep0 = await rest('ordenes_saldo?idem=eq.' + encodeURIComponent(idem) + '&select=id&limit=1');
+            if(!(Array.isArray(rep0.json) && rep0.json.length)) return enviar(res, { ok: false, code: 'sin_stock', message: (mal[0].grupo === 'pase' ? 'Los pases' : mal[0].nombre) + ' están sin stock por ahora. Intenta más tarde: no se te cobró.' }, 409);
+          }
+        }
+      }
       // Pase Booyah automático (Lojaff): mensaje personalizado + stock según la billetera del proveedor (así no se cobra algo que no se puede enviar)
       {
         const kc = await leerCatalogo().catch(() => ({ productos: [] })), esPase = x => { const c = (kc.productos || []).find(y => y.clave === x.clave); return !!c && c.grupo === 'pase' && c.entrega === 'auto'; };
@@ -972,13 +1049,16 @@ module.exports = async function handler(req, res){
           err = String((pr && (pr.error || pr.status)) || 'sin confirmar'); const code = String((pr && pr.code) || '');
           est = (code === 'PURCHASE_FAILED' || code === 'PRODUCT_INACTIVE' || code === 'ENDPOINT_DISABLED') ? 'rechazada' : 'verificar';
         }
+        if(est === 'rechazada' && item.srv && ((pr && pr.sin_stock) || (pr && pr.code === 'PURCHASE_FAILED' && !/^lj_/.test(String(item.srv)) && RX_SINSTOCK.test(String(err || ''))))){ await agotadoMarcar(item.srv, err); telegram('🚫 <b>' + esc(item.nombre) + ' BLOQUEADO por falta de stock</b>\nNo se podrá comprar durante ' + Math.round(AGOTADO_MS / 60000) + ' min (luego se prueba una compra). Puedes reabrirlo ya en Estado del Sistema.'); }
+        else if((est === 'completada' || est === 'enviada') && item.srv){ const m1 = await agotadoMapa(); if(m1[item.srv]) await agotadoQuitar(item.srv); }
         const rr = await rpc('checkout_item_resultado', { p_item: item.id, p_estado: est, p_ref: ref, p_error: err });
         if(rr.status >= 400){
           // no se pudo guardar el resultado: queda "procesando" y se reintentará con la MISMA llave (el proveedor no entrega dos veces)
           telegram('🔥 <b>OS' + oid + ' · no se pudo guardar el resultado</b>\n' + esc(item.nombre) + ' → ID ' + esc(item.ff_id) + '\nResultado: ' + est + ' · ' + esc(err || '') + '\nLlave: ' + llave);
         } else {
           await pedidoEstado(ped, PEDIDO_EST[est] || 'procesando', est === 'rechazada' ? 'Reembolsado a tu saldo: ' + (err || '') : (est === 'verificar' ? 'En verificación por el equipo' : null));
-          if(est === 'rechazada') telegram('↩️ <b>OS' + oid + ' · unidad rechazada y reembolsada</b>\n👤 ' + esc(p.username) + '\n🎁 ' + esc(item.nombre) + ' → ID ' + esc(item.ff_id) + '\n❗ ' + esc(err));
+          if(est === 'rechazada' && pr && pr.sin_stock) telegram('📦 <b>SIN STOCK · OS' + oid + ' reembolsada automáticamente</b>\n👤 ' + esc(p.username) + '\n🎁 ' + esc(item.nombre) + ' → ID ' + esc(item.ff_id) + '\n❗ ' + esc(err) + (pr.detalle ? '\n' + esc(pr.detalle) : '') + '\nLojaff no pudo enviar el pase (cuentas/stock agotados o caído). El saldo ya volvió al cliente. Recarga o revisa tu billetera/cuentas en lojaff.com.');
+          else if(est === 'rechazada') telegram('↩️ <b>OS' + oid + ' · unidad rechazada y reembolsada</b>\n👤 ' + esc(p.username) + '\n🎁 ' + esc(item.nombre) + ' → ID ' + esc(item.ff_id) + '\n❗ ' + esc(err));
           if(est === 'verificar' && ref && ref.forma) telegram('🔎 <b>OS' + oid + ' · formato que mandó Central One (sin códigos)</b>\n<code>' + esc(String(ref.forma).slice(0, 2600)) + '</code>\nPásaselo a tu desarrollador para que el código se lea solo.');
           if(est === 'verificar') telegram('🚨 <b>OS' + oid + ' · VERIFICAR a mano</b>\n👤 ' + esc(p.username) + '\n🎁 ' + esc(item.nombre) + (rfx ? ' · <b>' + rfx + '</b>' : ' → ID ' + esc(item.ff_id)) + '\n❗ ' + esc(err) + '\n🔑 ' + llave + '\nNo se reembolsó: revisa con el proveedor y resuélvelo en el panel (Órdenes con saldo).');
           if(est === 'enviada' || est === 'completada') telegram('⚡ <b>OS' + oid + ' · entrega automática ' + (est === 'completada' ? '✅ completada' : '⏳ en proceso') + '</b>\n👤 ' + esc(p.username) + '\n🎁 ' + esc(item.nombre) + ' → ID ' + esc(item.ff_id) + (ref && ref.via ? '\n📡 ' + esc(ref.via) : '') + gananciaTxt(item.precio, pr && pr.costo_usd));

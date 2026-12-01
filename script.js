@@ -3477,7 +3477,7 @@ function admToggleNav(force){
 }
 
 function admFullTab(tab){
-  var tabs=['stats','users','pedidos','saldos','top','puntos','codigos','chat','resenas','soporte','inactivos','seguridad','recargas','depositos','precios','productos','likescred','sistema','cuentas','ganancias','apirev','osaldo','vip','prime','catalogo','premios','chatadm','config'];
+  var tabs=['stats','users','pedidos','saldos','top','puntos','codigos','chat','resenas','soporte','inactivos','seguridad','recargas','depositos','precios','productos','likescred','sistema','cuentas','ganancias','apirev','pases','osaldo','vip','prime','catalogo','premios','chatadm','config'];
   tabs.forEach(function(t){
     var btn=document.getElementById('admn-'+t);
     var sec=document.getElementById('adms-'+t);
@@ -3502,6 +3502,7 @@ function admFullTab(tab){
   if(tab==='recargas') admCrtCargar();
   if(tab==='depositos') depAdmCargar();
   if(tab==='osaldo') osaCargar();
+  if(tab==='pases') psaCargar();
   if(tab==='ganancias') gananciasCargar();
   if(tab==='apirev') apaCargar();
   if(tab==='cuentas') cuentasAdmCargar();
@@ -18898,9 +18899,11 @@ function ckMsgInput(el){ var a = Array.from(el.value); if(a.length > 130){ el.va
 function ckMsgLimpio(){ return Array.from(String(CK.msg || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 130).join(''); }
 /* stock del Pase automático (proveedor): unidades = saldo de la billetera ÷ costo por envío */
 function ckPaseStock(cb){
-  if(CK.pst && Date.now() - CK.pstT < 20000){ cb && cb(); return; }
-  fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'stock_servicios' }) }).then(function(r){ return r.json(); }).then(function(j){ if(j && j.ok && j.pase){ CK.pst = j.pase; CK.pstT = Date.now(); } cb && cb(); }).catch(function(){ cb && cb(); });
+  if(Date.now() - CK.pstT < 20000 && (CK.pst || CK.bl)){ cb && cb(); return; }
+  fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'stock_servicios' }) }).then(function(r){ return r.json(); }).then(function(j){ if(j && j.ok){ CK.bl = j.bloqueados || {}; CK.pstT = Date.now(); if(j.pase) CK.pst = j.pase; } cb && cb(); }).catch(function(){ cb && cb(); });
 }
+/* producto marcado SIN STOCK por el servidor (el proveedor falló al entregar): no se puede comprar hasta que se reponga */
+function ckBloq(p){ return !!p && !!CK.bl && !!CK.bl[p.clave]; }
 function ckPaseAgotado(p){ return ckPaseAuto(p) && !!CK.pst && CK.pst.ok && CK.pst.unidades != null && CK.pst.unidades < 1; }
 var CK_IC = {
   wallet:'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14a4 4 0 014-4h26v8"/><path d="M6 14v24a4 4 0 004 4h30a2 2 0 002-2v-8"/><path d="M42 20H33a6 6 0 000 12h9z"/><circle cx="34" cy="26" r="1.2" fill="currentColor"/></svg>',
@@ -19016,7 +19019,7 @@ function ckAbrir(clave){
     if(CK.offline){ ckCerrar(); ckToast(CK.offMsg, 5000); return; }
     if(!ckProd(clave)){ ckCerrar(); ckToast('Ese producto no está disponible por ahora'); return; }
     if(ckProd(clave).grupo === 'robux'){ CK.stockT = 0; ckStockCargar(ckRender); return; }
-    if(ckPaseAuto(ckProd(clave))){ CK.pstT = 0; ckPaseStock(ckRender); }
+    CK.pstT = 0; ckPaseStock(ckRender);
     ckRender();
   }).catch(function(){ ckCerrar(); ckToast('No se pudo cargar el producto. Revisa tu conexión.', 4000); });
 }
@@ -19079,7 +19082,7 @@ function ckRender(){
   if(CK.fase === 'ok'){ ckRenderOk(); return; }
   var p = ckProd(CK.clave); if(!p) return;
   var pu = ckPU(p, CK.q), total = ckTotal(), saldo = ckSaldoAct(), resta = ckR2(saldo - total), falta = resta < 0;
-  var unidad = p.grupo === 'pase' ? 'pase' : 'paquete', unidades = p.grupo === 'pase' ? 'pases' : 'paquetes', rbx = p.grupo === 'robux', agotado = (rbx && !!CK.ag[p.clave]) || ckPaseAgotado(p);
+  var unidad = p.grupo === 'pase' ? 'pase' : 'paquete', unidades = p.grupo === 'pase' ? 'pases' : 'paquetes', rbx = p.grupo === 'robux', agotado = (rbx && !!CK.ag[p.clave]) || ckPaseAgotado(p) || ckBloq(p);
   var h = '<div class="ck-wrap"><div class="ck-card"><button type="button" class="ck-x" onclick="ckCerrar()" aria-label="Cerrar">&times;</button>';
   h += (CK.clave === 'pase_oferta' ? '<div class="ck-eye">Oferta exclusiva</div>' : '<div class="ck-eye" style="color:#6db3ff">' + (rbx ? 'Roblox · Código PIN' : (p.grupo === 'pase' ? 'Free Fire · Regalo' : 'Free Fire · Entrega automática')) + '</div>');
   h += '<h2 class="ck-h" id="ck-title">' + ckEsc(p.nombre) + '</h2>';
@@ -19130,6 +19133,7 @@ function ckComprar(){
   if(typeof authSession === 'undefined' || !authSession){ ckToast('Inicia sesión para comprar'); return; }
   var items = ckItems(), bad = -1;
   var _pr = ckProd(CK.clave), _rbx = !!(_pr && _pr.grupo === 'robux');
+  if(ckBloq(_pr)){ CK.err = (_pr.grupo === 'pase' ? 'Los pases' : 'Este producto') + ' están sin stock por ahora. Intenta más tarde: no se te cobró.'; ckRender(); return; }
   if(_rbx && CK.ag[CK.clave]){ CK.err = 'Este paquete está sin stock por ahora. Intenta más tarde.'; ckRender(); return; }
   for(var i = 0; i < items.length && !_rbx; i++){ if(!/^\d{5,15}$/.test(items[i].ff_id)){ bad = i; break; } }
   if(bad >= 0){
@@ -19192,11 +19196,11 @@ function ckRenderOk(){
 
 /* ── Página "Regalos vía correo": lista de productos con su imagen original y su precio real; cada uno abre el checkout ── */
 function ckStockCargar(cb){
-  if(Date.now() - CK.stockT < 60000){ cb && cb(); return; }
+  if(Date.now() - CK.stockT < 60000){ ckPaseStock(cb); return; }
   fetch((typeof RECARGA_AUTO_URL !== 'undefined' ? RECARGA_AUTO_URL : '/api/recarga'), { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'stock_regalos' }) }).then(function(r){ return r.json(); }).then(function(j){
     if(j && j.ok && j.stock){ CK.stockT = Date.now(); CK.cant = j.cantidad || {}; CK.tot = j.total || {}; CK.rbxStock = j.robux || {}; (CK.cat || []).forEach(function(p){ if(p.grupo === 'robux') var v = CK.rbxStock[p.clave.replace('rbx_', 'rbx')]; CK.ag[p.clave] = !!v && v !== 'ok'; }); (CK.cat || []).forEach(function(p){ if(p.entrega === 'auto' && p.grupo !== 'robux') CK.ag[p.clave] = j.stock[p.clave.replace(/^c/, 'cj').replace(/^f/, 'fa')] === 'sin_stock'; }); }
-    cb && cb();
-  }).catch(function(){ cb && cb(); });
+    ckPaseStock(cb);
+  }).catch(function(){ ckPaseStock(cb); });
 }
 var RG2 = { sel: null, abierto: false };
 var RG2_REG = [
@@ -19250,7 +19254,7 @@ function ckPintarLista(){
     if(p.clave === 'pase_oferta' || p.grupo === 'robux') return; /* la oferta exclusiva vive en el Inicio; Robux se compra desde Gift cards → Roblox */
     if(RG2.sel && p.grupo !== RG2.sel) return;
     if(!vistos[p.grupo] && !RG2.sel){ vistos[p.grupo] = 1; h += '<div class="rg2-sec">' + sec[p.grupo] + '</div>'; }
-    var ag = !!CK.ag[p.clave];
+    var ag = !!CK.ag[p.clave] || ckBloq(p) || ckPaseAgotado(p);
     h += '<div class="rg2-card' + (ag ? ' ag' : '') + '">' + ckImg(p.img, p.nombre) + '<div class="i"><b>' + ckEsc(p.nombre) + '</b><small>' + ckEsc(p.detalle || '') + '</small><div class="p">' + (ag ? 'Sin stock' : (p.precio == null ? 'Precio no disponible' : ckFmt(p.precio))) + '</div>' + ckDisp(p, ag) + (p.mayoreo_min && !ag ? '<small style="color:#22c55e">Desde ' + p.mayoreo_min + ' pases: ' + ckFmt(p.mayoreo_precio) + ' c/u</small>' : '') + '</div>'
       + '<button type="button" class="rg2-buy" ' + (ag || p.precio == null ? 'disabled' : 'onclick="ckAbrir(\'' + ckEsc(p.clave) + '\')"') + '>Comprar</button></div>';
   });
@@ -20183,8 +20187,8 @@ function paGuardarEq(d){
 /* ═══════════ RANKINGS POR PRODUCTO: PASES · FRAGMENTOS · CAJAS ═══════════
    Va debajo del ranking de diamantes (no lo modifica). Datos: ranking_productos.sql (compras con saldo, sin reembolsos).
    Si el SQL aún no está instalado, la sección muestra un aviso y todo lo demás sigue igual. */
-var RKP = { g:'fragmento', per:'historico', seq:0, ini:false, t:0 };
-var RKP_GR = [ { id:'fragmento', n:'Fragmentos', u:'fragmentos', u1:'fragmento' }, { id:'caja', n:'Cajas', u:'cajas', u1:'caja' } ];
+var RKP = { g:'pase', per:'historico', seq:0, ini:false, t:0 };
+var RKP_GR = [ { id:'pase', n:'Pases', u:'pases', u1:'pase' }, { id:'fragmento', n:'Fragmentos', u:'fragmentos', u1:'fragmento' }, { id:'caja', n:'Cajas', u:'cajas', u1:'caja' } ];
 var RKP_PER = [ { id:'historico', n:'Histórico' }, { id:'dia', n:'Hoy' }, { id:'semana', n:'Semana' }, { id:'mes', n:'Mes' } ];
 function rkpE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function rkpN(n){ return (Number(n) || 0).toLocaleString('es-MX'); }
@@ -20197,8 +20201,9 @@ function rkpMontar(){
     + '<div class="rkp-cats" id="rkp-cats" role="tablist" aria-label="Producto"></div>'
     + '<div class="rk-tabs" id="rkp-tabs" role="tablist" aria-label="Periodo"></div>'
     + '<div class="rk-info" id="rkp-info"></div>'
+    + '<div class="rkp-tot" id="rkp-tot"></div>'
     + '<ol class="rk-list" id="rkp-list" aria-live="polite"><li class="rk-vacio">Cargando&hellip;</li></ol>'
-    + '<p class="rk-nota">Cuentan las compras con saldo de Pases, Fragmentos de arma y Cajas de fragmentos. Las unidades reembolsadas no suman. D&iacute;a, semana y mes con hora de M&eacute;xico.</p>';
+    + '<p class="rk-nota">Cuentan las compras con saldo de Pases Booyah, Fragmentos de arma y Cajas de fragmentos. Las unidades reembolsadas no suman. D&iacute;a, semana y mes con hora de M&eacute;xico.</p>';
   ref.parentNode.insertBefore(s, ref.nextSibling);
   return s;
 }
@@ -20268,6 +20273,12 @@ function rkpCargar(forzar){
   var g = rkpG(), seq = ++RKP.seq, per = RKP.per;
   RKP.t = Date.now();
   if(typeof sb === 'undefined' || !sb.rpc){ rkpRender([], ul, g, 'Ranking no disponible por ahora.'); return; }
+  var tt = document.getElementById('rkp-tot'); if(tt) tt.innerHTML = '';
+  try{ sb.rpc('ranking_productos_total', { p_grupo: g.id, p_periodo: per }).then(function(r){
+    var x = Array.isArray(r) ? r[0] : null, t2 = document.getElementById('rkp-tot'); if(seq !== RKP.seq || !t2 || !x) return;
+    var c = Number(x.cantidad) || 0, p = Number(x.participantes) || 0;
+    t2.innerHTML = '<b>' + rkpN(c) + '</b> ' + (c === 1 ? g.u1 : g.u) + ' comprados' + ' · <b>' + rkpN(p) + '</b> comprador' + (p === 1 ? '' : 'es');
+  }).catch(function(){}); }catch(e){}
   sb.rpc('ranking_productos', { p_grupo: g.id, p_periodo: per, p_limite: 10 }).then(function(r){
     if(seq !== RKP.seq) return;
     if(!Array.isArray(r)){ rkpRender([], ul, g, 'Este ranking se activará muy pronto.'); return; }
@@ -20279,6 +20290,34 @@ setInterval(function(){
   if(!document.getElementById('rkp')){ rkpMontar(); RKP.ini = false; rkpCargar(true); return; }
   if(document.visibilityState === 'visible' && Date.now() - RKP.t > 30000) rkpCargar(false);
 }, 1000);
+
+/* ═══ "V" para esconder / mostrar cada tabla del ranking (se recuerda en este dispositivo) ═══ */
+function rkvGuardado(){ try{ return JSON.parse(localStorage.getItem('cs_rkv') || '{}') || {}; }catch(e){ return {}; } }
+function rkvAplicar(h, cerrado){
+  var el = h.nextElementSibling;
+  while(el && el.tagName !== 'SECTION' && !el.classList.contains('rk-h')){ el.classList.toggle('rkv-hide', cerrado); el = el.nextElementSibling; }
+  h.classList.toggle('rkv-off', cerrado);
+  var b = h.querySelector('.rkv-b'); if(b){ b.setAttribute('aria-expanded', cerrado ? 'false' : 'true'); b.title = cerrado ? 'Mostrar tabla' : 'Esconder tabla'; }
+}
+function rkvToggle(h){
+  var cerrado = !h.classList.contains('rkv-off'), k = (h.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60), g = rkvGuardado();
+  rkvAplicar(h, cerrado); g[k] = cerrado ? 1 : 0; try{ localStorage.setItem('cs_rkv', JSON.stringify(g)); }catch(e){}
+}
+function rkvMontar(){
+  var p = document.getElementById('page-ranking'); if(!p) return;
+  var g = rkvGuardado();
+  p.querySelectorAll('h3.rk-h').forEach(function(h){
+    if(h.closest('#rk-viejo')) return;
+    if(!h.querySelector('.rkv-b')){
+      var t = document.createElement('span'); t.className = 'rkv-t'; while(h.firstChild) t.appendChild(h.firstChild); h.appendChild(t);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'rkv-b'; b.setAttribute('aria-expanded', 'true'); b.title = 'Esconder tabla';
+      b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>';
+      b.onclick = function(){ rkvToggle(h); }; h.appendChild(b); h.classList.add('rkv-h');
+      var k = (h.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60); if(g[k]) rkvAplicar(h, true);
+    } else if(h.classList.contains('rkv-off')) rkvAplicar(h, true);   // contenido que se montó después
+  });
+}
+setInterval(rkvMontar, 1000);
 /* ═══════════ MENÚ HAMBURGUESA NUEVO ═══════════
    Reorganiza el menú lateral que ya existe (mismos botones, mismos ids y mismas funciones):
    tarjeta de perfil con saldo, "Panel principal" destacado, secciones plegables con subtítulo y sin el bloque de marca/redes del fondo.
@@ -21349,6 +21388,37 @@ function sistemaInv(nombre, ico, g, unidad){
     + '<div class="es-meter"><i class="' + e[0] + '" style="width:' + pc + '%"></i></div>'
     + '<div class="es-nota">' + g.disponibles + ' de ' + g.total + ' presentaciones disponibles</div>' + tot + '<div class="es-its">' + filas + '</div></div>';
 }
+function sistemaReabrir(srv){ esApi({ action:'admin_agotado_reabrir', srv:srv }).then(function(r){ if(typeof showToast === 'function') showToast(r && r.ok ? 'Reabierto: ya se puede comprar' : ((r && r.message) || 'No se pudo reabrir'), 3000); sistemaCargar(true); }); }
+function sistemaStockTabla(d){
+  var N = function(n){ return Number(n).toLocaleString('es-MX'); }, sv = function(k){ return (d.servicios || []).filter(function(x){ return x.k === k; })[0] || null; };
+  var inv = d.inventario || {}, st = d.stock || {};
+  function lat(ms){ if(ms == null) return '<span class="es-lt nd">—</span>'; var c = ms < 800 ? 'ok' : (ms < 2500 ? 'aviso' : 'mal'); return '<span class="es-lt ' + c + '">' + (ms >= 1000 ? (ms / 1000).toFixed(1) + ' s' : ms + ' ms') + '</span>'; }
+  function fila(ico, nombre, disp, stock, unidad, ms, nota){
+    var e = disp === true ? ['ok', 'Disponible'] : (disp === false ? ['error', 'No disponible'] : ['sin_datos', 'Sin datos']);
+    var cant = stock != null ? '<b>' + N(stock) + '</b> <small>' + esE(unidad) + '</small>' : '<small>' + esE(nota || 'no informado') + '</small>';
+    return '<tr><td><span class="es-sn">' + ico + ' ' + esE(nombre) + '</span>' + esPill(e[0], e[1]) + '</td><td>' + cant + '</td><td>' + lat(ms) + '</td></tr>';
+  }
+  function deInv(g, ico, nombre, unidad, k){
+    var x = sv(k), ms = x && x.estado !== 'no_configurado' ? x.ms : null;
+    if(!g) return fila(ico, nombre, x && x.estado === 'error' ? false : null, null, unidad, ms, 'sin consulta todavía');
+    var ok = g.estado === 'ok' || g.estado === 'parcial' ? true : (g.estado === 'sin_stock' || g.estado === 'no_disponible' ? false : (g.estado === 'no_informado' ? null : null));
+    var cant = g.equivalente != null ? g.equivalente : null;
+    return fila(ico, nombre, ok, cant, unidad + (g.equivalente != null && !g.equivalente_completo ? ' (mín.)' : ''), ms, g.estado === 'no_informado' ? 'el proveedor no informa cantidad' : null);
+  }
+  function deApi(k, ico, nombre){
+    var x = sv(k); if(!x || x.estado === 'no_configurado') return fila(ico, nombre, null, null, '', null, 'no configurada');
+    return fila(ico, nombre, x.estado === 'error' ? false : (x.estado === 'desconocido' ? null : true), null, '', x.estado === 'error' && x.tipo === 'conexion' ? null : x.ms, 'sin límite informado');
+  }
+  function deStock(o, ico, nombre, k){
+    if(!o) return deApi(k, ico, nombre);
+    var x = sv(k);
+    return fila(ico, nombre, o.ok ? o.disponible : (x && x.estado === 'error' ? false : null), o.stock, o.unidad, o.ms, o.ok ? 'sin límite informado' : 'no se pudo consultar (' + (o.motivo || 'proveedor') + ')');
+  }
+  var filas = deInv(inv.diamantes, '💎', 'Diamantes', 'diamantes', 'diamantes') + deApi('d50', '🏷️', 'Diamantes al 50%') + deInv(inv.cajas, '📦', 'Cajas', 'cajas', 'diamantes') + deInv(inv.fragmentos, '🔫', 'Fragmentos', 'fragmentos', 'diamantes')
+    + deApi('likes220', '👍', 'Likes (220)') + deStock(st.likes2k, '⚡', 'Likes Premium (2K)', 'likes2k') + deStock(st.craftland, '🎨', 'Craftland (nick color)', null) + deStock(st.pase, '🎟️', 'Pase Booyah (Lojaff)', null);
+  return '<h4 class="es-sec">📦 Stock, disponibilidad y latencia por servicio</h4><div class="es-card"><div class="es-tw"><table class="es-tb"><thead><tr><th>Servicio / estado</th><th>Stock</th><th>Latencia</th></tr></thead><tbody>' + filas + '</tbody></table></div>'
+    + '<div class="es-nota">Stock = lo que el proveedor informa ahora (diamantes/cajas/fragmentos: catálogo de Central One; Likes 2K: créditos; Craftland y Pase: saldo ÷ precio por envío). Latencia = tiempo real de la última consulta: verde &lt; 0.8 s · amarillo &lt; 2.5 s · rojo más lento. «No informado» = el proveedor no manda cantidad.</div></div>';
+}
 function sistemaPintar(){
   var s = document.getElementById('adms-sistema'), d = ESIS.d; if(!s || !d) return;
   var G = d.generales, R = d.resumen, C = d.categorias;
@@ -21360,6 +21430,12 @@ function sistemaPintar(){
   h += '<div id="es-aviso-red" class="es-nota"></div>';
   if(d.aviso_tablas) h += '<div class="es-ban">⚠️ ' + esE(d.aviso_tablas) + '</div>';
   h += '<div class="es-gg">' + cardG('🖥️', 'Sistema', G.sistema) + cardG('&lt;/&gt;', 'APIs', G.apis) + cardG('🔁', 'Transferencias', G.transferencias) + cardG('💎', 'Servicios', G.servicios) + '</div>';
+  h += sistemaStockTabla(d);
+  if(d.agotados && d.agotados.length){
+    h += '<div class="es-card es-bloq"><h4>🚫 Bloqueados por falta de stock <small>(la tienda no los vende)</small></h4>' + d.agotados.map(function(x){
+      return '<div class="es-row"><span><b>' + esE(x.nombre) + '</b><small class="es-nota"> · ' + esE(x.motivo || 'el proveedor no pudo entregar') + ' · se vuelve a probar ' + esE(esF(x.hasta, true)) + '</small></span><span><button type="button" class="es-btn" onclick="sistemaReabrir(\'' + esE(x.srv) + '\')">Reabrir ya</button></span></div>';
+    }).join('') + '<div class="es-nota">Se bloquea solo cuando el proveedor falla al entregar. A la hora indicada se deja pasar una compra de prueba: si entrega, queda abierto; si falla, se bloquea otra vez.</div></div>';
+  }
   // Rendimiento + gráfica
   h += '<div class="es-2"><div class="es-card"><h4>📊 Rendimiento general <small>(últimas ' + (R.cobertura_h >= 24 ? '24' : R.cobertura_h) + ' h)</small></h4><div class="es-perf">' + sistemaDonut(R)
     + '<div class="es-ptab"><div><span>✅ Operativo</span><b>' + esPct(R.ok_pct) + '</b></div><div><span>⚠️ Advertencias</span><b>' + esPct(R.aviso_pct) + '</b></div><div><span>❌ Errores</span><b>' + esPct(R.error_pct) + '</b></div></div></div>'
@@ -22273,4 +22349,61 @@ function lcaGuardar(){
     if(r && r.ok){ mm.className = 'cta-msg ok'; mm.textContent = '✓ Listo: ' + r.username + ' ahora tiene ' + lcaN(r.creditos) + ' créditos.'; LCA.sel.c = r.creditos; lcaBuscar(); setTimeout(function(){ var b = document.querySelector('#lca-f .cta-top small'); if(b) b.textContent = 'Tiene ' + lcaN(r.creditos) + ' créditos'; }, 50); }
     else { mm.className = 'cta-msg bad'; mm.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); }
   });
+}
+/* ═══════════ PANEL ADMIN · PASES BOOYAH ═══════════
+   Quién compró Pase Booyah desde una fecha/hora (por defecto 30 nov 2026, 11:00 pm hora de México).
+   Datos de /api/comprar admin_pases (solo administrador). */
+var PSA = { d:null, desde:'2026-11-30T23:00', q:'', busy:false };
+function psaE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function psaF(iso){ if(!iso) return '—'; try{ var d = new Date(iso); return d.toLocaleDateString('es-MX', { day:'2-digit', month:'short', timeZone:'America/Mexico_City' }) + ' ' + d.toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', hour12:true, timeZone:'America/Mexico_City' }); }catch(e){ return '—'; } }
+function psaM(n){ return '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits:2, maximumFractionDigits:2 }); }
+var PSA_FASE = { recibido:['pe','Recibido'], preparando:['pe','Preparando'], en_proceso:['pr','En proceso'], entregado:['ok','Entregado'], reembolsado:['mal','Reembolsado'], verificar:['mal','En verificación'], error:['mal','Error'] };
+function psaCargar(){
+  var s = document.getElementById('adms-pases'); if(!s) return;
+  if(!s.getAttribute('data-ps')){
+    s.setAttribute('data-ps', '1');
+    s.innerHTML = '<div class="adm-card-title">🎟️ Pases Booyah</div>'
+      + '<div class="ps-bar"><label>Desde (hora de México)<input type="datetime-local" id="ps-desde" value="' + psaE(PSA.desde) + '" onchange="psaDesde(this.value)"></label>'
+      + '<input type="search" id="ps-q" class="ps-q" placeholder="Buscar usuario, ID o OS…" oninput="psaBuscar(this.value)">'
+      + '<button type="button" class="ps-btn" onclick="psaCargar()">↻ Actualizar</button><button type="button" class="ps-btn" onclick="psaCsv()">⬇ CSV</button></div>'
+      + '<div id="ps-body"><div class="ps-v">Cargando…</div></div>';
+  }
+  if(PSA.busy) return; PSA.busy = true;
+  var tok = (typeof csAdminSesionToken === 'function') ? csAdminSesionToken() : '';
+  if(!tok){ PSA.busy = false; var b0 = document.getElementById('ps-body'); if(b0) b0.innerHTML = '<div class="ps-err">Entra de nuevo al panel.</div>'; return; }
+  fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ action:'admin_pases', token:tok, desde:PSA.desde + ':00-06:00' }) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta inválida' }; }); })
+    .catch(function(){ return { ok:false, message:'Sin conexión' }; })
+    .then(function(r){
+      PSA.busy = false; var b = document.getElementById('ps-body'); if(!b) return;
+      if(!r || !r.ok){ b.innerHTML = '<div class="ps-err">' + psaE((r && r.message) || 'No se pudo cargar') + '</div>'; return; }
+      PSA.d = r; psaPintar();
+    });
+}
+function psaDesde(v){ if(!v) return; PSA.desde = v; PSA.d = null; psaCargar(); }
+function psaBuscar(v){ PSA.q = String(v || '').toLowerCase().trim(); psaPintar(); }
+function psaFiltradas(){
+  if(!PSA.d) return [];
+  return PSA.d.filas.filter(function(f){ return !PSA.q || (f.usuario + ' ' + f.ff_id + ' ' + f.orden).toLowerCase().indexOf(PSA.q) >= 0; });
+}
+function psaPintar(){
+  var b = document.getElementById('ps-body'), d = PSA.d; if(!b || !d) return;
+  var R = d.resumen, fl = psaFiltradas();
+  var h = '<div class="ps-st">'
+    + '<div><b>' + R.unidades + '</b><span>Pases vendidos</span></div><div><b>' + R.compradores + '</b><span>Compradores</span></div><div><b>' + psaM(R.ingresos) + '</b><span>Ingresos MXN</span></div>'
+    + '<div class="ok"><b>' + R.entregados + '</b><span>Entregados</span></div><div class="pe"><b>' + R.pendientes + '</b><span>Pendientes</span></div><div class="mal"><b>' + R.reembolsados + '</b><span>Reembolsados</span></div></div>';
+  if(!d.filas.length){ b.innerHTML = h + '<div class="ps-v">Nadie ha comprado pases desde ' + psaE(psaF(d.desde)) + '.</div>'; return; }
+  h += '<h4 class="ps-h">👥 Compradores</h4><div class="ps-wrap"><table class="ps-t"><thead><tr><th>#</th><th>Usuario</th><th>Pases</th><th>Total</th><th>Última compra</th></tr></thead><tbody>'
+    + d.compradores.map(function(c, i){ return '<tr><td>' + (i + 1) + '</td><td><b>' + psaE(c.usuario) + '</b></td><td>' + c.pases + '</td><td>' + psaM(c.total) + '</td><td>' + psaE(psaF(c.ultima)) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  h += '<h4 class="ps-h">🧾 Compras <small>(' + fl.length + (fl.length !== d.filas.length ? ' de ' + d.filas.length : '') + ')</small></h4><div class="ps-wrap"><table class="ps-t"><thead><tr><th>Fecha</th><th>Orden</th><th>Usuario</th><th>ID Free Fire</th><th>Precio</th><th>Estado</th></tr></thead><tbody>'
+    + (fl.length ? fl.map(function(f){ var e = PSA_FASE[f.fase] || ['pe', f.fase];
+      return '<tr><td>' + psaE(psaF(f.creada)) + '</td><td>' + psaE(f.orden) + '</td><td><b>' + psaE(f.usuario) + '</b></td><td>' + psaE(f.ff_id) + '</td><td>' + psaM(f.precio) + '</td><td><span class="ps-p ' + e[0] + '">' + psaE(e[1]) + '</span>' + (f.error && e[0] === 'mal' ? '<small>' + psaE(f.error) + '</small>' : '') + '</td></tr>'; }).join('') : '<tr><td colspan="6" class="ps-v">Sin coincidencias.</td></tr>')
+    + '</tbody></table></div><div class="ps-nota">Los pases reembolsados no cuentan en ventas, compradores ni ingresos. Para entregar o cancelar una unidad usa la pestaña «Órdenes saldo».</div>';
+  b.innerHTML = h;
+}
+function psaCsv(){
+  if(!PSA.d) return;
+  var rows = [['Fecha','Orden','Usuario','ID Free Fire','Precio MXN','Estado']].concat(psaFiltradas().map(function(f){ return [psaF(f.creada), f.orden, f.usuario, f.ff_id, f.precio, (PSA_FASE[f.fase] || [0, f.fase])[1]]; }));
+  var csv = '﻿' + rows.map(function(r){ return r.map(function(c){ return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' })); a.download = 'pases-booyah.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }

@@ -62,6 +62,11 @@ async function proxy(body){
   if([401, 402, 422, 502].indexOf(r.status) >= 0 && j && (j.ok === false || j.error)){
     return { success: false, code: 'PURCHASE_FAILED', error: msgDe(j, 'HTTP ' + r.status), http: r.status };
   }
+  // Cualquier otra respuesta de error HTTP (502/503/504 de Cloudflare, 500, 429…): el proveedor no pudo enviar el pase (sin stock / cuentas agotadas o caído).
+  // Se trata como "SIN STOCK": la unidad se reembolsa sola al cliente y se avisa. Solo la falta de respuesta (tiempo agotado) sigue yendo a verificar a mano.
+  if(r.status >= 400 || r.status === 0){
+    return { success: false, code: 'PURCHASE_FAILED', sin_stock: true, http: r.status, error: 'SIN STOCK de pases en Lojaff por ahora (HTTP ' + r.status + ')', detalle: (r.status === 502 ? 'Bad gateway: el proveedor no pudo entregar' : msgDe(j, r.text)).slice(0, 160) };
+  }
   return { success: false, code: 'PROVIDER_ERROR', error: 'Respuesta inesperada de Lojaff (HTTP ' + r.status + '): ' + msgDe(j, r.text) };
 }
-module.exports = { proxy, saldo, idOk, MENSAJE, limpiarMensaje };
+module.exports = { proxy, saldo, saldoDirecto, idOk, MENSAJE, limpiarMensaje };
