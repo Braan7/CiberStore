@@ -19008,7 +19008,7 @@ window.addEventListener('resize', ckPosicion);
 function ckAbrir(clave){
   if(typeof authSession === 'undefined' || !authSession){ ckToast('Inicia sesión para comprar'); if(typeof showAuthModal === 'function') setTimeout(showAuthModal, 500); return; }
   try{ window.scrollTo(0, 0); }catch(e){}
-  CK.clave = clave; CK.q = 1; CK.modo = 'mismo'; CK.idU = ''; CK.ids = []; CK.err = ''; CK.errSaldo = false; CK.nick = ''; CK.nickId = ''; CK.fase = 'form'; CK.orden = null; CK.busy = false; CK.base = ckUUID(); CK.msg = '';
+  CK.clave = clave; CK.q = 1; CK.modo = 'mismo'; CK.idU = ''; CK.ids = []; CK.err = ''; CK.errSaldo = false; CK.nick = ''; CK.nickId = ''; CK.perfil = null; CK.modo = 'mismo'; CK.fase = 'form'; CK.orden = null; CK.busy = false; CK.base = ckUUID(); CK.msg = '';
   var ov = ckOverlay(); ov.innerHTML = '<div class="ck-wrap"><div class="ck-card"><div class="ck-note">Cargando…</div></div></div>';
   ov.classList.add('on'); ckPosicion();
   document.documentElement.classList.add('cs-sin-nav', 'ck-abierto');
@@ -19036,17 +19036,39 @@ function ckCant(d){
 }
 function ckModo(m){ if(CK.busy) return; CK.modo = m; CK.err = ''; ckRender(); }
 function ckCopiar1(){ var v = CK.ids[0] || ''; for(var i = 1; i < CK.q; i++) CK.ids[i] = v; ckRender(); }
-function ckIdInput(el, i){ var v = el.value.replace(/\D/g, '').slice(0, 15); if(el.value !== v) el.value = v; if(i < 0){ CK.idU = v; if(CK.nickId !== v){ CK.nick = ''; CK.nickId = ''; var n = ckEl('ck-nick'); if(n) n.style.display = 'none'; } } else CK.ids[i] = v; el.classList.remove('bad'); }
+function ckIdInput(el, i){ var v = el.value.replace(/\D/g, '').slice(0, 15); if(el.value !== v) el.value = v; if(i < 0){ CK.idU = v; if(CK.nickId !== v){ CK.nick = ''; CK.nickId = ''; CK.perfil = null; var n = ckEl('ck-nick'); if(n) n.style.display = 'none'; } } else CK.ids[i] = v; el.classList.remove('bad'); }
 function ckVerificar(){
   var id = CK.idU; if(!/^\d{5,15}$/.test(id)){ CK.err = 'Escribe un ID de Free Fire válido (5 a 15 dígitos).'; ckRender(); return; }
-  if(typeof COMPRAR_RECARGA_URL === 'undefined') return;
   var b = ckEl('ck-ver'); if(b){ b.disabled = true; b.textContent = 'Verificando…'; }
+  /* 1º el verificador completo (foto, nivel, likes, región, clan); si no está disponible, el de siempre */
+  ckApi('ff_perfil', { ff_id:id }, true).then(function(j){
+    if(j && j.ok && j.perfil){ CK.perfil = j.perfil; CK.nick = j.perfil.nick || 'Jugador'; CK.nickId = id; CK.err = ''; ckRender(); return; }
+    if(j && j.code === 'NOT_FOUND'){ CK.err = 'No se encontró esa cuenta. Revisa el ID.'; ckRender(); return; }
+    ckVerificarCO(id);
+  }).catch(function(){ ckVerificarCO(id); });
+}
+function ckVerificarCO(id){
+  if(typeof COMPRAR_RECARGA_URL === 'undefined'){ CK.nick = 'No se pudo verificar ahora; puedes continuar con tu ID.'; CK.nickId = id; ckRender(); return; }
   fetch(COMPRAR_RECARGA_URL, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'validar', product_id:340, service_user_id:id }) }).then(function(r){ return r.json(); }).then(function(res){
     if(res && res.success && res.valido){ CK.nick = res.nombre || 'Jugador'; CK.nickId = id; CK.err = ''; }
     else if(res && res.success && !res.valido){ CK.err = 'No se encontró esa cuenta. Revisa el ID.'; }
     else { CK.nick = 'No se pudo verificar ahora; puedes continuar con tu ID.'; CK.nickId = id; }
     ckRender();
   }).catch(function(){ CK.nick = 'No se pudo verificar ahora; puedes continuar con tu ID.'; CK.nickId = id; ckRender(); });
+}
+function ckN(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+/* tarjeta del jugador: foto de perfil (si el proveedor la trae; si no, la inicial) + datos del juego */
+function ckPerfilHtml(){
+  var p = CK.perfil;
+  if(!p){ return CK.nick ? '<div class="ck-nick">' + (CK.nick.indexOf('No se pudo') === 0 ? '' : '✅ ') + ckEsc(CK.nick) + '</div>' : ''; }
+  var ini = ckEsc(String(p.nick || '?').trim().charAt(0).toUpperCase()), ch = [];
+  if(p.nivel != null) ch.push('<span><i>Nivel</i><b>' + ckN(p.nivel) + '</b></span>');
+  if(p.likes != null) ch.push('<span><i>Likes</i><b>' + ckN(p.likes) + '</b></span>');
+  if(p.region) ch.push('<span><i>Región</i><b>' + ckEsc(p.region) + '</b></span>');
+  if(p.clan) ch.push('<span><i>Clan</i><b>' + ckEsc(p.clan) + '</b></span>');
+  if(p.creada) ch.push('<span><i>Cuenta creada</i><b>' + ckEsc(p.creada) + '</b></span>');
+  return '<div class="ck-perf"><span class="ck-pav">' + (p.avatar ? '<img src="' + ckEsc(p.avatar) + '" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.innerHTML=\'<b>' + ini + '</b>\'">' : '<b>' + ini + '</b>') + '</span>'
+    + '<div class="ck-pin"><b>' + ckEsc(p.nick || 'Jugador') + ' <em>✓ Cuenta verificada</em></b><small>ID ' + ckEsc(p.ff_id || CK.nickId) + '</small>' + (ch.length ? '<div class="ck-pch">' + ch.join('') + '</div>' : '') + '</div></div>';
 }
 function ckRender(){
   var ov = ckEl('ck-ov'); if(!ov) return;
@@ -19057,22 +19079,17 @@ function ckRender(){
   var h = '<div class="ck-wrap"><div class="ck-card"><button type="button" class="ck-x" onclick="ckCerrar()" aria-label="Cerrar">&times;</button>';
   h += (CK.clave === 'pase_oferta' ? '<div class="ck-eye">Oferta exclusiva</div>' : '<div class="ck-eye" style="color:#6db3ff">' + (rbx ? 'Roblox · Código PIN' : (p.grupo === 'pase' ? 'Free Fire · Regalo' : 'Free Fire · Entrega automática')) + '</div>');
   h += '<h2 class="ck-h" id="ck-title">' + ckEsc(p.nombre) + '</h2>';
+  h += '<div class="ck-grid"><div class="ck-c1">';
   h += '<div class="ck-item">' + ckImg(p.img, p.nombre) + '<div class="ck-info"><b>' + ckEsc(p.nombre) + '</b><small>' + ckFmt(pu) + ' c/u</small>' + (pu < p.precio ? '<em>Precio de mayoreo</em>' : '') + '</div>'
     + '<div class="ck-qty"><button type="button" aria-label="Quitar uno" onclick="ckCant(-1)"' + (CK.q <= 1 || CK.busy ? ' disabled' : '') + '>&minus;</button><span>' + CK.q + '</span><button type="button" aria-label="Agregar uno" onclick="ckCant(1)"' + (CK.busy ? ' disabled' : '') + '>+</button></div>'
     + '<div class="ck-sub">' + ckFmt(total) + '</div></div>';
   if(p.mayoreo_min && p.mayoreo_precio) h += '<div class="ck-note" style="text-align:left;margin-top:.5rem">Mayoreo: desde ' + p.mayoreo_min + ' pases a ' + ckFmt(p.mayoreo_precio) + ' c/u.</div>';
   if(rbx){ h += '<div class="ck-note" style="text-align:left;margin-top:.6rem">' + (agotado ? '<b style="color:#f5b43a">Sin stock por ahora.</b> ' : '') + 'Pagas con tu saldo y recibes tu <b>código PIN</b> aquí mismo y en Mis Compras. No pide usuario ni contraseña de Roblox. Código GLOBAL. Lo canjeas en roblox.com/redeem. Si no llega automático, escribe al ' + CK_WA_RBX_TXT + ' con tu número de pedido (CS-RBX-…).</div>'; }
   else {
-  h += '<div class="ck-sec">¿A qué ID(s) lo mandamos?</div>';
-  h += '<button type="button" class="ck-opt' + (CK.modo === 'mismo' ? ' sel' : '') + '" role="radio" aria-checked="' + (CK.modo === 'mismo') + '" onclick="ckModo(\'mismo\')"><span class="ck-dot"></span><span><b>Todos al mismo ID</b><small>Todos los ' + unidades + ' van a una sola cuenta.</small></span></button>';
-  h += '<button type="button" class="ck-opt' + (CK.modo === 'diferentes' ? ' sel' : '') + '" role="radio" aria-checked="' + (CK.modo === 'diferentes') + '" onclick="ckModo(\'diferentes\')"><span class="ck-dot"></span><span><b>A diferentes IDs</b><small>Pon un ID distinto para cada ' + unidad + '.</small></span></button>';
-  if(CK.modo === 'mismo'){
-    h += '<label class="ck-lbl" for="ck-id">ID de Free Fire *</label><input class="ck-in" id="ck-id" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Ej: 123456789" value="' + ckEsc(CK.idU) + '" oninput="ckIdInput(this,-1)">';
-    h += '<button type="button" class="ck-ver" id="ck-ver" onclick="ckVerificar()">Verificar cuenta</button><div class="ck-nick" id="ck-nick" style="' + (CK.nick ? '' : 'display:none') + '">' + (CK.nick ? ((CK.nick.indexOf('No se pudo') === 0 ? '' : '✅ ') + ckEsc(CK.nick)) : '') + '</div>';
-  } else {
-    for(var i = 0; i < CK.q; i++) h += '<label class="ck-lbl" for="ck-id' + i + '">' + (p.grupo === 'pase' ? 'Pase ' : 'Paquete ') + (i + 1) + ' · ID de Free Fire *</label><input class="ck-in" id="ck-id' + i + '" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Ej: 123456789" value="' + ckEsc(CK.ids[i] || '') + '" oninput="ckIdInput(this,' + i + ')">';
-    if(CK.q > 1) h += '<button type="button" class="ck-ver" onclick="ckCopiar1()">Copiar el primero a todos</button>';
-  }
+  h += '<div class="ck-sec">¿A qué ID lo mandamos?</div>';
+  h += '<label class="ck-lbl" for="ck-id">ID de Free Fire *</label><div class="ck-idrow"><input class="ck-in" id="ck-id" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Ej: 123456789" value="' + ckEsc(CK.idU) + '" oninput="ckIdInput(this,-1)"><button type="button" class="ck-ver" id="ck-ver" onclick="ckVerificar()">Verificar cuenta</button></div>';
+  h += '<div id="ck-nick">' + ckPerfilHtml() + '</div>';
+  if(CK.q > 1) h += '<div class="ck-note" style="text-align:left;margin-top:.5rem">Los ' + CK.q + ' ' + unidades + ' se envían a este mismo ID.</div>';
   }
   if(ckPaseAuto(p)){
     var pu = CK.pst && CK.pst.ok && CK.pst.unidades != null ? CK.pst.unidades : null;
@@ -19081,6 +19098,7 @@ function ckRender(){
     h += '<div class="ck-msgd">Si lo dejas vacío se envía: “' + ckEsc(CK_MSG_DEF) + '”</div></div>';
     if(pu !== null) h += '<div class="ck-stk' + (pu < 1 ? ' no' : '') + '">' + (pu < 1 ? 'Pases agotados por ahora' : 'Pases disponibles: <b>' + pu + '</b>') + '</div>';
   }
+  h += '</div><div class="ck-c2">';
   h += '<div class="ck-sum"><div class="ck-row"><span>' + (p.grupo === 'pase' ? 'Pases' : 'Paquetes') + '</span><b>' + CK.q + '</b></div><div class="ck-row tot"><span>Total a pagar</span><b>' + ckFmt(total) + '</b></div></div>';
   h += '<div class="ck-sec">Método de pago</div>';
   h += '<div class="ck-pay">' + CK_IC.wallet + '<div><b>Saldo de mi cuenta</b><small>Paga tu compra utilizando el saldo disponible en CiberStore.</small></div><span class="ck-dot"></span></div>';
@@ -19092,7 +19110,7 @@ function ckRender(){
   }
   h += '<button type="button" class="ck-buy" id="ck-buy" onclick="ckComprar()"' + (CK.busy || agotado ? ' disabled' : '') + '>' + CK_IC.cart + '<span>' + (CK.busy ? 'Procesando tu compra…' : (agotado ? 'Sin stock' : 'Comprar ahora')) + '</span></button>';
   h += '<div class="ck-note">' + (rbx ? 'Entrega automática: tu código aparece en segundos. ' : p.entrega === 'auto' ? 'Entrega automática: llega en minutos. ' : 'Entrega por regalo en el juego: hasta 1 día. ') + 'El cobro se valida en el servidor y no se cobra dos veces.</div>';
-  h += '</div></div>';
+  h += '</div></div></div></div>';
   var ov = ckEl('ck-ov'), sc = ov.scrollTop; ov.innerHTML = h; ov.scrollTop = sc;
 }
 function ckRecargar(){ ckCerrar(); if(typeof goPage === 'function') goPage('saldo'); }

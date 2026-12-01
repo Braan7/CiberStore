@@ -32,7 +32,15 @@ async function jugador(id){
   if(r.status === 503) return { ok: false, code: 'proveedor', message: 'Servicio en mantenimiento. Intenta más tarde.' };
   if(r.status !== 200 || !r.json) return { ok: false, code: 'proveedor', message: 'No se pudo consultar el ID. Intenta de nuevo.' };
   const b = r.json.basicInfo || r.json;
-  return { ok: true, nick: String(b.nickname || b.nick || '').slice(0, 40), region: b.region || null, likes: Number.isFinite(Number(b.liked)) ? Number(b.liked) : null };
+  // Perfil completo (todo opcional: se muestra solo lo que el proveedor devuelva)
+  const J0 = r.json, cl = J0.clanBasicInfo || J0.clan || {}, pick = (...ks) => { for(const k of ks){ const v = b[k] != null ? b[k] : J0[k]; if(v != null && v !== '') return v; } return null; };
+  const num = v => (v != null && v !== '' && Number.isFinite(Number(v))) ? Number(v) : null;
+  const url = v => (typeof v === 'string' && /^https:\/\/[^\s"'<>]{4,290}$/i.test(v)) ? v : null;
+  const fecha = v => { const n = num(v); if(!n) return null; const d = new Date(n < 1e12 ? n * 1000 : n); return isNaN(d) ? null : d.toISOString().slice(0, 10); };
+  const perfil = { nivel: num(pick('level', 'nivel')), exp: num(pick('exp')), clan: String(cl.clanName || cl.name || pick('clanName', 'guild') || '').slice(0, 40) || null, clan_nivel: num(cl.clanLevel || cl.level),
+    avatar: url(pick('avatar', 'avatarUrl', 'avatar_url', 'profilePicture', 'profile_picture', 'iconUrl', 'icon_url', 'icon', 'headPicUrl', 'headPic')), banner: url(pick('banner', 'bannerUrl', 'banner_url')),
+    creada: fecha(pick('createAt', 'createdAt', 'created_at')), ultimo: fecha(pick('lastLoginAt', 'lastLogin', 'last_login')), titulo: typeof pick('title') === 'string' ? String(pick('title')).slice(0, 40) : null };
+  return { ok: true, nick: String(b.nickname || b.nick || '').slice(0, 40), region: b.region || null, likes: Number.isFinite(Number(b.liked)) ? Number(b.liked) : null, perfil };
 }
 async function creditos(){
   if(!process.env[keyEnv]) return { ok: false, code: 'sin_configurar', message: 'Este servicio aún no está activado.' };

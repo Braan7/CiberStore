@@ -801,6 +801,17 @@ module.exports = async function handler(req, res){
       return enviar(res, { ok: true, resultado: lcPub(ef), creditos: cn });
     }
 
+    // ── Perfil de Free Fire (verificador de ID del checkout): nick, nivel, likes, región, clan y foto si el proveedor la trae ──
+    if(a === 'ff_perfil'){
+      if(limite('ffp|' + uid, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiadas consultas, espera un momento.' }, 429);
+      const idF2 = String(b.ff_id || '').replace(/\D/g, '');
+      if(!LK.idOk(idF2)) return enviar(res, { ok: false, code: 'id', message: 'Escribe un ID de Free Fire válido (solo números).' }, 400);
+      let j2 = null;
+      for(const pv of [LK.lunexis, LK.likesystem]){ if(!pv.configurado()) continue; const x = await pv.jugador(idF2); if(x.ok){ j2 = x; break; } if(x.code === 'NOT_FOUND'){ j2 = x; break; } j2 = j2 || x; }
+      if(!j2) return enviar(res, { ok: false, code: 'sin_proveedor', message: 'Verificador no disponible.' });
+      if(!j2.ok) return enviar(res, { ok: false, code: j2.code, message: j2.message }, j2.code === 'NOT_FOUND' ? 404 : 503);
+      return enviar(res, { ok: true, perfil: Object.assign({ ff_id: idF2, nick: j2.nick, region: j2.region, likes: j2.likes }, j2.perfil || {}) });
+    }
     if(a === 'catalogo'){
       const k = await leerCatalogo();
       return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes'), saldo: Number(p.saldo) || 0 });
