@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="cs-build" content="9ea9efb4be">
-<script>var CS_BUILD="9ea9efb4be";</script>
+<meta name="cs-build" content="632bc69e79">
+<script>var CS_BUILD="632bc69e79";</script>
 <meta charset="UTF-8"/>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10390,6 +10390,32 @@ body.light-mode .ux-tx b{color:#0f172a}
 /* Pegar y copiar siempre permitido en cualquier campo y en códigos/referencias */
 input,textarea,select,[contenteditable],code,pre,.ck-pin,.ux-sel{-webkit-user-select:text!important;-moz-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}
 
+/* ═══ Pulido de diseño: mismo ancho y alineación en celular (Android/iOS), tablet y PC ═══ */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow-x:clip}
+img,video,canvas{max-width:100%}
+/* iOS: con letra menor a 16 px Safari hace zoom al tocar un campo */
+@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}
+/* Cabecera alineada con el contenido en pantallas grandes */
+@media(min-width:1200px){.topbar.topbar--v2{padding-left:max(.95rem,calc((100% - 1120px)/2))!important;padding-right:max(.95rem,calc((100% - 1120px)/2))!important}}
+/* Páginas angostas (listas, billetera, perfil, estado): una sola columna centrada del mismo ancho */
+@media(min-width:900px){
+  body .sv-wrap,body .pf2-wrap,body .bw-wrap,body .mc2-wrap,body #page-estado .ux-pg{max-width:720px!important;width:100%!important;margin-left:auto!important;margin-right:auto!important}
+  body .cv-pg,body .rg-wrap{max-width:1120px!important;width:100%!important;margin-left:auto!important;margin-right:auto!important}
+}
+/* Portada: respiro entre la etiqueta, el título y el texto */
+#ld-root .ld-eyebrow{margin-bottom:1rem!important}
+#ld-root h1{margin-bottom:1rem!important;line-height:1.1!important}
+/* Pestañas del perfil: nunca se salen de la pantalla */
+.pf2-tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.pf2-tabs::-webkit-scrollbar{display:none}
+@media(max-width:400px){.pf2-tabs button{padding-left:.55rem!important;padding-right:.55rem!important;font-size:.78rem!important}}
+/* Botón flotante de WhatsApp: no tapa botones de abajo en celular y respeta la barra del iPhone */
+@media(max-width:700px){.wa-float,#wa-float,.fab-wa{bottom:calc(14px + env(safe-area-inset-bottom))!important}}
+/* Pestañas del perfil: fila deslizable (hay más de 4 botones) */
+body :is(#page-perfil,#pf2-ov) .pf2-tabs{display:flex!important;gap:.4rem;overflow-x:auto;scroll-snap-type:x proximity;max-width:100%}
+body :is(#page-perfil,#pf2-ov) .pf2-tabs button{flex:0 0 auto;min-width:max(23%,84px);white-space:nowrap;scroll-snap-align:start}
+@media(min-width:700px){body :is(#page-perfil,#pf2-ov) .pf2-tabs button{flex:1 0 auto}}
+
 /* ═══ Diamantes al 50 % ═══ */
 .d50-tabs{display:flex;gap:.4rem;margin:0 0 1.1rem;background:rgba(0,0,0,.25);padding:.3rem;border-radius:14px;max-width:640px}
 .d50-tabs .dtab-btn{flex:1;font-size:.8rem;padding:.65rem .4rem;white-space:nowrap}
@@ -11141,11 +11167,13 @@ body.cs-visita{padding-bottom:0!important}
 #adms-pases .ps-v,#adms-pases .ps-err{padding:.9rem;color:#8b93a3;font-size:.85rem}#adms-pases .ps-err{color:#ffb0b0}
 #adms-pases .ps-nota{margin-top:.7rem;color:#8b93a3;font-size:.76rem}
 @media(min-width:700px){#adms-pases .ps-st{grid-template-columns:repeat(6,minmax(0,1fr))}}
+#adms-pases .ps-bar textarea{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);border-radius:10px;color:#fff;padding:.5rem .6rem;font-size:16px;width:100%;resize:vertical;min-height:84px;font-family:inherit}
+#adms-pases .ps-bar .ps-q{width:100%}#adms-pases details.ps-nota summary{cursor:pointer}
 
 </style>
-<script src="supabase.js?v=9ea9efb4be"></script>
-<script src="supabase_integration.js?v=9ea9efb4be"></script>
-<script src="script.js?v=9ea9efb4be"></script>
+<script src="supabase.js?v=632bc69e79"></script>
+<script src="supabase_integration.js?v=632bc69e79"></script>
+<script src="script.js?v=632bc69e79"></script>
 
 <!-- BARRA DE NAVEGACION INFERIOR -->
 

@@ -22395,8 +22395,10 @@ function psaCargar(){
       + '<div class="ps-bar"><label>Desde (hora de México)<input type="datetime-local" id="ps-desde" value="' + psaE(PSA.desde) + '" onchange="psaDesde(this.value)"></label>'
       + '<input type="search" id="ps-q" class="ps-q" placeholder="Buscar usuario, ID o OS…" oninput="psaBuscar(this.value)">'
       + '<button type="button" class="ps-btn" onclick="psaCargar()">↻ Actualizar</button><button type="button" class="ps-btn" onclick="psaCsv()">⬇ CSV</button></div>'
+      + '<div id="ps-prov"></div>'
       + '<div id="ps-body"><div class="ps-v">Cargando…</div></div>';
   }
+  if(!PSA.busy) psvCargar();
   if(PSA.busy) return; PSA.busy = true;
   var tok = (typeof csAdminSesionToken === 'function') ? csAdminSesionToken() : '';
   if(!tok){ PSA.busy = false; var b0 = document.getElementById('ps-body'); if(b0) b0.innerHTML = '<div class="ps-err">Entra de nuevo al panel.</div>'; return; }
@@ -22435,4 +22437,58 @@ function psaCsv(){
   var rows = [['Fecha','Orden','Usuario','ID Free Fire','Precio MXN','Estado']].concat(psaFiltradas().map(function(f){ return [psaF(f.creada), f.orden, f.usuario, f.ff_id, f.precio, (PSA_FASE[f.fase] || [0, f.fase])[1]]; }));
   var csv = '﻿' + rows.map(function(r){ return r.map(function(c){ return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' })); a.download = 'pases-booyah.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+/* ═══════════ Proveedor 2 del Pase (respaldo): diamantes, pases, cuentas y reservas ═══════════ */
+var PSV = { d:null, tab:'ok', busy:false };
+function psvApi(o){
+  var tok = (typeof csAdminSesionToken === 'function') ? csAdminSesionToken() : '';
+  o.token = tok;
+  return fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(o) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta inválida' }; }); })
+    .catch(function(){ return { ok:false, message:'Sin conexión' }; });
+}
+function psvN(v){ return v == null ? '—' : Number(v).toLocaleString('es-MX'); }
+function psvCargar(){
+  if(PSV.busy) return; PSV.busy = true;
+  psvApi({ action:'admin_pase_panel' }).then(function(r){ PSV.busy = false; PSV.d = r; psvPintar(); });
+}
+function psvTab(t){ PSV.tab = t; psvPintar(); }
+function psvPintar(){
+  var b = document.getElementById('ps-prov'); if(!b) return; var d = PSV.d;
+  var h = '<div class="ps-bar"><b>🔁 Proveedor 2 (respaldo)</b><button type="button" class="ps-btn" onclick="psvCargar()">↻ Consultar</button></div>';
+  if(!d){ b.innerHTML = h + '<div class="ps-v">Consultando…</div>'; return; }
+  if(d.code === 'sin_configurar' || d.message === 'Falta PASE2_KEY en Vercel'){ b.innerHTML = h + '<div class="ps-nota">Aún no está activado: agrega PASE2_KEY en las variables de Vercel y vuelve a desplegar.</div>'; return; }
+  if(!d.ok){ b.innerHTML = h + '<div class="ps-err">' + psaE(d.message || 'El proveedor 2 no respondió (revisa la llave o inténtalo más tarde).') + '</div>'; return; }
+  var r = d.resumen || {}, C = d.cuentas || [];
+  var ok = C.filter(function(c){ return !c.bloqueada && (c.diamantes == null || c.diamantes >= 250); }), poco = C.filter(function(c){ return !c.bloqueada && c.diamantes != null && c.diamantes < 250; });
+  var dia = r.diamantes != null ? r.diamantes : (C.length ? C.reduce(function(a, c){ return a + (c.diamantes || 0); }, 0) : null);
+  var pas = r.pases != null ? r.pases : (dia != null ? Math.floor(dia / 250) : null);
+  var lis = r.cuentasListas != null ? r.cuentasListas : (C.length ? ok.length : null), tot = r.cuentasTotal != null ? r.cuentasTotal : (C.length ? C.length : null);
+  h += '<div class="ps-st"><div><b>' + psvN(dia) + '</b><span>Diamantes · ' + psvN(tot) + ' cuenta(s)</span></div><div><b>' + psvN(pas) + '</b><span>Pases disponibles · ' + (r.porPase || 250) + ' 💎 c/u</span></div>'
+    + '<div class="ok"><b>' + psvN(lis) + '</b><span>Cuentas listas · de ' + psvN(tot) + '</span></div><div><b>' + psvN(r.enviados) + '</b><span>Pases enviados · ' + psvN(r.enviadosHoy) + ' hoy</span></div></div>';
+  var lst = PSV.tab === 'poco' ? poco : ok;
+  h += '<h4 class="ps-h">Cuentas</h4><div class="ps-bar"><button type="button" class="ps-btn" onclick="psvTab(\'ok\')">' + (PSV.tab === 'ok' ? '● ' : '') + 'Con diamante (' + ok.length + ')</button><button type="button" class="ps-btn" onclick="psvTab(\'poco\')">' + (PSV.tab === 'poco' ? '● ' : '') + 'Pocos diamantes (' + poco.length + ')</button></div>'
+    + (lst.length ? '<div class="ps-wrap"><table class="ps-t"><thead><tr><th>Cuenta</th><th>ID</th><th>Diamantes</th><th>Pases</th></tr></thead><tbody>' + lst.map(function(c){ return '<tr><td><b>' + psaE(c.nick || '—') + '</b></td><td>' + psaE(c.id) + '</td><td>' + psvN(c.diamantes) + '</td><td>' + psvN(c.pases) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="ps-v">Aquí no hay cuentas.</div>');
+  var RV = d.reservas || [], n = function(e){ return RV.filter(function(x){ return x.estado === e; }).length; };
+  h += '<h4 class="ps-h">📅 Reservas <small>(el pase sale solo el día 1 a las 00:02, hora de Brasilia)</small></h4><div class="ps-st"><div><b>' + n('reservada') + '</b><span>Reservadas</span></div><div class="ok"><b>' + n('enviada') + '</b><span>Enviadas este mes</span></div><div class="mal"><b>' + (n('cancelada') + n('fallida')) + '</b><span>Canceladas / fallidas</span></div></div>'
+    + '<div class="ps-bar" style="flex-direction:column;align-items:stretch"><textarea id="psv-ids" rows="4" class="ps-q" placeholder="Un ID por línea (máx. 50)"></textarea><input id="psv-msg" class="ps-q" maxlength="120" placeholder="Mensaje (opcional): ¡Es hora de divertirse!"><button type="button" class="ps-btn" id="psv-btn" onclick="psvReservar()">📅 Reservar</button><div id="psv-res" class="ps-nota"></div></div>'
+    + (RV.length ? '<div class="ps-wrap"><table class="ps-t"><thead><tr><th>Reserva</th><th>ID jugador</th><th>Estado</th><th></th></tr></thead><tbody>' + RV.slice(-60).reverse().map(function(x){ return '<tr><td>' + psaE(x.id) + '</td><td>' + psaE(x.target_id || '—') + '</td><td>' + psaE(x.estado) + '</td><td>' + (x.estado === 'reservada' && x.id ? '<button type="button" class="ps-btn" onclick="psvCancelar(\'' + psaE(x.id).replace(/[^A-Za-z0-9_-]/g, '') + '\')">Cancelar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="ps-v">Aún no hay reservas.</div>');
+  h += '<details class="ps-nota"><summary>Respuesta cruda del proveedor</summary><pre style="white-space:pre-wrap;word-break:break-all;font-size:11px">' + psaE(JSON.stringify(d.bruto || {}, null, 1)) + '</pre></details>';
+  b.innerHTML = h;
+}
+function psvReservar(){
+  var ids = (document.getElementById('psv-ids').value || '').trim(); if(!ids){ if(typeof showToast === 'function') showToast('Escribe al menos un ID'); return; }
+  var n = ids.split(/[\s,;]+/).filter(Boolean).length; if(!confirm('¿Reservar ' + n + ' pase(s) del mes siguiente en el proveedor 2?')) return;
+  var btn = document.getElementById('psv-btn'), out = document.getElementById('psv-res'); btn.disabled = true; out.textContent = 'Reservando…';
+  psvApi({ action:'admin_pase_reservar', ids:ids, mensaje:document.getElementById('psv-msg').value }).then(function(r){
+    btn.disabled = false; if(!r.ok){ out.textContent = r.message || 'No se pudo reservar'; return; }
+    var ok = r.resultados.filter(function(x){ return x.ok; }).length, mal = r.resultados.filter(function(x){ return !x.ok; });
+    out.textContent = ok + ' de ' + r.resultados.length + ' reservadas' + (mal.length ? ' · Fallaron: ' + mal.map(function(x){ return x.ff_id + ' (' + x.error + ')'; }).join(', ') : '');
+    setTimeout(psvCargar, 600);
+  });
+}
+function psvCancelar(id){
+  if(!confirm('¿Cancelar la reserva ' + id + '?')) return;
+  psvApi({ action:'admin_pase_reserva_cancelar', id:id }).then(function(r){ if(typeof showToast === 'function') showToast(r.ok ? 'Reserva cancelada' : (r.message || 'No se pudo cancelar')); psvCargar(); });
 }

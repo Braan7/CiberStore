@@ -24,6 +24,7 @@ const AL = require('./_alerta.js');
 const E = require('./_estado.js');
 const LK = require('./_likes.js');   // Likes automáticos (llave: LIKES_API_KEY)
 const LJ = require('./_lojaff.js');   // Lojaff: envío automático del Pase Booyah
+const P2 = require('./_pase2.js');    // Proveedor 2 (respaldo) del Pase Booyah: si el primero falla definitivamente, el pedido se manda por aquí
 const AV1 = require('./_api_v1.js');   // API de revendedores (/api/v1/*)
 const CRAFT = require('./_craft.js');   // Craftland · Nick color (llave: CRAFT_API_KEY)
 
@@ -192,9 +193,40 @@ async function refRbx(itemId){
 const snapshot = async id => { const x = await cargarOrdenes('id=eq.' + Number(id)); return x.error || !x.os.length ? null : armar(x.os[0], x.items, x.peds); };
 
 // Llama a la entrega automática (api/recarga.js) EN el servidor: la llave de Central One nunca sale de ahí
+// ── Pase Booyah con DOS proveedores: se intenta el primero y, si falla DEFINITIVAMENTE (sin stock, caído, rechazo claro: el proveedor asegura que no envió nada), se intenta el otro.
+//    Si la respuesta es dudosa (sin respuesta / tiempo agotado) NUNCA se pasa al otro: el pase pudo salir y se duplicaría → queda "verificar" a mano.
+//    PASE_PRIMARIO=respaldo cambia el orden (por defecto Lojaff primero). Solo se bloquea la venta si AMBOS están sin stock. ──
+async function paseEnviar(body){
+  const orden = String(process.env.PASE_PRIMARIO || '').toLowerCase() === 'respaldo' ? [['respaldo', P2], ['principal', LJ]] : [['principal', LJ], ['respaldo', P2]];
+  const err = n => ({ success: false, code: 'PROVIDER_ERROR', error: 'Error al contactar al proveedor ' + n });
+  const r1 = await orden[0][1].proxy(body).catch(() => err(orden[0][0]));
+  if(r1.success || r1.code === 'PROVIDER_ERROR') return r1;
+  if(!(orden[1][1] === P2 ? P2.configurado() : !!process.env.LOJAFF_API_KEY)) return r1;
+  const r2 = await orden[1][1].proxy(body).catch(() => err(orden[1][0]));
+  if(r2.success) return Object.assign({}, r2, { respaldo: true, p1: r1 });
+  if(r2.code === 'PROVIDER_ERROR') return { success: false, code: 'PROVIDER_ERROR', error: 'El primer proveedor falló (' + String(r1.error || '').slice(0, 80) + ') y el segundo no respondió: puede haberse enviado, revisa antes de repetir', p1: r1 };
+  if(r1.code === 'ENDPOINT_DISABLED') return Object.assign({}, r2, { p1: r1 });
+  if(r2.code === 'ENDPOINT_DISABLED') return Object.assign({}, r1, { p1: r1 });
+  const s1 = !!r1.sin_stock, s2 = !!r2.sin_stock;
+  if(s1 && s2) return { success: false, code: 'PURCHASE_FAILED', sin_stock: true, http: r1.http, error: 'SIN STOCK en AMBOS proveedores: ' + String(r1.error || '').slice(0, 90) + ' · ' + String(r2.error || '').slice(0, 90), detalle: (String(r1.detalle || '') + ' | ' + String(r2.detalle || '')).slice(0, 200), p1: r1 };
+  const q = s1 ? r2 : (s2 ? r1 : r1);   // si solo uno está sin stock, el error es del pedido (ID, etc.): se muestra ese
+  return Object.assign({}, q, { sin_stock: false, p1: r1 });
+}
+// Stock combinado de pases (suma de los dos proveedores). unidades=null cuando alguno que sí responde no dice cuántos tiene (entonces no se limita la compra).
+async function paseStock(directo){
+  const t0 = Date.now();
+  const [a, b] = await Promise.all([
+    (directo && process.env.LOJAFF_API_KEY ? LJ.saldoDirecto() : LJ.saldo()).catch(() => ({ ok: false, code: 'proveedor' })),
+    P2.saldo().catch(() => ({ ok: false, code: 'proveedor' }))
+  ]);
+  const base = a.ok ? a : (b.ok ? b : a);
+  if(!a.ok && !b.ok) return Object.assign({}, a.code === 'sin_configurar' && b.code === 'sin_configurar' ? a : { ok: false, code: 'proveedor' }, { ms: Date.now() - t0, a, b });
+  const ua = a.ok ? a.unidades : 0, ub = b.ok ? b.unidades : 0;
+  return { ok: true, unidades: (ua == null || ub == null) ? null : ua + ub, precio: a.ok ? a.precio : null, saldo: a.ok ? a.saldo : null, a, b, ms: Date.now() - t0 };
+}
 function llamarProveedor(body, req){
   // Lojaff (Pase Booyah): su producto es lj_pase; el proveedor no tiene idempotencia ni consulta de estado
-  if(body && /^lj_/.test(String(body.producto || ''))) return LJ.proxy(body).catch(() => ({ success: false, code: 'PROVIDER_ERROR', error: 'Error al contactar a Lojaff' }));
+  if(body && /^lj_/.test(String(body.producto || ''))) return paseEnviar(body);
   // Craftland (Lunexis) usa otro proveedor: sus productos empiezan con cl_ y sus pedidos se guardan como CL-<código>
   if(body && (body.craftland === true || /^cl_/.test(String(body.producto || '')) || (body.action === 'estado' && /^CL-/.test(String(body.order_id || ''))))) return CRAFT.proxy(body).catch(() => ({ success: false, code: 'PROVIDER_ERROR', error: 'Error al contactar al proveedor' })).then(r => { if(r && r.alerta) AL.avisarFalla('craft', '🔴 CRAFTLAND: ' + r.alerta, 'El proveedor de Nick color (Craftland) ' + r.alerta + '. Revisa CRAFT_API_KEY en Vercel o el saldo en el panel del proveedor. Mientras tanto nadie puede comprar Nick color.', 30 * 60000).catch(() => {}); return r; });
   return new Promise(resolve => {
@@ -417,7 +449,7 @@ module.exports = async function handler(req, res){
       if(adm && !S.verificar(b.token)) return enviar(res, { ok: false, code: 'sesion_invalida', message: 'Tu sesión del panel venció. Entra de nuevo.' }, 401);
       if(!adm && limite('stk|' + ip, 40, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento.' }, 429);
       if(!global.__stk || Date.now() - global.__stk.t > (adm ? 8000 : 45000) || global.__stk.adm !== adm){
-        const tj = Date.now(), [lk, cf, pj] = await Promise.all([LK.creditos().catch(() => ({ ok: false })), CRAFT.stockInfo().catch(() => ({ ok: false })), (process.env.LOJAFF_API_KEY ? LJ.saldoDirecto() : LJ.saldo()).then(r => Object.assign({}, r, { ms: Date.now() - tj })).catch(() => ({ ok: false, ms: Date.now() - tj }))]);
+        const tj = Date.now(), [lk, cf, pj] = await Promise.all([LK.creditos().catch(() => ({ ok: false })), CRAFT.stockInfo().catch(() => ({ ok: false })), paseStock(!!process.env.LOJAFF_API_KEY).catch(() => ({ ok: false, ms: Date.now() - tj }))]);
         global.__stk = { t: Date.now(), adm, v: { ok: true,
           likes: { ok: !!lk.ok, restantes: lk.ok ? lk.restantes : null, disponible: lk.ok ? (lk.restantes == null ? true : lk.restantes > 0) : null },
           craftland: { ok: !!cf.ok, disponible: cf.ok ? cf.disponible : null, unidades: cf.ok ? cf.unidades : null },
@@ -474,7 +506,7 @@ module.exports = async function handler(req, res){
         try{
           if(!global.__stkMs || Date.now() - global.__stkMs.t > 20000){
             const med = async (fn) => { const t0 = Date.now(); let r; try{ r = await fn(); }catch(e){ r = { ok: false, code: 'proveedor' }; } return Object.assign({}, r, { ms: Date.now() - t0 }); };
-            const [lk, cf, pj] = await Promise.all([med(() => LK.creditos()), med(() => CRAFT.stockInfo()), med(() => process.env.LOJAFF_API_KEY ? LJ.saldoDirecto() : LJ.saldo())]);
+            const [lk, cf, pj] = await Promise.all([med(() => LK.creditos()), med(() => CRAFT.stockInfo()), med(() => paseStock(!!process.env.LOJAFF_API_KEY))]);
             const f = (r, stock, unidad) => ({ ok: !!r.ok, ms: r.ms, stock: r.ok ? stock : null, unidad, disponible: r.ok ? (stock == null ? true : stock > 0) : null, motivo: r.ok ? null : (r.code || 'proveedor') });
             global.__stkMs = { t: Date.now(), v: { likes2k: f(lk, lk.restantes, 'likes'), craftland: Object.assign(f(cf, cf.unidades, 'nicks'), cf.ok ? { disponible: cf.disponible } : {}), pase: f(pj, pj.unidades, 'pases') } };
           }
@@ -488,6 +520,24 @@ module.exports = async function handler(req, res){
         await agotadoQuitar(srv); return enviar(res, { ok: true });
       }
       // ───────── Pases Booyah: quién compró, desde una fecha/hora (por defecto 30 nov 2026, 11:00 pm hora de México) ─────────
+      // Proveedor 2 del Pase (respaldo): resumen, cuentas y reservas para el panel admin
+      if(a === 'admin_pase_panel'){
+        if(limite('pp|' + adm, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
+        return enviar(res, Object.assign({}, await P2.panel().catch(() => ({ ok: false, code: 'proveedor' })), { stock_total: await paseStock(false).then(x => x.ok ? x.unidades : null).catch(() => null) }));
+      }
+      if(a === 'admin_pase_reservar'){
+        if(limite('pr|' + adm, 10, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
+        if(!P2.configurado()) return enviar(res, { ok: false, code: 'sin_configurar', message: 'Falta PASE2_KEY en Vercel' });
+        const ids = [...new Set(String(b.ids || '').split(/[\s,;]+/).map(x => x.replace(/\D/g, '')).filter(Boolean))].slice(0, 50);
+        if(!ids.length) return enviar(res, { ok: false, code: 'solicitud', message: 'Escribe al menos un ID' });
+        const out = []; for(const id of ids){ const r = await P2.reservar(id, b.mensaje); out.push({ ff_id: id, ok: !!r.ok, error: r.ok ? null : String(r.error || '').slice(0, 120) }); if(r.dudoso) break; }
+        telegram('📅 <b>Reservas de Pase (admin)</b>\n' + out.filter(x => x.ok).length + ' de ' + out.length + ' reservadas');
+        return enviar(res, { ok: true, resultados: out });
+      }
+      if(a === 'admin_pase_reserva_cancelar'){
+        const id = String(b.id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); if(!id) return enviar(res, { ok: false, code: 'solicitud', message: 'Reserva inválida' });
+        const r = await P2.cancelarReserva(id); return enviar(res, { ok: !!r.ok, message: r.ok ? null : (r.error || 'No se pudo cancelar') });
+      }
       if(a === 'admin_pases'){
         if(limite('ps|' + adm, 60, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
         let desde = Date.parse(String(b.desde || '2026-12-01T05:00:00Z')); if(!isFinite(desde)) desde = Date.parse('2026-12-01T05:00:00Z');
@@ -1009,7 +1059,7 @@ module.exports = async function handler(req, res){
           lim.forEach(x => { if(esPase(x)) x.mensaje = msj; });
           const rep = await rest('ordenes_saldo?idem=eq.' + encodeURIComponent(idem) + '&select=id&limit=1');
           if(!(Array.isArray(rep.json) && rep.json.length)){   // un reintento de un pedido ya hecho no se vuelve a validar
-            const sd = await LJ.saldo();
+            const sd = await paseStock();
             if(!sd.ok) return enviar(res, { ok: false, code: 'proveedor', message: sd.code === 'sin_configurar' ? 'El envío automático del pase aún no está activado.' : 'No pudimos comprobar el stock de pases. Intenta en unos minutos: no se te cobró.' }, 503);
             if(sd.unidades != null && sd.unidades < ps.length) return enviar(res, { ok: false, code: 'sin_stock', message: sd.unidades < 1 ? 'Los pases están agotados por ahora. Intenta más tarde: no se te cobró.' : 'Solo hay ' + sd.unidades + ' pases disponibles ahora. Baja la cantidad: no se te cobró.' }, 409);
           }
@@ -1065,6 +1115,7 @@ module.exports = async function handler(req, res){
         const pr = intentosCl > 1 ? { success: false, code: 'PROVIDER_ERROR', error: 'Un intento anterior se cortó: revisa en el panel del proveedor (' + (/^lj_/.test(String(item.srv || '')) ? 'Lojaff' : 'Craftland') + ') si el pedido del ID ' + item.ff_id + ' ya existe antes de repetirlo (reembolsa si no existe)' }
           : await llamarProveedor({ action: 'comprar', producto: item.srv, player_id: item.ff_id, client_name: p.username, idempotency_key: llave, mensaje: /^lj_/.test(String(item.srv || '')) ? await (async () => { try{ const rm = await rest('ordenes_saldo_items?id=eq.' + item.id + '&select=mensaje'); return Array.isArray(rm.json) && rm.json[0] ? rm.json[0].mensaje || '' : ''; }catch(e){ return ''; } })() : undefined }, req);
         if(/^lj_/.test(String(item.srv || ''))){   // avisos del proveedor del Pase: llave mala, billetera vacía o saldo bajo
+          if(pr && pr.success && pr.respaldo && pr.p1 && (!global.__p2Av || Date.now() - global.__p2Av > 600000)){ global.__p2Av = Date.now(); telegram('🔁 <b>Pase Booyah · entregó el RESPALDO</b>\nEl proveedor principal falló (' + esc(String(pr.p1.error || '').slice(0, 120)) + ') y el pedido OS' + oid + ' salió por el proveedor 2. Revisa el principal.'); }
           if(pr && (pr.http === 401 || pr.http === 402)){ global.__ljAv = global.__ljAv || {}; if(!global.__ljAv[pr.http] || Date.now() - global.__ljAv[pr.http] > 600000){ global.__ljAv[pr.http] = Date.now(); telegram('🚨 <b>LOJAFF · ' + (pr.http === 401 ? 'llave API inválida' : 'SIN SALDO en la billetera') + '</b>\nLos pases se están reembolsando a los clientes. ' + (pr.http === 402 ? 'Recarga tu billetera en lojaff.com.' : 'Revisa LOJAFF_API_KEY en Vercel.') + '\n❗ ' + esc(pr.error || '')); } }
           else if(pr && pr.success && pr.saldo_restante != null && pr.saldo_restante < Math.max(20, (Number(pr.debitado) || 0) * 6) && (!global.__ljBajo || Date.now() - global.__ljBajo > 6 * 3600000)){ global.__ljBajo = Date.now(); telegram('⚠️ <b>LOJAFF · saldo bajo</b>\nTe quedan ' + pr.saldo_restante + ' en tu billetera de lojaff.com. Recarga antes de que se acabe.'); }
         }
