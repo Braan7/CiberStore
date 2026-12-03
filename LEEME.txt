@@ -1,0 +1,1 @@
+e79 · Sube index.html, script.js y version.json. Sin SQL. Pegar/copiar permitido en todos los campos (menu contextual).
