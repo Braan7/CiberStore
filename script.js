@@ -19236,6 +19236,7 @@ function rg2Atras(){
 }
 /* Disponibilidad por producto: cantidad real si el proveedor la informa; si no, solo "En stock" */
 function ckDisp(p, ag){
+  if(p.grupo === 'pase' && ckPaseAuto(p)){ if(ag) return ''; if(CK.pst && CK.pst.ok && CK.pst.unidades != null) return '<small class="rg2-disp">Disponibles: <b>' + Number(CK.pst.unidades).toLocaleString('es-MX') + '</b></small>'; return '<small class="rg2-disp">En stock</small>'; }
   if(p.entrega !== 'auto' || !CK.cant) return '';
   var k = p.clave.replace(/^c/, 'cj').replace(/^f/, 'fa'), n = CK.cant[k];
   if(ag) return '';
@@ -19243,6 +19244,7 @@ function ckDisp(p, ag){
   return '<small class="rg2-disp">Disponibles: <b>' + Number(n).toLocaleString('es-MX') + '</b></small>';
 }
 function ckDispTotal(){
+  if(RG2.sel === 'pase'){ if(CK.pst && CK.pst.ok && CK.pst.unidades != null) return '<div class="rg2-tot">Total disponible: <b>' + Number(CK.pst.unidades).toLocaleString('es-MX') + ' pases</b></div>'; return ''; }
   if(!CK.tot || (RG2.sel !== 'caja' && RG2.sel !== 'fragmento')) return '';
   var t = CK.tot[RG2.sel]; if(t === null || t === undefined) return '';
   return '<div class="rg2-tot">Total disponible: <b>' + Number(t).toLocaleString('es-MX') + (RG2.sel === 'caja' ? ' cajas' : ' fragmentos') + '</b></div>';
@@ -22492,3 +22494,131 @@ function psvCancelar(id){
   if(!confirm('¿Cancelar la reserva ' + id + '?')) return;
   psvApi({ action:'admin_pase_reserva_cancelar', id:id }).then(function(r){ if(typeof showToast === 'function') showToast(r.ok ? 'Reserva cancelada' : (r.message || 'No se pudo cancelar')); psvCargar(); });
 }
+
+/* ═══════════════ CATÁLOGO REDUCIDO + SER DISTRIBUIDOR ═══════════════
+   Se venden solo: Diamantes por ID (ilimitados y 1 vez por ID), Cajas, Fragmentos, Pases y Nick color Craftland.
+   Lo demás queda oculto (no se borra): para reactivar un producto, quítalo de CS_BLOQ. */
+var CS_BLOQ = ['recargas','giftcards','likes','likes2k','likescred','clanes','tarjetas','niveles','cuentas','pubg','deltaforce','honor','honorcuenta','archivos','biolarga','codigos','actas','boyaah','pines'];
+var CS_DIST_URL = 'https://recargasciberstore.cafirexos.app/registro';
+function csBloqueada(id){ return CS_BLOQ.indexOf(id) >= 0; }
+(function(){
+  var _g = goPage;
+  goPage = function(id){
+    if(csBloqueada(id)){ try{ showToast('Este producto ya no está disponible'); }catch(e){} id = 'freefire'; }
+    return _g.apply(this, arguments);
+  };
+  var _ld = window.ldGo;
+  if(typeof _ld === 'function') window.ldGo = function(p){ if(csBloqueada(p)){ try{ showToast('Este producto ya no está disponible'); }catch(e){} return; } return _ld.apply(this, arguments); };
+  var _hn = window.hnGo;
+  if(typeof _hn === 'function') window.hnGo = function(p){ if(csBloqueada(p)) return; return _hn.apply(this, arguments); };
+})();
+(function(){ var _r = renderServiciosHome; renderServiciosHome = function(){ var x = _r.apply(this, arguments); try{ csReducir(); }catch(e){} return x; }; })();
+function csAbrirDist(){ try{ closeSB(); }catch(e){} window.open(CS_DIST_URL, '_blank', 'noopener'); }
+function csOcultar(e){ if(e) e.style.setProperty('display', 'none', 'important'); }
+function csReducir(){
+  try{
+    var re = /(?:goPage|ldGo|hnGo|hnIr|rg2Abrir)\(\s*'([a-z0-9_-]+)'/;
+    [].forEach.call(document.querySelectorAll('[onclick]'), function(el){
+      var m = re.exec(el.getAttribute('onclick') || ''); if(m && csBloqueada(m[1])){ csOcultar(el); el.setAttribute('data-cs-oculto', '1'); }
+    });
+    /* página Servicios: botones por data-go */
+    [].forEach.call(document.querySelectorAll('.sv-it[data-go]'), function(b){ if(csBloqueada(b.getAttribute('data-go'))){ csOcultar(b); b.setAttribute('data-cs-oculto', '1'); } });
+    [].forEach.call(document.querySelectorAll('.sv-grid'), function(g){ var vivos = [].some.call(g.children, function(c){ return c.getAttribute('data-cs-oculto') !== '1'; }); if(!vivos){ csOcultar(g); var p = g.previousElementSibling; if(p && p.classList.contains('sv-sec')) csOcultar(p); } });
+    var svp = document.querySelector('#page-servicios .sv-wrap');
+    if(svp && !document.getElementById('sv-dist')){ var sec = document.createElement('div'); sec.className = 'sv-sec'; sec.textContent = 'Distribuidores'; var gr = document.createElement('div'); gr.className = 'sv-grid'; gr.id = 'sv-dist'; gr.innerHTML = '<button type="button" class="sv-it" onclick="event.stopPropagation();csAbrirDist()"><span style="flex:1;min-width:0">Ser distribuidor<small>Compra más barato para revender</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>'; svp.insertBefore(sec, svp.children[2] || null); svp.insertBefore(gr, sec.nextSibling); }
+    /* secciones completas */
+    [].forEach.call(document.querySelectorAll('.hn-sec'), function(s){ var h = s.querySelector('h2'), t = h ? h.textContent.trim() : ''; if(t === 'Servicios de likes' || t === 'Más productos') csOcultar(s); });
+    ['ld-productos'].forEach(function(id){ var e = document.getElementById(id); if(e) csOcultar(e); });
+    [].forEach.call(document.querySelectorAll('.ld-links a'), function(a){ if(/Más productos/.test(a.textContent)) csOcultar(a); });
+    [].forEach.call(document.querySelectorAll('.sb-section'), function(s){ var t = s.textContent.trim(); if(t === 'Recargas y gift cards' || t === 'Otras cosas') csOcultar(s); });
+    /* Inicio con sesión: solo Free Fire y Craftland; sin pastillas de otros juegos ni digitales */
+    var sv = document.getElementById('svc-videojuegos');
+    if(sv) [].forEach.call(sv.children, function(c){ var nm = c.querySelector('.svc-name'); if(!nm || !/Free Fire|Craftland/i.test(nm.textContent)) csOcultar(c); });
+    ['svc-proximamente-wrap','svc-digital'].forEach(function(id){ var e = document.getElementById(id); if(e) csOcultar(e); });
+    /* Free Fire > Tienda: nada de cuentas por nivel */
+    var fc = document.getElementById('ff-vista-inicio'); if(fc){ var b = fc.querySelectorAll('.ds-cat-card'); [].forEach.call(b, function(x){ if(/cuenta/i.test(x.textContent)) csOcultar(x); }); }
+    [].forEach.call(document.querySelectorAll('.sbx-g'), function(g){ var its = g.querySelectorAll('.nav-item'); if(its.length && ![].some.call(its, function(i){ return i.getAttribute('data-cs-oculto') !== '1' && i.style.display !== 'none'; })) csOcultar(g); });
+    /* Botón Ser distribuidor */
+    if(!document.getElementById('ni-dist')){
+      var api = document.getElementById('ni-api'), tpl = api || document.getElementById('ni-soporte');
+      if(tpl && tpl.parentNode){
+        var n = document.createElement('div'); n.className = 'nav-item'; n.id = 'ni-dist'; n.onclick = csAbrirDist;
+        n.innerHTML = '<div class="nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 11a4 4 0 1 0-8 0"/><path d="M3 21a9 9 0 0 1 18 0"/><path d="M12 11v4M10 13h4"/></svg></div> Ser distribuidor <span class="nb" style="background:rgba(27,135,245,.14);border:1px solid rgba(27,135,245,.4);color:#93c5fd">NUEVO</span>';
+        tpl.parentNode.insertBefore(n, tpl.nextSibling);
+      }
+    }
+    if(!document.getElementById('hn-dist')){
+      var cat = document.getElementById('hn-categorias');
+      if(cat && cat.parentNode){
+        var s = document.createElement('section'); s.className = 'hn-sec'; s.id = 'hn-dist';
+        s.innerHTML = '<div class="hn-svs"><button type="button" class="hn-sv" onclick="csAbrirDist()"><span class="hn-ci">🤝</span><span class="hn-ct"><strong>Ser distribuidor</strong><small>Compra más barato para revender. Regístrate aquí.</small></span><span class="hn-ar">→</span></button></div>';
+        cat.parentNode.insertBefore(s, cat);
+      }
+    }
+    var lb = document.querySelector('.ld-banner .ld-actions');
+    if(lb && !document.getElementById('ld-dist')){ var d = document.createElement('button'); d.type = 'button'; d.className = 'ld-sec'; d.id = 'ld-dist'; d.textContent = 'Ser distribuidor'; d.onclick = csAbrirDist; lb.appendChild(d); }
+    var la = document.querySelector('.ld-hero .ld-actions');
+    if(la && !document.getElementById('ld-dist2')){ var d2 = document.createElement('button'); d2.type = 'button'; d2.className = 'ld-sec'; d2.id = 'ld-dist2'; d2.textContent = 'Ser distribuidor'; d2.onclick = csAbrirDist; la.appendChild(d2); }
+  }catch(e){ console.error('[csReducir]', e); }
+}
+(function(){
+  var tm = null; function dif(){ clearTimeout(tm); tm = setTimeout(csReducir, 30); }
+  function ini(){ csReducir(); try{ new MutationObserver(dif).observe(document.body, { childList:true, subtree:true }); }catch(e){} }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
+})();
+
+/* ═══════════════ PAUSA AUTOMÁTICA POR FALTA DE STOCK: Cajas, Fragmentos y Pases ═══════════════
+   Igual que los diamantes: si el proveedor no tiene stock (o el servidor marcó el producto sin stock),
+   la categoría se muestra "En pausa" y no se puede comprar. Vuelve sola en cuanto hay stock otra vez.
+   Nunca se muestra el nombre del proveedor. */
+function csPausaGrupo(k){
+  try{
+    var l = (CK.cat || []).filter(function(p){ return p.grupo === k && p.clave !== 'pase_oferta'; });
+    if(!l.length) return false;
+    if(k === 'pase' ? !CK.pstT : !CK.stockT) return false;   /* aún no sabemos: no se pausa */
+    return l.every(function(p){ return !!(CK.ag && CK.ag[p.clave]) || ckBloq(p) || ckPaseAgotado(p); });
+  }catch(e){ return false; }
+}
+function csPaseSinStock(){ try{ return !!((CK.bl && (CK.bl.pase || CK.bl.pase_oferta)) || (CK.pst && CK.pst.ok && CK.pst.unidades != null && CK.pst.unidades < 1)); }catch(e){ return false; } }
+var CS_PAUSA_NOM = { pase:'Los Pases Booyah', caja:'Las Cajas de Fragmentos', fragmento:'Los Fragmentos de arma Evo' };
+(function(){
+  var _pl = ckPintarLista;
+  ckPintarLista = function(){
+    var r = _pl.apply(this, arguments);
+    try{
+      var c = ckEl('rg2-lista');
+      if(c && RG2.sel && csPausaGrupo(RG2.sel) && !c.querySelector('.cs-pausa'))
+        c.insertAdjacentHTML('afterbegin', '<div class="cs-pausa"><span class="cs-pi">🔧</span><div><b>' + CS_PAUSA_NOM[RG2.sel] + ' están en pausa</b><span>Sin stock por este momento. Se activan solos en cuanto se reponga; no se te cobra nada mientras tanto.</span></div></div>');
+      if(!RG2.sel) rg2Cats();
+    }catch(e){}
+    return r;
+  };
+  var _rc = rg2Cats;
+  rg2Cats = function(){
+    var r = _rc.apply(this, arguments);
+    try{ csReducir(); }catch(e){}
+    try{
+      [].forEach.call(document.querySelectorAll('#rg2-cats .rg2-cat[onclick]'), function(b){
+        var m = /rg2Abrir\('([a-z]+)'\)/.exec(b.getAttribute('onclick') || ''); if(!m || !CS_PAUSA_NOM[m[1]] || !csPausaGrupo(m[1])) return;
+        b.classList.add('cs-en-pausa'); var s = b.querySelector('small'); if(s) s.textContent = 'En pausa · Sin stock por este momento';
+      });
+    }catch(e){}
+    return r;
+  };
+  /* oferta del Pase en el Inicio */
+  function ofx(){
+    try{
+      var c = document.getElementById('ofx-boyaah'); if(!c || c.style.display === 'none') return;
+      var out = csPaseSinStock(); c.classList.toggle('cs-en-pausa', out);
+      var s = document.getElementById('ofx-sub'); if(!s) return;
+      if(out){ if(!s.getAttribute('data-orig')) s.setAttribute('data-orig', s.textContent); s.textContent = 'En pausa · Sin stock por este momento'; }
+      else if(s.getAttribute('data-orig')){ s.textContent = s.getAttribute('data-orig'); s.removeAttribute('data-orig'); }
+    }catch(e){}
+  }
+  var _oa = ofxAbrir;
+  ofxAbrir = function(){ if(csPaseSinStock()){ try{ showToast('Pases en pausa: sin stock por este momento'); }catch(e){} return; } return _oa.apply(this, arguments); };
+  var _op = ofxPintarCard;
+  ofxPintarCard = function(){ var r = _op.apply(this, arguments); ofx(); return r; };
+  function revisar(){ try{ ckPaseStock(function(){ ofx(); }); }catch(e){} }
+  setTimeout(revisar, 2500); setInterval(revisar, 120000);
+})();
