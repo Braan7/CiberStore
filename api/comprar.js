@@ -222,7 +222,7 @@ async function paseStock(directo){
   const base = a.ok ? a : (b.ok ? b : a);
   if(!a.ok && !b.ok) return Object.assign({}, a.code === 'sin_configurar' && b.code === 'sin_configurar' ? a : { ok: false, code: 'proveedor' }, { ms: Date.now() - t0, a, b });
   const ua = a.ok ? a.unidades : 0, ub = b.ok ? b.unidades : 0;
-  return { ok: true, unidades: (ua == null || ub == null) ? null : ua + ub, precio: a.ok ? a.precio : null, saldo: a.ok ? a.saldo : null, a, b, ms: Date.now() - t0 };
+  return { ok: true, unidades: (ua == null || ub == null) ? null : ua + ub, visibles: (a.ok && ua != null ? ua : 0) + (b.ok && ub != null ? ub : 0), precio: a.ok ? a.precio : null, saldo: a.ok ? a.saldo : null, a, b, ms: Date.now() - t0 };
 }
 function llamarProveedor(body, req){
   // Lojaff (Pase Booyah): su producto es lj_pase; el proveedor no tiene idempotencia ni consulta de estado
@@ -453,12 +453,12 @@ module.exports = async function handler(req, res){
         global.__stk = { t: Date.now(), adm, v: { ok: true,
           likes: { ok: !!lk.ok, restantes: lk.ok ? lk.restantes : null, disponible: lk.ok ? (lk.restantes == null ? true : lk.restantes > 0) : null },
           craftland: { ok: !!cf.ok, disponible: cf.ok ? cf.disponible : null, unidades: cf.ok ? cf.unidades : null },
-          pase: { ok: !!pj.ok, unidades: pj.ok ? pj.unidades : null, disponible: pj.ok && pj.unidades != null ? pj.unidades > 0 : null, ms: pj.ms == null ? null : pj.ms },
+          pase: { ok: !!pj.ok, unidades: pj.ok ? pj.unidades : null, visibles: pj.ok ? pj.visibles : null, disponible: pj.ok && pj.unidades != null ? pj.unidades > 0 : null, ms: pj.ms == null ? null : pj.ms },
           precio_likes_2000: await lkPrecioPub(), precio_craftland: await clPrecioPub(),
           detalle: adm ? { likes: lk, craftland: cf, pase: pj } : undefined, ts: Date.now() } };
       }
       const vb = Object.assign({}, global.__stk.v), bl = await agotadoClaves().catch(() => ({}));
-      vb.bloqueados = bl; if(bl.pase || bl.pase_oferta) vb.pase = Object.assign({}, vb.pase, { ok: true, unidades: 0, disponible: false });
+      vb.bloqueados = bl; if(bl.pase || bl.pase_oferta) vb.pase = Object.assign({}, vb.pase, { ok: true, unidades: 0, visibles: 0, disponible: false });
       return enviar(res, vb);
     }
     // ═════════════ ADMINISTRADOR ═════════════
