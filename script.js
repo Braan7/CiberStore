@@ -18904,6 +18904,8 @@ function ckPaseStock(cb){
 }
 /* producto marcado SIN STOCK por el servidor (el proveedor falló al entregar): no se puede comprar hasta que se reponga */
 function ckBloq(p){ return !!p && !!CK.bl && !!CK.bl[p.clave]; }
+/* pases a MOSTRAR: si el proveedor de respaldo no informa su stock (null) igual se muestra lo que sí se sabe del principal */
+function ckPaseVis(){ if(!CK.pst || !CK.pst.ok) return null; if(CK.pst.unidades != null) return CK.pst.unidades; return CK.pst.visibles > 0 ? CK.pst.visibles : null; }
 function ckPaseAgotado(p){ return ckPaseAuto(p) && !!CK.pst && CK.pst.ok && CK.pst.unidades != null && CK.pst.unidades < 1; }
 var CK_IC = {
   wallet:'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14a4 4 0 014-4h26v8"/><path d="M6 14v24a4 4 0 004 4h30a2 2 0 002-2v-8"/><path d="M42 20H33a6 6 0 000 12h9z"/><circle cx="34" cy="26" r="1.2" fill="currentColor"/></svg>',
@@ -19099,7 +19101,7 @@ function ckRender(){
   if(CK.q > 1) h += '<div class="ck-note" style="text-align:left;margin-top:.5rem">Los ' + CK.q + ' ' + unidades + ' se envían a este mismo ID.</div>';
   }
   if(ckPaseAuto(p)){
-    var pu = CK.pst && CK.pst.ok && CK.pst.unidades != null ? CK.pst.unidades : null;
+    var pu = ckPaseVis();
     h += '<div class="ck-sec">Mensaje para el jugador</div>';
     h += '<div class="ck-msg"><textarea class="ck-in" id="ck-msg" rows="3" maxlength="260" autocomplete="off" placeholder="' + ckEsc(CK_MSG_DEF) + '" oninput="ckMsgInput(this)">' + ckEsc(CK.msg) + '</textarea><div class="ck-msgf"><span>Opcional. Lo verá quien reciba el pase. Puedes usar puntos, comillas y emojis.</span><b id="ck-msgc">' + ckMsgLen(CK.msg) + '/130</b></div>';
     h += '<div class="ck-msgd">Si lo dejas vacío se envía: “' + ckEsc(CK_MSG_DEF) + '”</div></div>';
@@ -19236,7 +19238,7 @@ function rg2Atras(){
 }
 /* Disponibilidad por producto: cantidad real si el proveedor la informa; si no, solo "En stock" */
 function ckDisp(p, ag){
-  if(p.grupo === 'pase' && ckPaseAuto(p)){ if(ag) return ''; if(CK.pst && CK.pst.ok && CK.pst.unidades != null) return '<small class="rg2-disp">Disponibles: <b>' + Number(CK.pst.unidades).toLocaleString('es-MX') + '</b></small>'; return '<small class="rg2-disp">En stock</small>'; }
+  if(p.grupo === 'pase' && ckPaseAuto(p)){ if(ag) return ''; if(ckPaseVis() != null) return '<small class="rg2-disp">Disponibles: <b>' + Number(ckPaseVis()).toLocaleString('es-MX') + '</b></small>'; return '<small class="rg2-disp">En stock</small>'; }
   if(p.entrega !== 'auto' || !CK.cant) return '';
   var k = p.clave.replace(/^c/, 'cj').replace(/^f/, 'fa'), n = CK.cant[k];
   if(ag) return '';
@@ -19244,7 +19246,7 @@ function ckDisp(p, ag){
   return '<small class="rg2-disp">Disponibles: <b>' + Number(n).toLocaleString('es-MX') + '</b></small>';
 }
 function ckDispTotal(){
-  if(RG2.sel === 'pase'){ if(CK.pst && CK.pst.ok && CK.pst.unidades != null) return '<div class="rg2-tot">Total disponible: <b>' + Number(CK.pst.unidades).toLocaleString('es-MX') + ' pases</b></div>'; return ''; }
+  if(RG2.sel === 'pase'){ if(ckPaseVis() != null) return '<div class="rg2-tot">Total disponible: <b>' + Number(ckPaseVis()).toLocaleString('es-MX') + ' pases</b></div>'; return ''; }
   if(!CK.tot || (RG2.sel !== 'caja' && RG2.sel !== 'fragmento')) return '';
   var t = CK.tot[RG2.sel]; if(t === null || t === undefined) return '';
   return '<div class="rg2-tot">Total disponible: <b>' + Number(t).toLocaleString('es-MX') + (RG2.sel === 'caja' ? ' cajas' : ' fragmentos') + '</b></div>';
