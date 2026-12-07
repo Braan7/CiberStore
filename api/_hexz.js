@@ -14,7 +14,10 @@
 'use strict';
 const BASE = () => String(process.env.HEXZ_BRIDGE_URL || '').trim().replace(/\/+$/, '');
 const TOKEN = () => String(process.env.HEXZ_BRIDGE_TOKEN || '').trim();
-const configurado = () => !!(BASE() && TOKEN());
+const KEY = () => String(process.env.HEXZ_API_KEY || '').trim();
+const DIRECTO = () => !!KEY();   // conexión directa a la API de Hexz Distribution (sin puente)
+const API = () => String(process.env.HEXZ_API_URL || 'https://distribution.hexzrecargas.com').trim().replace(/\/+$/, '') + '/api/v1';
+const configurado = () => DIRECTO() || !!(BASE() && TOKEN());
 const TC = () => { const n = Number(process.env.HEXZ_TC || process.env.CO_TC || 19.5); return n > 0 ? n : 19.5; };
 
 // clave del catálogo de la tienda → [tipo, cantidad que se manda a Hexz]
@@ -39,11 +42,90 @@ async function http(path, opts, ms){
   }finally{ clearTimeout(t); }
 }
 
+// API directa de Hexz Distribution (llave hxd_live_… SOLO en Vercel; permisos: catalog:read, orders:read, orders:write)
+async function hx(path, opts, ms){
+  opts = opts || {}; const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms || 20000);
+  try{
+    const h = { Authorization: 'Bearer ' + KEY(), Accept: 'application/json' };
+    if(opts.body) h['Content-Type'] = 'application/json';
+    if(opts.idem) h['Idempotency-Key'] = opts.idem;
+    const r = await fetch(API() + path, { method: opts.method || 'GET', signal: ctrl.signal, headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined });
+    let j = null; const txt = await r.text(); try{ j = JSON.parse(txt); }catch(e){}
+    return { status: r.status, json: j, text: txt.slice(0, 200) };
+  }finally{ clearTimeout(t); }
+}
+const MAPD = { completed: 'COMPLETED', confirmed: 'PENDING', processing: 'PENDING', partially_completed: 'PENDING', failed: 'FAILED', cancelled: 'FAILED' };
+// Comprueba el ID del jugador (no cobra nada): { valido:true/false, nombre } o null si no se pudo saber
+async function validar(productId, playerId){
+  if(!DIRECTO()) return null;
+  const r = await hx('/player/validate', { method: 'POST', body: { product_id: productId, target_payload: { player_id: String(playerId) } } }, 15000).catch(() => null);
+  const j = r && r.json; if(!r || r.status !== 200 || !j) return null;
+  if(j.status === 'valid') return { valido: true, nombre: (j.player && j.player.name) || '' };
+  if(j.status === 'invalid') return { valido: false, motivo: j.reason };
+  return null;
+}
+async function proxyDirecto(b){
+  try{
+    if(b.action === 'estado'){
+      const id = String(b.order_id || '').replace(/^HZ-/, ''); if(!/^[A-Za-z0-9-]{6,64}$/.test(id)) return { success: false, code: 'NOT_FOUND', error: 'No encontrado' };
+      const r = await hx('/orders/' + id, null, 15000);
+      if(r.status === 404) return { success: false, code: 'NOT_FOUND', error: 'No encontrado' };
+      const o = r.json && r.json.order; if(r.status !== 200 || !o) return { success: false, code: 'PROVIDER_ERROR', error: 'El servidor 2 no respondió (' + r.status + ')' };
+      const st = MAPD[o.status] || 'PENDING';
+      return { success: true, status: st, order_id: 'HZ-' + o.id, reference: o.reference_code || o.id, via: 'Servidor 2', error: st === 'FAILED' ? 'El servidor 2 canceló la entrega' : undefined };
+    }
+    if(b.action === 'buscar'){
+      const k = ref(b.idempotency_key); if(k.length < 6) return { success: false, code: 'NOT_FOUND', error: 'No encontrado' };
+      const r = await hx('/orders?limit=50', null, 15000);
+      if(r.status !== 200 || !r.json || !Array.isArray(r.json.orders)) return { success: false, code: 'PROVIDER_ERROR', error: 'El servidor 2 no respondió (' + r.status + ')' };
+      const o = r.json.orders.find(x => x.idempotency_key === k || String(x.note || '').indexOf(k) >= 0);
+      if(!o) return { success: false, code: 'NOT_FOUND', error: 'No encontrado' };
+      const st = MAPD[o.status] || 'PENDING';
+      return { success: true, status: st, order_id: 'HZ-' + o.id, reference: o.reference_code || o.id, via: 'Servidor 2', error: st === 'FAILED' ? 'El servidor 2 canceló la entrega' : undefined };
+    }
+    const sp = b.hz_item ? ['ff', Math.max(1, Number(b.hz_q) || 1)] : SRV[String(b.producto || '')]; if(!sp) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
+    const rf = ref(b.idempotency_key); if(rf.length < 8) return { success: false, code: 'PURCHASE_FAILED', error: 'Referencia inválida' };
+    const c = await catalogo(); if(!c.ok) return { success: false, code: c.code === 'llave' ? 'ENDPOINT_DISABLED' : 'PURCHASE_FAILED', sin_stock: true, error: 'Servidor 2 no disponible (' + (c.code || 'error') + ')' };
+    const it = b.hz_item ? (c.items.find(i => i.id === b.hz_item) || null) : buscar(c.items, sp[0]); if(!it) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
+    const q = sp[1]; if(q < (it.min || 1) || q > (it.max || 1)) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Ese paquete no se puede enviar por el servidor 2 (cantidad ' + q + ')' };
+    // Protección de margen: si el precio actual de Hexz supera lo que cobraste, no se compra (se reembolsa)
+    const tope = Number(b.precio_unit_max) > 0 ? Number(b.precio_unit_max) : (Number(b.precio_mxn) > 0 ? Number(b.precio_mxn) / (q * TC()) : 0);
+    if(tope > 0 && Number(it.precio) > tope + 1e-9) return { success: false, code: 'PURCHASE_FAILED', error: 'Precio en actualización (stock no disponible por ahora): el precio del servidor 2 subió a ' + it.precio, detalle: 'precio_cambio' };
+    const body = { items: [{ catalog_item_id: it.id, quantity: q, target_payload: { player_id: String(b.player_id || '') } }], note: ('CS|' + rf).slice(0, 100), on_failure: 'refund' };
+    let r = await hx('/orders', { method: 'POST', body, idem: rf }, 50000).catch(() => ({ status: 0 }));
+    if(r.status === 0 || r.status === 502 || r.status === 504 || r.status === 500) r = await hx('/orders', { method: 'POST', body, idem: rf }, 50000).catch(() => ({ status: 0 }));   // misma llave: es seguro repetir
+    const j = r.json || {}, o = j.order, er = j.error || {};
+    if((r.status === 200 || r.status === 201) && o){
+      const st = MAPD[o.status] || 'PENDING';
+      if(st === 'FAILED') return { success: false, code: 'PURCHASE_FAILED', error: 'El servidor 2 no pudo entregar' };
+      return { success: true, status: st, order_id: 'HZ-' + o.id, reference: o.reference_code || o.id, via: 'Servidor 2', costo_usd: Number(it.precio) * q };
+    }
+    if(r.status === 409 && (er.code === 'out_of_stock' || er.code === 'insufficient_stock' || er.code === 'insufficient_balance')) return { success: false, code: 'PURCHASE_FAILED', sin_stock: true, error: er.code === 'insufficient_balance' ? 'Servidor 2 sin saldo' : 'Sin stock en el servidor 2' };
+    if(r.status === 503) return { success: false, code: 'PURCHASE_FAILED', sin_stock: true, error: 'Servidor 2 en mantenimiento' };
+    if(r.status === 400) return { success: false, code: 'PURCHASE_FAILED', error: String(er.message_es || 'Datos rechazados: revisa el ID de Free Fire').slice(0, 140) };
+    if(r.status === 401 || r.status === 403) return { success: false, code: 'ENDPOINT_DISABLED', error: 'Hexz rechazó la llave de la tienda (revisa HEXZ_API_KEY y sus permisos)' };
+    if(r.status === 422) return { success: false, code: 'PROVIDER_ERROR', error: 'Pedido repetido, se está verificando' };
+    if(r.status === 429) return { success: false, code: 'PURCHASE_FAILED', error: 'Demasiadas compras seguidas, espera un momento' };
+    return { success: false, code: 'PROVIDER_ERROR', error: 'El servidor 2 no confirmó el pedido (' + (r.status || 'sin respuesta') + '): revisa antes de repetir' };
+  }catch(e){
+    return { success: false, code: 'PROVIDER_ERROR', error: 'Error al contactar al servidor 2' };
+  }
+}
+
 // Catálogo del puente (caché 30 s por instancia)
 async function catalogo(forzar){
   if(!configurado()) return { ok: false, code: 'sin_configurar' };
   const g = global.__hzCat;
   if(!forzar && g && Date.now() - g.t < 30000) return g.v;
+  if(DIRECTO()){
+    let rd; try{ rd = await hx('/catalog?q=' + encodeURIComponent('free fire') + '&limit=1000&out_of_stock=show', null, 15000); }catch(e){ return { ok: false, code: 'proveedor' }; }
+    if(rd.status === 401 || rd.status === 403) return { ok: false, code: 'llave' };
+    if(rd.status !== 200 || !rd.json || !Array.isArray(rd.json.items)) return { ok: false, code: 'proveedor', http: rd.status };
+    // se traduce al formato interno (el mismo del puente)
+    const items = rd.json.items.map(i => ({ id: i.product_id, nombre: i.name, region: i.region, precio: i.price, min: i.min_quantity || 1, max: i.max_quantity || 1,
+      stock: i.available_stock, stock_regiones: i.stock_by_region, en_stock: i.in_stock !== false && i.status !== 'out_of_stock' }));
+    const vd = { ok: true, items }; global.__hzCat = { t: Date.now(), v: vd }; return vd;
+  }
   let r; try{ r = await http('/v1/catalogo?q=' + encodeURIComponent('free fire') + '&agotados=1', null, 12000); }catch(e){ return { ok: false, code: 'proveedor' }; }
   if(r.status === 401 || r.status === 403) return { ok: false, code: 'llave' };
   if(r.status !== 200 || !r.json || !Array.isArray(r.json.items)) return { ok: false, code: 'proveedor', http: r.status };
@@ -86,6 +168,7 @@ const orden = r => 'HZ-' + r;
 
 // Misma interfaz que llamarProveedor de api/comprar.js (los otros proveedores): comprar · estado · buscar
 async function proxy(b){
+  if(DIRECTO()) return proxyDirecto(b);
   if(!configurado()) return { success: false, code: 'ENDPOINT_DISABLED', error: 'El servidor 2 aún no está activado' };
   try{
     if(b.action === 'estado' || b.action === 'buscar'){
@@ -127,4 +210,4 @@ async function proxy(b){
   }
 }
 
-module.exports = { configurado, catalogo, buscar, stock, stockDe, precioMxn, proxy, esHz, SRV, TC };
+module.exports = { validar, directo: DIRECTO, configurado, catalogo, buscar, stock, stockDe, precioMxn, proxy, esHz, SRV, TC };

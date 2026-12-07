@@ -42,4 +42,10 @@ async function comprar(b, spec){
   if(spec.tope > 0 && Number(it.precio) > spec.tope + 1e-9) return { success: false, code: 'PURCHASE_FAILED', error: 'Producto no disponible por ahora' };   // costaría más de lo que vendes
   return HZ.proxy({ action: 'comprar', hz_item: it.id, hz_q: spec.q, player_id: b.player_id != null ? b.player_id : b.service_user_id, idempotency_key: b.idempotency_key, precio_unit_max: spec.tope });
 }
-module.exports = { activo, buscar, disponibilidad, comprar, rxDe };
+// Validación de ID con la API de Hexz (solo conexión directa). null = no se pudo saber
+async function validar(clave, playerId){
+  const c = await HZ.catalogo(); if(!c.ok) return null;
+  const it = buscar(c.items, clave); if(!it) return null;
+  return HZ.validar(it.id, playerId);
+}
+module.exports = { validar, activo, buscar, disponibilidad, comprar, rxDe };
