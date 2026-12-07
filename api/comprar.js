@@ -565,7 +565,7 @@ module.exports = async function handler(req, res){
         cfg = await hzCfg();
         const sk = HZ.configurado() ? await HZ.stock(true).catch(() => ({ ok: false })) : { ok: false, code: 'sin_configurar' };
         const rr = await rest('catalogo_checkout?clave=like.hz_*&order=orden.asc&select=clave,nombre,precio,activo');
-        return enviar(res, { ok: true, configurado: HZ.configurado(), cfg, tc: HZ.TC(), stock: sk, sync, productos: Array.isArray(rr.json) ? rr.json.map(x => ({ clave: x.clave, nombre: x.nombre, precio: Number(x.precio), activo: x.activo })) : [] });
+        return enviar(res, { ok: true, configurado: HZ.configurado(), modo: HZ.directo() ? 'directo' : 'puente', cfg, tc: HZ.TC(), stock: sk, sync, productos: Array.isArray(rr.json) ? rr.json.map(x => ({ clave: x.clave, nombre: x.nombre, precio: Number(x.precio), activo: x.activo })) : [] });
       }
       if(a === 'admin_agotado_reabrir'){
         const srv = String(b.srv || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); if(!srv) return enviar(res, { ok: false, code: 'solicitud', message: 'Producto inválido' });
