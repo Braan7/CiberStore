@@ -18893,20 +18893,57 @@ setTimeout(function(){ try{ if(typeof csAdminSesionToken==='function'&&csAdminSe
 var CK_API = '/api/comprar';
 var CK = { cat:null, catT:0, clave:null, q:1, modo:'mismo', idU:'', ids:[], busy:false, base:null, err:'', errSaldo:false, nick:'', nickId:'', fase:'form', orden:null, saldo:null, ag:{}, stockT:0, msg:'', pst:null, pstT:0 };
 var CK_MSG_DEF = 'Gracias por comprar en ciberstore.lat, vuelve pronto.';
-function ckPaseAuto(p){ return !!p && p.grupo === 'pase' && p.entrega === 'auto'; }
+function ckPaseAuto(p){ return !!p && p.grupo === 'pase' && p.entrega === 'auto' && !/^hz_/.test(p.clave); }
 function ckMsgLen(v){ return Array.from(String(v || '')).length; }
 function ckMsgInput(el){ var a = Array.from(el.value); if(a.length > 130){ el.value = a.slice(0, 130).join(''); a = Array.from(el.value); } CK.msg = el.value; var c = ckEl('ck-msgc'); if(c) c.textContent = a.length + '/130'; }
 function ckMsgLimpio(){ return Array.from(String(CK.msg || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 130).join(''); }
 /* stock del Pase automático (proveedor): unidades = saldo de la billetera ÷ costo por envío */
 function ckPaseStock(cb){
   if(Date.now() - CK.pstT < 20000 && (CK.pst || CK.bl)){ cb && cb(); return; }
-  fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'stock_servicios' }) }).then(function(r){ return r.json(); }).then(function(j){ if(j && j.ok){ CK.bl = j.bloqueados || {}; CK.pstT = Date.now(); if(j.pase) CK.pst = j.pase; } cb && cb(); }).catch(function(){ cb && cb(); });
+  fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'stock_servicios' }) }).then(function(r){ return r.json(); }).then(function(j){ if(j && j.ok){ CK.bl = j.bloqueados || {}; CK.pstT = Date.now(); if(j.pase) CK.pst = j.pase; CK.hz = j.hexz || null; CK.co = j.co || null; } cb && cb(); }).catch(function(){ cb && cb(); });
 }
 /* producto marcado SIN STOCK por el servidor (el proveedor falló al entregar): no se puede comprar hasta que se reponga */
 function ckBloq(p){ return !!p && !!CK.bl && !!CK.bl[p.clave]; }
 /* pases a MOSTRAR: si el proveedor de respaldo no informa su stock (null) igual se muestra lo que sí se sabe del principal */
 function ckPaseVis(){ if(!CK.pst || !CK.pst.ok) return null; if(CK.pst.unidades != null) return CK.pst.unidades; return CK.pst.visibles > 0 ? CK.pst.visibles : null; }
 function ckPaseAgotado(p){ return ckPaseAuto(p) && !!CK.pst && CK.pst.ok && CK.pst.unidades != null && CK.pst.unidades < 1; }
+/* ═══ Servidor 2 (otro proveedor) de Pase, Cajas y Fragmentos: selector "Servidor 1 / Servidor 2" con stock, igual que los likes ═══
+   Los productos del Servidor 2 son gemelos del catálogo con clave hz_*; el precio y el cobro los decide SIEMPRE el servidor. Nunca se nombra al proveedor. */
+var CK_HZQ = { hz_pase:1, hz_c1:1, hz_c5:5, hz_c10:10, hz_c50:50, hz_f10:10, hz_f50:50, hz_f100:100, hz_f500:500 };
+function ckEsHz(p){ return !!p && /^hz_/.test(p.clave); }
+function ckHzInfo(g){ return (CK.hz && CK.hz.ok && CK.hz[g] && CK.hz[g].ok) ? CK.hz[g] : null; }
+function ckHzAg(p){
+  if(!ckEsHz(p) || !CK.pstT) return false;
+  var r = ckHzInfo(p.grupo); if(!r) return true;
+  if(!r.disponible) return true;
+  var q = CK_HZQ[p.clave] || 1; return r.total != null && r.total < q;
+}
+function ckAgP(p){ return !!(CK.ag && CK.ag[p.clave]) || ckBloq(p) || ckPaseAgotado(p) || ckHzAg(p); }
+function ckProv(p){ return ckEsHz(p) ? 2 : 1; }
+function ckN2(n){ return Number(n).toLocaleString('es-MX'); }
+function ckHzReg(r){ return (r && (r.sac != null || r.us != null)) ? 'SAC: <b>' + ckN2(r.sac || 0) + '</b> · US: <b>' + ckN2(r.us || 0) + '</b>' : ''; }
+/* total del Servidor 1 de un grupo (pase: billetera del proveedor; cajas/fragmentos: catálogo del proveedor) */
+function ckSrv1Tot(g){
+  if(g === 'pase') return ckPaseVis();
+  var t = CK.tot ? CK.tot[g] : null; if(t == null && CK.co && CK.co[g] && CK.co[g].ok) t = CK.co[g].total;
+  return t == null ? null : t;
+}
+function ckSrvFilas(g, n){ return (CK.cat || []).filter(function(p){ return p.grupo === g && p.clave !== 'pase_oferta' && ckProv(p) === n; }); }
+function ckSrvBar(g){
+  if(!(CK.cat || []).some(ckEsHz)) return '';
+  var h = '<div class="hz-srv" style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.7rem">';
+  [1, 2].forEach(function(n){
+    var filas = ckSrvFilas(g, n), hay = filas.length > 0, ok = hay && filas.some(function(p){ return !ckAgP(p); }), txt, t;
+    if(n === 2 && CK.pstT && !ckHzInfo(g)) { hay = false; }
+    if(!hay) txt = 'Próximamente';
+    else if(!CK.pstT) txt = 'Comprobando…';
+    else if(!ok) txt = 'Sin stock';
+    else { t = n === 1 ? ckSrv1Tot(g) : (ckHzInfo(g) ? ckHzInfo(g).total : null); txt = 'Disponible' + (t != null ? ' · ' + ckN2(t) : ''); }
+    h += '<button type="button" class="lcr-sb' + ((RG2.srv || 1) === n ? ' on' : '') + '"' + (hay ? '' : ' disabled') + ' onclick="ckSrv(' + n + ')"><b>Servidor ' + n + '</b><small>' + txt + '</small></button>';
+  });
+  return h + '</div>';
+}
+function ckSrv(n){ RG2.srv = n; RG2.usr = true; ckPintarLista(); }
 var CK_IC = {
   wallet:'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14a4 4 0 014-4h26v8"/><path d="M6 14v24a4 4 0 004 4h30a2 2 0 002-2v-8"/><path d="M42 20H33a6 6 0 000 12h9z"/><circle cx="34" cy="26" r="1.2" fill="currentColor"/></svg>',
   cart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a1 1 0 001 .8h8.8a1 1 0 001-.8L20 7H6"/></svg>',
@@ -19084,9 +19121,9 @@ function ckRender(){
   if(CK.fase === 'ok'){ ckRenderOk(); return; }
   var p = ckProd(CK.clave); if(!p) return;
   var pu = ckPU(p, CK.q), total = ckTotal(), saldo = ckSaldoAct(), resta = ckR2(saldo - total), falta = resta < 0;
-  var unidad = p.grupo === 'pase' ? 'pase' : 'paquete', unidades = p.grupo === 'pase' ? 'pases' : 'paquetes', rbx = p.grupo === 'robux', agotado = (rbx && !!CK.ag[p.clave]) || ckPaseAgotado(p) || ckBloq(p);
+  var unidad = p.grupo === 'pase' ? 'pase' : 'paquete', unidades = p.grupo === 'pase' ? 'pases' : 'paquetes', rbx = p.grupo === 'robux', agotado = (rbx && !!CK.ag[p.clave]) || ckPaseAgotado(p) || ckBloq(p) || ckHzAg(p);
   var h = '<div class="ck-wrap"><div class="ck-card"><button type="button" class="ck-x" onclick="ckCerrar()" aria-label="Cerrar">&times;</button>';
-  h += (CK.clave === 'pase_oferta' ? '<div class="ck-eye">Oferta exclusiva</div>' : '<div class="ck-eye" style="color:#6db3ff">' + (rbx ? 'Roblox · Código PIN' : (p.grupo === 'pase' ? 'Free Fire · Regalo' : 'Free Fire · Entrega automática')) + '</div>');
+  h += (CK.clave === 'pase_oferta' ? '<div class="ck-eye">Oferta exclusiva</div>' : '<div class="ck-eye" style="color:#6db3ff">' + (rbx ? 'Roblox · Código PIN' : (p.grupo === 'pase' && !ckEsHz(p) ? 'Free Fire · Regalo' : 'Free Fire · Entrega automática')) + (ckEsHz(p) ? ' · Servidor 2' : '') + '</div>');
   h += '<h2 class="ck-h" id="ck-title">' + ckEsc(p.nombre) + '</h2>';
   h += '<div class="ck-grid"><div class="ck-c1">';
   h += '<div class="ck-item">' + ckImg(p.img, p.nombre) + '<div class="ck-info"><b>' + ckEsc(p.nombre) + '</b><small>' + ckFmt(pu) + ' c/u</small>' + (pu < p.precio ? '<em>Precio de mayoreo</em>' : '') + '</div>'
@@ -19107,6 +19144,7 @@ function ckRender(){
     h += '<div class="ck-msgd">Si lo dejas vacío se envía: “' + ckEsc(CK_MSG_DEF) + '”</div></div>';
     if(pu !== null) h += '<div class="ck-stk' + (pu < 1 ? ' no' : '') + '">' + (pu < 1 ? 'Pases agotados por ahora' : 'Pases disponibles: <b>' + pu + '</b>') + '</div>';
   }
+  if(ckEsHz(p)){ var rh = ckHzInfo(p.grupo); if(rh) h += '<div class="ck-stk' + (agotado ? ' no' : '') + '">' + (agotado ? 'Sin stock en el Servidor 2' : (rh.total != null ? 'Disponibles: <b>' + ckN2(rh.total) + '</b>' : 'Disponible') + (ckHzReg(rh) ? ' · ' + ckHzReg(rh) : '')) + '</div>'; }
   h += '</div><div class="ck-c2">';
   h += '<div class="ck-sum"><div class="ck-row"><span>' + (p.grupo === 'pase' ? 'Pases' : 'Paquetes') + '</span><b>' + CK.q + '</b></div><div class="ck-row tot"><span>Total a pagar</span><b>' + ckFmt(total) + '</b></div></div>';
   h += '<div class="ck-sec">Método de pago</div>';
@@ -19230,7 +19268,7 @@ function rg2Menu(){ RG2.abierto = !RG2.abierto; rg2Cats(); }
 function rg2Abrir(k){
   var x = RG2_REG.concat(RG2_OTROS).filter(function(c){ return c.k === k; })[0]; if(!x) return;
   if(x.go){ goPage(x.go); return; }
-  RG2.sel = k; rg2Cats(); ckListaCargar(); try{ window.scrollTo(0, 0); }catch(e){}
+  RG2.sel = k; RG2.srv = 1; RG2.usr = false; rg2Cats(); ckListaCargar(); try{ window.scrollTo(0, 0); }catch(e){}
 }
 function rg2Atras(){
   if(RG2.sel){ RG2.sel = null; RG2.abierto = true; rg2Cats(); return; }
@@ -19238,6 +19276,7 @@ function rg2Atras(){
 }
 /* Disponibilidad por producto: cantidad real si el proveedor la informa; si no, solo "En stock" */
 function ckDisp(p, ag){
+  if(ckEsHz(p)){ if(ag) return ''; var rz = ckHzInfo(p.grupo); return rz && rz.total != null ? '<small class="rg2-disp">Disponibles: <b>' + ckN2(rz.total) + '</b></small>' : '<small class="rg2-disp">En stock</small>'; }
   if(p.grupo === 'pase' && ckPaseAuto(p)){ if(ag) return ''; if(ckPaseVis() != null) return '<small class="rg2-disp">Disponibles: <b>' + Number(ckPaseVis()).toLocaleString('es-MX') + '</b></small>'; return '<small class="rg2-disp">En stock</small>'; }
   if(p.entrega !== 'auto' || !CK.cant) return '';
   var k = p.clave.replace(/^c/, 'cj').replace(/^f/, 'fa'), n = CK.cant[k];
@@ -19246,6 +19285,12 @@ function ckDisp(p, ag){
   return '<small class="rg2-disp">Disponibles: <b>' + Number(n).toLocaleString('es-MX') + '</b></small>';
 }
 function ckDispTotal(){
+  if(RG2.sel && (RG2.srv || 1) === 2){
+    var r2 = ckHzInfo(RG2.sel); if(!r2) return '';
+    var u2 = RG2.sel === 'pase' ? ' pases' : (RG2.sel === 'caja' ? ' cajas' : ' fragmentos'), rg = ckHzReg(r2);
+    return '<div class="rg2-tot">' + (r2.total != null ? 'Total disponible: <b>' + ckN2(r2.total) + u2 + '</b>' : 'Disponible') + (rg ? '<br><small>' + rg + '</small>' : '') + '</div>';
+  }
+  if(RG2.sel === 'caja' || RG2.sel === 'fragmento'){ var t1 = ckSrv1Tot(RG2.sel); if(t1 != null) return '<div class="rg2-tot">Total disponible: <b>' + ckN2(t1) + (RG2.sel === 'caja' ? ' cajas' : ' fragmentos') + '</b></div>'; }
   if(RG2.sel === 'pase'){ if(ckPaseVis() != null) return '<div class="rg2-tot">Total disponible: <b>' + Number(ckPaseVis()).toLocaleString('es-MX') + ' pases</b></div>'; return ''; }
   if(!CK.tot || (RG2.sel !== 'caja' && RG2.sel !== 'fragmento')) return '';
   var t = CK.tot[RG2.sel]; if(t === null || t === undefined) return '';
@@ -19254,17 +19299,21 @@ function ckDispTotal(){
 function ckPintarLista(){
   var c = ckEl('rg2-lista'); if(!c) return;
   var sec = { pase:'Pase Booyah', caja:'Cajas de Fragmentos Evo', fragmento:'Fragmentos de arma Evo' }, vistos = {}, h = '';
+  /* Servidor 2: si el 1 está agotado (y el usuario no eligió) se muestra el 2 si tiene stock */
+  if(RG2.sel && !RG2.usr && CK.pstT){ var f1 = ckSrvFilas(RG2.sel, 1), f2 = ckSrvFilas(RG2.sel, 2); RG2.srv = (f1.length && !f1.some(function(p){ return !ckAgP(p); }) && f2.some(function(p){ return !ckAgP(p); })) ? 2 : 1; }
+  var srvSel = RG2.sel ? (RG2.srv || 1) : 1;
   (CK.cat || []).forEach(function(p){
     if(p.clave === 'pase_oferta' || p.grupo === 'robux') return; /* la oferta exclusiva vive en el Inicio; Robux se compra desde Gift cards → Roblox */
     if(RG2.sel && p.grupo !== RG2.sel) return;
+    if(ckProv(p) !== srvSel) return;
     if(!vistos[p.grupo] && !RG2.sel){ vistos[p.grupo] = 1; h += '<div class="rg2-sec">' + sec[p.grupo] + '</div>'; }
-    var ag = !!CK.ag[p.clave] || ckBloq(p) || ckPaseAgotado(p);
+    var ag = ckAgP(p);
     h += '<div class="rg2-card' + (ag ? ' ag' : '') + '">' + ckImg(p.img, p.nombre) + '<div class="i"><b>' + ckEsc(p.nombre) + '</b><small>' + ckEsc(p.detalle || '') + '</small><div class="p">' + (ag ? 'Sin stock' : (p.precio == null ? 'Precio no disponible' : ckFmt(p.precio))) + '</div>' + ckDisp(p, ag) + (p.mayoreo_min && !ag ? '<small style="color:#22c55e">Desde ' + p.mayoreo_min + ' pases: ' + ckFmt(p.mayoreo_precio) + ' c/u</small>' : '') + '</div>'
       + '<button type="button" class="rg2-buy" ' + (ag || p.precio == null ? 'disabled' : 'onclick="ckAbrir(\'' + ckEsc(p.clave) + '\')"') + '>Comprar</button></div>';
   });
   if(CK.sinBd) h = '<div class="ck-note" style="margin-bottom:.7rem;color:#ffd08a;border-color:rgba(255,184,77,.4)">Falta ejecutar <b>checkout_saldo.sql</b> en Supabase para poder pagar. Los productos y precios ya son los del servidor.' + (CK.diag ? '<br><small style="opacity:.85">Diagnóstico: ' + ckEsc(CK.diag) + '</small>' : '') + '</div>' + h;
   if(CK.offline) h = '<div class="ck-note" style="margin-bottom:.7rem;color:#ffd08a;border-color:rgba(255,184,77,.4)">' + ckEsc(CK.offMsg) + ' <button type="button" class="ck-ver" onclick="ckListaCargar()">Reintentar</button></div>' + h;
-  c.innerHTML = (h ? ckDispTotal() : '') + h || '<div class="ck-note">No hay productos disponibles por ahora.</div>';
+  c.innerHTML = (RG2.sel ? ckSrvBar(RG2.sel) : '') + ((h ? ckDispTotal() : '') + h || '<div class="ck-note">No hay productos disponibles por ahora.</div>');
 }
 function ckListaCargar(){
   var c = ckEl('rg2-lista'); if(!c) return;
@@ -22093,6 +22142,7 @@ var CTA_G = { pase:'Pase Booyah', caja:'Cajas de fragmentos', fragmento:'Fragmen
 function ctaCargar(){
   var s = document.getElementById('adms-productos'); if(!s) return;
   if(!document.getElementById('cta-body')) s.innerHTML = '<div class="adm-card-title">Productos y precios</div><div class="cta-nota">Cambia el precio de cualquier producto de la tienda con saldo. Aplica a las compras nuevas; los pedidos anteriores conservan su precio. Los diamantes normales se editan en la pestaña “Precios de diamantes”.</div><div id="cta-body" class="cta-v">Cargando…</div>';
+  try{ hzaCargar(); }catch(e){}
   ctaApi('admin_catalogo').then(function(r){
     var b = document.getElementById('cta-body'); if(!b) return;
     if(!r || !r.ok){ b.innerHTML = '<div class="cta-err">' + ctaE((r && r.message) || 'No se pudo cargar') + '</div>'; return; }
@@ -22104,6 +22154,47 @@ function ctaCargar(){
       return '<div class="cta-gt">' + ctaE(CTA_G[g] || g) + '</div>' + gr[g].map(ctaCard).join('');
     }).join('');
   });
+}
+/* ── Servidor 2 (Hexz): porcentaje sobre el precio de distribuidor, precios automáticos y stock por región ── */
+var HZA = { busy:false, r:null };
+function hzaCargar(){
+  var s = document.getElementById('adms-productos'); if(!s) return;
+  var c = document.getElementById('hz-adm');
+  if(!c){ c = document.createElement('div'); c.id = 'hz-adm'; c.className = 'cta-c'; c.style.marginBottom = '1rem'; var t = document.getElementById('cta-body'); if(t) s.insertBefore(c, t); else s.appendChild(c); c.innerHTML = '<div class="cta-v">Cargando Servidor 2…</div>'; }
+  ctaApi('admin_hexz', { accion:'ver' }).then(function(r){ HZA.r = r; hzaPintar(); });
+}
+function hzaPintar(){
+  var c = document.getElementById('hz-adm'); if(!c) return; var r = HZA.r;
+  if(!r || !r.ok){ c.innerHTML = '<div class="cta-err">Servidor 2: ' + ctaE((r && r.message) || 'no se pudo cargar') + '</div>'; return; }
+  var h = '<div class="cta-top"><div><b>Servidor 2 · precios y stock</b><small>Pase Booyah, Cajas y Fragmentos · tipo de cambio $' + Number(r.tc).toFixed(2) + ' MXN por USD</small></div></div>';
+  if(!r.configurado) h += '<div class="cta-err">Falta configurar en Vercel: HEXZ_BRIDGE_URL y HEXZ_BRIDGE_TOKEN (la dirección de tu puente y su BRIDGE_TOKEN).</div>';
+  var sk = r.stock || {};
+  if(r.configurado && !sk.ok) h += '<div class="cta-err">No se pudo leer el catálogo del puente (' + ctaE(sk.code || 'error') + '). Revisa que el puente esté encendido y el token sea el correcto.</div>';
+  if(sk.ok){
+    h += '<div style="font-size:.78rem;line-height:1.6;margin:.3rem 0 .6rem">' + [['pase','Pase Booyah'],['caja','Caja Evo'],['fragmento','Fragmentos (Token Evo)']].map(function(x){
+      var i = sk[x[0]]; if(!i || !i.ok) return '<div>• ' + x[1] + ': <b style="color:#f5b43a">no encontrado en el puente</b> (pon HEXZ_ID_' + (x[0] === 'caja' ? 'CAJA' : x[0] === 'pase' ? 'PASE' : 'FRAG') + ' en Vercel)</div>';
+      return '<div>• ' + x[1] + ' → <b>' + ctaE(i.nombre) + '</b> (' + ctaE(i.region || '') + ') · distribuidor US$ ' + Number(i.precio_usd).toFixed(4) + ' · stock <b>' + (i.total == null ? '?' : i.total) + '</b>' + (i.sac != null || i.us != null ? ' (SAC ' + (i.sac || 0) + ' · US ' + (i.us || 0) + ')' : '') + (i.disponible ? '' : ' <b style="color:#f5b43a">AGOTADO</b>') + ' · máx/pedido ' + i.max + '</div>';
+    }).join('') + '</div>';
+  }
+  h += '<div class="cta-gr"><label>Subir sobre el precio de distribuidores (%)<input id="hza-mk" type="number" inputmode="decimal" step="0.5" min="0" max="300" value="' + Number(r.cfg.markup) + '"></label>'
+    + '<label class="cta-sw" style="align-self:end"><input type="checkbox" id="hza-auto"' + (r.cfg.auto ? ' checked' : '') + '><span>Precios automáticos</span></label></div>'
+    + '<div class="cta-nota" style="margin:.4rem 0">Con “automáticos” encendido, el precio de cada producto del Servidor 2 se recalcula solo (cada ~10 min) con el precio de distribuidores + este %. Apágalo si quieres poner los precios a mano en la lista de abajo.</div>'
+    + '<div class="cta-ft"><button type="button" class="cta-go" onclick="hzaGuardar()">Guardar y actualizar precios</button><button type="button" class="cta-go" style="background:#243049" onclick="hzaSync()">Solo actualizar precios</button></div><div id="hza-msg" class="cta-msg"></div>';
+  if((r.productos || []).length) h += '<div style="font-size:.74rem;color:#9aa3b5;margin-top:.5rem">' + r.productos.map(function(p){ return ctaE(p.nombre) + ': <b>$' + Number(p.precio).toFixed(2) + '</b>' + (p.activo ? '' : ' (oculto)'); }).join(' · ') + '</div>';
+  else h += '<div class="cta-err" style="margin-top:.5rem">No hay productos del Servidor 2 en el catálogo: ejecuta hexz_proveedor.sql en Supabase.</div>';
+  if(r.sync && r.sync.ok) h += '<div style="font-size:.74rem;color:#9af0bb;margin-top:.4rem">✓ Precios actualizados' + (r.sync.cambios && r.sync.cambios.length ? ': ' + r.sync.cambios.map(function(x){ return ctaE(x.clave) + ' ' + (x.precio != null ? '$' + Number(x.antes).toFixed(2) + ' → $' + Number(x.precio).toFixed(2) : 'oculto (no cabe en el máximo del proveedor)'); }).join(' · ') : ' (sin cambios)') + '</div>';
+  if(r.sync && !r.sync.ok) h += '<div class="cta-err" style="margin-top:.4rem">No se pudieron actualizar los precios: ' + ctaE(r.sync.message || r.sync.code || '') + '</div>';
+  c.innerHTML = h;
+}
+function hzaGuardar(){
+  if(HZA.busy) return; var mk = Number((document.getElementById('hza-mk') || {}).value), au = !!((document.getElementById('hza-auto') || {}).checked), m = document.getElementById('hza-msg');
+  if(!(mk >= 0 && mk <= 300)){ if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ El porcentaje debe estar entre 0 y 300.'; } return; }
+  HZA.busy = true; if(m){ m.className = 'cta-msg'; m.textContent = 'Guardando…'; }
+  ctaApi('admin_hexz', { accion:'guardar', markup:mk, auto:au }).then(function(r){ HZA.busy = false; if(r && r.ok){ HZA.r = r; hzaPintar(); try{ ctaCargar(); }catch(e){} } else if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); } });
+}
+function hzaSync(){
+  if(HZA.busy) return; HZA.busy = true; var m = document.getElementById('hza-msg'); if(m){ m.className = 'cta-msg'; m.textContent = 'Actualizando…'; }
+  ctaApi('admin_hexz', { accion:'sincronizar' }).then(function(r){ HZA.busy = false; if(r && r.ok){ HZA.r = r; hzaPintar(); try{ ctaCargar(); }catch(e){} } else if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ ' + ((r && r.message) || 'No se pudo actualizar'); } });
 }
 function ctaCard(p){
   var k = ctaE(p.clave), may = p.mayoreo_min != null;
@@ -22578,7 +22669,7 @@ function csPausaGrupo(k){
     var l = (CK.cat || []).filter(function(p){ return p.grupo === k && p.clave !== 'pase_oferta'; });
     if(!l.length) return false;
     if(k === 'pase' ? !CK.pstT : !CK.stockT) return false;   /* aún no sabemos: no se pausa */
-    return l.every(function(p){ return !!(CK.ag && CK.ag[p.clave]) || ckBloq(p) || ckPaseAgotado(p); });
+    return l.every(function(p){ return ckAgP(p); });
   }catch(e){ return false; }
 }
 function csPaseSinStock(){ try{ return !!((CK.bl && (CK.bl.pase || CK.bl.pase_oferta)) || (CK.pst && CK.pst.ok && CK.pst.unidades != null && CK.pst.unidades < 1)); }catch(e){ return false; } }
