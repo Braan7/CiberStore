@@ -179,6 +179,64 @@ function elegirExtra(items, clave){
 }
 
 
+// ── Diamantes de OTRAS regiones (Brasil, Global, Europa, CIS, Indonesia…): salen SOLOS del catálogo del proveedor, por región. LATAM sigue con sus precios de siempre. ──
+// Precio de venta = costo del proveedor × tipo de cambio × (1 + margen). El margen sube con el tamaño: CO_MARKUP_MIN % (paquetes chicos) → CO_MARKUP_MAX % (de CO_MARKUP_DESDE diamantes en adelante).
+const REGIONES = {
+  br:   { nombre: 'Brasil',                          flag: '🇧🇷', cod: 'BR' },
+  gl:   { nombre: 'Global',                          flag: '🌎', cod: 'GLOBAL', nota: 'Todas las regiones excepto Vietnam, Tailandia, Indonesia y Medio Oriente' },
+  eu:   { nombre: 'Europa',                          flag: '🇪🇺', cod: 'EU' },
+  cis:  { nombre: 'Rusia y CIS',                     flag: '🇷🇺', cod: 'CIS' },
+  id:   { nombre: 'Indonesia',                       flag: '🇮🇩', cod: 'ID' },
+  my:   { nombre: 'Sudeste asiático (SG/MY/PH/KH)',  flag: '🇲🇾', cod: 'MY' },
+  tw:   { nombre: 'Taiwán',                          flag: '🇹🇼', cod: 'TW' },
+  mena: { nombre: 'Medio Oriente',                   flag: '🇦🇪', cod: 'MENA' }
+};
+const DR_RX = /^dr(br|gl|eu|cis|id|my|tw|mena)_(\d{1,6})$/;
+const DR_EXCL = /pin\b|acceso|evo|caja|fragment|pase|pass|tarjeta|card|nivel|level|semanal|mensual|weekly|monthly|upgrade/i;
+const numEnv = (k, d) => { const v = process.env[k]; return (v !== undefined && v !== '' && isFinite(Number(v))) ? Number(v) : d; };
+function mkDe(n){
+  const mn = numEnv('CO_MARKUP_MIN', 3), mx = numEnv('CO_MARKUP_MAX', 10), lo = numEnv('CO_MARKUP_BASE', 110), hi = numEnv('CO_MARKUP_DESDE', 1166);
+  if(n <= lo) return mn; if(n >= hi) return mx;
+  return mn + (mx - mn) * (n - lo) / (hi - lo);
+}
+const ventaMxn = (usd, n) => Math.round(usd * TC * (1 + mkDe(n) / 100) * 100) / 100;
+// Un producto por cantidad de diamantes: el que tenga stock y sea más barato. Solo los "Free Fire … N Diamantes" de esa región (nunca PIN, pases, tarjetas ni niveles).
+function paquetesRegion(items, reg){
+  const R = REGIONES[reg]; if(!R) return [];
+  const mejor = {};
+  (items || []).forEach(it => {
+    if(String(it.region || '').toUpperCase().trim() !== R.cod) return;
+    const nom = String(it.name || '');
+    if(!/free\s*fire/i.test(nom) || DR_EXCL.test(nom) || it.requires_target === false) return;
+    const m = norm(nom).match(/(?<![0-9])(\d{1,6})\s*diamantes?/i); if(!m) return;
+    const n = Number(m[1]), precio = parseFloat(it.reseller_price); if(!(n > 0) || !(precio > 0)) return;
+    const p = mejor[n], sin = it.in_stock === false;
+    if(!p || (p.in_stock === false && !sin) || ((p.in_stock === false) === sin && precio < parseFloat(p.reseller_price))) mejor[n] = it;
+  });
+  return Object.keys(mejor).map(Number).sort((a, b) => a - b).map(n => ({ n, item: mejor[n] }));
+}
+// Lo que ve el cliente: región, cantidad, precio en MXN y si hay stock. NUNCA nombres ni costos del proveedor.
+function regionesPublico(items){
+  const out = [];
+  Object.keys(REGIONES).forEach(k => {
+    const R = REGIONES[k];
+    const ps = paquetesRegion(items, k).filter(x => !(LIM_DIA > 0 && parseFloat(x.item.reseller_price) > LIM_DIA));   // lo que pasa del tope de gasto diario no se ofrece
+    if(!ps.length) return;
+    out.push({ id: k, nombre: R.nombre, flag: R.flag, nota: R.nota || '', paquetes: ps.map(x => { const usd = parseFloat(x.item.reseller_price), mxn = ventaMxn(usd, x.n); return { clave: 'dr' + k + '_' + x.n, diamantes: x.n, mxn, usd: Math.round(mxn / TC * 10000) / 10000, agotado: x.item.in_stock === false }; }) });
+  });
+  return out;
+}
+function elegirRegion(items, clave){
+  const m = DR_RX.exec(String(clave || '')); if(!m) return { error: 'Paquete no disponible' };
+  const x = paquetesRegion(items, m[1]).find(y => y.n === Number(m[2]));
+  if(!x) return { error: 'No se encontró el paquete en el catálogo del proveedor' };
+  const precio = parseFloat(x.item.reseller_price);
+  if(!(precio > 0)) return { error: 'Precio del proveedor inválido' };
+  if(LIM_DIA > 0 && precio > LIM_DIA) return { error: 'Producto no disponible por ahora' };
+  if(x.item.in_stock === false) return { error: 'Producto sin stock en el proveedor' };
+  return { item: x.item, precio, venta: ventaMxn(precio, Number(m[2])) };
+}
+
 // ── Regalos vía correo: solo CONSULTA de stock (la tienda lo usa para mostrar "Sin stock" y no cobrar lo que no se puede entregar) ──
 const REGALOS = { cj1:['caja',1,3.00], cj5:['caja',5,14.98], cj10:['caja',10,29.96], cj50:['caja',50,149.76], fa10:['arma',10,7.10], fa50:['arma',50,35.50], fa100:['arma',100,71.00], fa500:['arma',500,355.00] };   // [tipo, cantidad, precio de venta MXN]
 function buscarRegalo(items, k){
@@ -391,6 +449,13 @@ module.exports = async function handler(req, res){
       const st = stockRegalos(c.items), grupo = pre => { const v = Object.keys(st).filter(k => k.indexOf(pre) === 0).map(k => st[k]); return v.length && v.every(x => x === 'ok') ? 'ok' : v.some(x => x === 'ok') ? 'parcial' : 'sin_stock'; };
       return enviar(res, { ok: true, proveedor: ms > 4000 ? 'lento' : 'ok', diamantes: pausa ? 'pausa' : 'ok', cajas: pausa ? 'pausa' : grupo('cj'), fragmentos: pausa ? 'pausa' : grupo('fa'), ms });
     }
+    // ── diamantes de otras regiones: catálogo con precios y stock (público; solo cantidades, MXN y sí/no de stock) ──
+    if(b.action === 'regiones'){
+      if(limite(ip, 'r', 30)) return enviar(res, { ok: false });
+      if(apagado) return enviar(res, { ok: true, regiones: [] });
+      const cr = await catalogo(); if(!cr.ok) return enviar(res, { ok: false });
+      return enviar(res, { ok: true, regiones: regionesPublico(cr.items) });
+    }
     if(b.action === 'stock_regalos'){
       if(limite(ip, 's', 30)) return enviar(res, { ok: false });
       const t1 = Date.now(), c = await catalogo(); await vigilarProveedor(c, Date.now() - t1); if(!c.ok) return enviar(res, { ok: false });
@@ -427,7 +492,8 @@ module.exports = async function handler(req, res){
     const extra = EXTRA[String(b.producto || '')] ? String(b.producto) : null;
     const reg = (!extra && REGALOS[String(b.producto || '')]) ? String(b.producto) : null;
     const rbx = (!extra && !reg && ROBUX[String(b.producto || '')]) ? String(b.producto) : null;
-    const diam = (extra || reg || rbx) ? null : PKG[Number(b.package_id != null ? b.package_id : b.product_id)];
+    const dreg = (!extra && !reg && !rbx && DR_RX.test(String(b.producto || ''))) ? String(b.producto) : null;   // diamantes de otra región
+    const diam = (extra || reg || rbx || dreg) ? null : PKG[Number(b.package_id != null ? b.package_id : b.product_id)];
     // ── Free Fire por Hexz: diamantes, tarjetas y pases de nivel (si FF_PROV=hexz). Cajas, fragmentos, Pase Booyah y robux siguen igual ──
     if(HF.activo() && !rbx && (extra ? extra !== 'pb' : true) && (diam || extra)){   // cajas y fragmentos NO: ahí Hexz es solo el Servidor 2 (lo elige el cliente)
       const clave = diam ? 'd' + diam : (extra || reg);
@@ -454,8 +520,8 @@ module.exports = async function handler(req, res){
       if(await BQ.bloqueado(cl)) return enviar(res, NO_HECHO(BQ.MSG, 'ENDPOINT_DISABLED'));
       return enviar(res, await HF.comprar(b, spec));
     }
-    const elegir = items => extra ? elegirExtra(items, extra) : (reg ? elegirRegalo(items, reg) : (rbx ? elegirRobux(items, rbx) : detectar(items, diam)));
-    if(!extra && !reg && !rbx && !diam) return enviar(res, NO_HECHO('Paquete no disponible para recarga automática', 'ENDPOINT_DISABLED'));
+    const elegir = items => extra ? elegirExtra(items, extra) : (reg ? elegirRegalo(items, reg) : (rbx ? elegirRobux(items, rbx) : (dreg ? elegirRegion(items, dreg) : detectar(items, diam))));
+    if(!extra && !reg && !rbx && !diam && !dreg) return enviar(res, NO_HECHO('Paquete no disponible para recarga automática', 'ENDPOINT_DISABLED'));
     const pid = String(b.player_id != null ? b.player_id : b.service_user_id || '').trim();
 
     // ── validar ID ──
@@ -489,6 +555,7 @@ module.exports = async function handler(req, res){
     if(await BQ.bloqueado(cliente)) return enviar(res, NO_HECHO(BQ.MSG, 'ENDPOINT_DISABLED'));
     const c = await catalogo(); if(!c.ok){ await vigilarProveedor(c, 0); return enviar(res, NO_HECHO('Proveedor no disponible', 'ENDPOINT_DISABLED')); }
     const d = elegir(c.items); if(d.error) return enviar(res, NO_HECHO(d.error));
+    if(dreg){ const pc = Number(b.precio_mxn); if(!(pc > 0) || pc + 0.5 < d.venta) return enviar(res, NO_HECHO('El precio de este paquete cambió. Actualiza la página e intenta de nuevo.')); }   // nunca se vende por debajo de costo + margen
     armarTarget.falta = []; const tg = rbx ? undefined : armarTarget(d.item, pid); if(!rbx && !tg) return enviar(res, NO_HECHO('El proveedor pide datos que no se pueden completar (' + armarTarget.falta.join(', ') + ')'));
 
     // ¿Ya existe este mismo pedido? (reintento tras un corte): se devuelve su estado sin gastar de nuevo ni aplicar fusibles
@@ -577,3 +644,8 @@ function inventario(items){
 }
 module.exports.inventario = inventario;
 module.exports.buscarRegalo = buscarRegalo;
+module.exports.regionesPublico = regionesPublico;
+module.exports.elegirRegion = elegirRegion;
+module.exports.paquetesRegion = paquetesRegion;
+module.exports.ventaMxn = ventaMxn;
+module.exports.mkDe = mkDe;
