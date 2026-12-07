@@ -98,14 +98,15 @@ async function proxy(b){
       return { success: true, status: st, order_id: orden(r0), reference: r0, via: 'Servidor 2', error: st === 'FAILED' ? 'El servidor 2 canceló la entrega' : undefined };
     }
     // comprar
-    const sp = SRV[String(b.producto || '')]; if(!sp) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
+    const sp = b.hz_item ? ['ff', Math.max(1, Number(b.hz_q) || 1)] : SRV[String(b.producto || '')]; if(!sp) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
     const rf = ref(b.idempotency_key); if(rf.length < 6) return { success: false, code: 'PURCHASE_FAILED', error: 'Referencia inválida' };
     const c = await catalogo(); if(!c.ok) return { success: false, code: c.code === 'llave' ? 'ENDPOINT_DISABLED' : 'PURCHASE_FAILED', sin_stock: true, error: 'Servidor 2 no disponible (' + (c.code || 'error') + ')' };
-    const it = buscar(c.items, sp[0]); if(!it) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
+    const it = b.hz_item ? (c.items.find(i => i.id === b.hz_item) || null) : buscar(c.items, sp[0]); if(!it) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
     const q = sp[1]; if(q < (it.min || 1) || q > (it.max || 1)) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Ese paquete no se puede enviar por el servidor 2 (cantidad ' + q + ' fuera de ' + (it.min || 1) + '–' + (it.max || 1) + ')' };
     const cuerpo = { ref: rf, producto: it.id, player_id: String(b.player_id || ''), cantidad: q };
     // Protección de margen: si Hexz sube el precio por encima de lo que cobraste, el puente rechaza (precio_cambio) y se reembolsa en vez de vender con pérdida
     const venta = Number(b.precio_mxn); if(venta > 0) cuerpo.precio_esperado = Math.round(venta / (q * TC()) * 10000) / 10000;
+    if(b.precio_unit_max > 0) cuerpo.precio_esperado = Math.round(Number(b.precio_unit_max) * 10000) / 10000;   // modo Free Fire por Hexz: tope por unidad (si Hexz cobra más, el puente rechaza y se reembolsa)
     let r = await http('/v1/pedido', { method: 'POST', body: cuerpo }, 50000).catch(() => ({ status: 0 }));
     if(r.status === 0 || r.status === 502 || r.status === 504) r = await http('/v1/pedido', { method: 'POST', body: cuerpo }, 50000).catch(() => ({ status: 0 }));   // misma ref: es seguro repetir
     const j = r.json || {}, p = j.pedido;

@@ -26,6 +26,8 @@
 
 const A = require('./_alerta.js');
 const BQ = require('./_bloqueo.js');
+const HF = require('./_hexzff.js');   // Free Fire por Hexz (FF_PROV=hexz)
+const HZ = require('./_hexz.js');
 const BASE = (process.env.CO_BASE || 'https://portal.centraloneglobal.com/api/v1').replace(/\/+$/, '');
 const TOL = Number(process.env.CO_TOLERANCIA || 0.35);
 const LIM_DIA = Number(process.env.CO_LIMITE_DIA_USD || 40);
@@ -345,7 +347,7 @@ module.exports = async function handler(req, res){
   let _cc = null;   // para poder recuperar el pedido si se corta la conexión
   try{
     if(req.method !== 'POST') return enviar(res, NO_HECHO('Método no permitido', 'ENDPOINT_DISABLED'));
-    if(!process.env.CO_API_KEY) return enviar(res, NO_HECHO('Recargas automáticas no configuradas', 'ENDPOINT_DISABLED'));
+    if(!process.env.CO_API_KEY && !HF.activo()) return enviar(res, NO_HECHO('Recargas automáticas no configuradas', 'ENDPOINT_DISABLED'));
     const b = (req.body && typeof req.body === 'object') ? req.body : {};
     const ip = ipDe(req);
     const apagado = /^(0|false|off|no)$/i.test(String(process.env.CO_AUTO_ACTIVO || '1'));
@@ -353,6 +355,7 @@ module.exports = async function handler(req, res){
     // ── ¿se puede comprar ahora? (la tienda lo consulta para mostrar la protección; NO devuelve el saldo, solo sí/no) ──
     if(b.action === 'disponibilidad'){
       if(apagado) return enviar(res, { ok: true, disponible: false, motivo: 'apagado' });
+      if(HF.activo()){ const pq = await HF.disponibilidad().catch(() => null); return enviar(res, { ok: true, disponible: true, motivo: null, verificado: !!pq, paquetes: pq }); }
       if(limite(ip, 'd', 60)) return enviar(res, { ok: true, disponible: true, verificado: false });
       const e = await A.estado(0);
       if(e.verificado && e.pausa) await A.avisarSaldoBajo(e.saldo, e.motivo); else if(e.verificado) await A.avisarRecuperado(e.saldo);
@@ -391,6 +394,8 @@ module.exports = async function handler(req, res){
     if(apagado) return enviar(res, NO_HECHO('Las recargas automáticas están desactivadas por ahora', 'ENDPOINT_DISABLED'));
 
     // ── estado de un pedido (por si hace falta consultarlo después) ──
+    if(b.action === 'estado' && /^HZ-/.test(String(b.order_id || ''))) return enviar(res, await HZ.proxy(b));
+    if(b.action === 'buscar' && HF.activo()){ const rh = await HZ.proxy(b); if(rh && rh.success) return enviar(res, rh); }
     if(b.action === 'estado'){
       const id = String(b.order_id || ''); if(!/^[0-9a-fA-F-]{36}$/.test(id)) return enviar(res, { success: false, error: 'order_id inválido' });
       const r = await co('/orders/' + id); if(r.status !== 200 || !r.json || !r.json.order) return enviar(res, { success: false, error: 'No encontrado' });
@@ -414,6 +419,27 @@ module.exports = async function handler(req, res){
     const reg = (!extra && REGALOS[String(b.producto || '')]) ? String(b.producto) : null;
     const rbx = (!extra && !reg && ROBUX[String(b.producto || '')]) ? String(b.producto) : null;
     const diam = (extra || reg || rbx) ? null : PKG[Number(b.package_id != null ? b.package_id : b.product_id)];
+    // ── Free Fire por Hexz: diamantes, tarjetas, pases de nivel, cajas y fragmentos (si FF_PROV=hexz). Pase Booyah y robux siguen igual ──
+    if(HF.activo() && !rbx && (extra ? extra !== 'pb' : true) && (diam || extra || reg)){
+      const clave = diam ? 'd' + diam : (extra || reg);
+      let spec;
+      if(diam) spec = { clave, q: 1, tope: PAQUETES[diam].ref };
+      else if(extra) spec = { clave, q: 1, tope: EXTRA[extra].usd };
+      else spec = { clave, q: REGALOS[reg][1], tope: REGALOS[reg][2] / TC / REGALOS[reg][1] };
+      const pidH = String(b.player_id != null ? b.player_id : b.service_user_id || '').trim();
+      if(b.action === 'validar') return enviar(res, { success: false, error: 'No se pudo verificar' });   // Hexz no valida IDs: la tienda deja comprar "sin verificar"
+      if(b.action !== 'comprar') return enviar(res, NO_HECHO('Acción desconocida', 'ENDPOINT_DISABLED'));
+      if(!/^(0|false|off|no)$/i.test(String(process.env.CO_EXIGIR_VERSION || '1')) && !/^[a-f0-9]{10}$/.test(String(req.headers['x-cs-build'] || '')))
+        return enviar(res, NO_HECHO('Tu versión de la tienda está desactualizada. Actualiza la página (recárgala) y vuelve a intentar. No se te cobró.', 'ENDPOINT_DISABLED'));
+      const cl = String(b.client_name || '').trim(), kk = String(b.idempotency_key || '');
+      if(!/^[A-Za-z0-9_.-]{2,40}$/.test(cl)) return enviar(res, NO_HECHO('Usuario inválido', 'ENDPOINT_DISABLED'));
+      if(!/^[A-Za-z0-9_-]{8,128}$/.test(kk)) return enviar(res, NO_HECHO('Clave de pedido inválida', 'ENDPOINT_DISABLED'));
+      if(!/^\d{5,15}$/.test(pidH)) return enviar(res, NO_HECHO('ID de Free Fire inválido'));
+      if(limite(ip, 'c', 20)) return enviar(res, NO_HECHO('Demasiadas compras seguidas, espera un momento', 'ENDPOINT_DISABLED'));
+      const uh = await usuarioValido(cl); if(!uh.ok) return enviar(res, NO_HECHO(uh.motivo, 'ENDPOINT_DISABLED'));
+      if(await BQ.bloqueado(cl)) return enviar(res, NO_HECHO(BQ.MSG, 'ENDPOINT_DISABLED'));
+      return enviar(res, await HF.comprar(b, spec));
+    }
     const elegir = items => extra ? elegirExtra(items, extra) : (reg ? elegirRegalo(items, reg) : (rbx ? elegirRobux(items, rbx) : detectar(items, diam)));
     if(!extra && !reg && !rbx && !diam) return enviar(res, NO_HECHO('Paquete no disponible para recarga automática', 'ENDPOINT_DISABLED'));
     const pid = String(b.player_id != null ? b.player_id : b.service_user_id || '').trim();
