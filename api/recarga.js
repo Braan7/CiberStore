@@ -419,8 +419,8 @@ module.exports = async function handler(req, res){
     const reg = (!extra && REGALOS[String(b.producto || '')]) ? String(b.producto) : null;
     const rbx = (!extra && !reg && ROBUX[String(b.producto || '')]) ? String(b.producto) : null;
     const diam = (extra || reg || rbx) ? null : PKG[Number(b.package_id != null ? b.package_id : b.product_id)];
-    // ── Free Fire por Hexz: diamantes, tarjetas, pases de nivel, cajas y fragmentos (si FF_PROV=hexz). Pase Booyah y robux siguen igual ──
-    if(HF.activo() && !rbx && (extra ? extra !== 'pb' : true) && (diam || extra || reg)){
+    // ── Free Fire por Hexz: diamantes, tarjetas y pases de nivel (si FF_PROV=hexz). Cajas, fragmentos, Pase Booyah y robux siguen igual ──
+    if(HF.activo() && !rbx && (extra ? extra !== 'pb' : true) && (diam || extra)){   // cajas y fragmentos NO: ahí Hexz es solo el Servidor 2 (lo elige el cliente)
       const clave = diam ? 'd' + diam : (extra || reg);
       let spec;
       if(diam) spec = { clave, q: 1, tope: PAQUETES[diam].ref };
