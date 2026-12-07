@@ -23023,10 +23023,22 @@ var CS_PAUSA_NOM = { pase:'Los Pases Booyah', caja:'Las Cajas de Fragmentos', fr
     if(g('page-ffhub')) return true;
     var home = g('page-home'); if(!home || !home.parentNode) return false;
     var pg = document.createElement('div'); pg.className = 'page'; pg.id = 'page-ffhub';
-    pg.innerHTML = '<div class="ctg-wrap"><button type="button" class="ffh-back" onclick="goPage(\'catalogo\')">\u2190 Cat\u00E1logo</button>'
-      + '<div class="ffh-head"><div class="ctg-logo"><img src="img/freefire-hero.png" alt="Free Fire" onerror="this.parentNode.innerHTML=\'\uD83D\uDD25\'"></div><div><h2>Free Fire</h2><p>Todo lo que necesitas para tu cuenta.</p></div></div>'
-      + '<div class="ctg-grid">' + OPC.map(function(o){
-          return '<div class="ctg-card" onclick="goPage(\'' + o[0] + '\')"><div class="ffh-ico">' + o[1] + '</div><div class="ctg-b"><div class="ctg-n">' + o[2] + '</div><div class="ctg-o">' + o[3] + '</div></div></div>'; }).join('') + '</div></div>';
+    var T = [
+      ['diamantes', 'DIAMANTES', "background-image:url('img/diamantes-ilimitados.png')", 'Diamantes', 'Entrega automática'],
+      ['regalos', 'REGALOS', 'background:linear-gradient(135deg,#0a4fa8,#1b87f5)', 'Regalos por correo', 'Pase, cajas, fragmentos, tarjetas y niveles'],
+      ['craftland', 'CRAFTLAND', "background-image:url('img/craftland.jpg');background-color:#1b2a52", 'Craftland', 'Nick color'],
+      ['likes2k', 'LIKES', 'background:linear-gradient(135deg,#0f7a3d,#22c55e)', 'Likes', 'Likes para tu cuenta'],
+      ['likescred', 'CRÉDITOS', 'background:linear-gradient(135deg,#a3135f,#ff4da6)', 'Likes 2K · Créditos', 'Compra y usa tus créditos']
+    ];
+    pg.innerHTML = '<div class="page-wrap" style="max-width:640px;margin:0 auto;padding:0 5vw 3rem">'
+      + '<button type="button" onclick="goPage(\'catalogo\')" class="sop-back" style="margin-top:1rem">&#8592; Volver al catálogo</button>'
+      + '<div style="margin:1.3rem 0 1.1rem"><div class="ds-eyebrow"><div class="ds-eyebrow-bar"></div><div class="ds-eyebrow-txt">Todo para tu cuenta</div></div>'
+      + '<div style="font-family:Saira,sans-serif;font-weight:900;font-size:1.35rem;color:#fff;letter-spacing:-.3px">FREE FIRE</div>'
+      + '<div style="font-size:.8rem;color:#8b93a3;margin-top:.15rem">Diamantes, regalos por correo, Craftland y likes</div></div>'
+      + '<div style="display:flex;flex-direction:column;gap:1rem">' + T.map(function(o){
+          return '<div class="ff-acc-card" onclick="goPage(\'' + o[0] + '\')"><div class="ff-acc-img" style="' + o[2] + ';aspect-ratio:21/9"><span class="ff-acc-badge" style="background:rgba(0,0,0,.45)">' + o[1] + '</span></div>'
+            + '<div class="ff-acc-body" style="padding:.9rem 1rem"><div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem"><div><div class="ff-acc-title" style="font-size:.95rem;margin-bottom:.2rem">' + o[3] + '</div>'
+            + '<div style="font-size:.75rem;color:#9aa3b0">' + o[4] + '</div></div><span style="color:#6b7280;font-size:1.3rem;flex-shrink:0">&#8250;</span></div></div></div>'; }).join('') + '</div></div>';
     home.parentNode.insertBefore(pg, home.nextSibling); return true;
   }
   // al estar en cualquier página de Free Fire, el ítem del menú queda marcado
@@ -23055,4 +23067,19 @@ var CS_PAUSA_NOM = { pase:'Los Pases Booyah', caja:'Las Cajas de Fragmentos', fr
     return true;
   }
   var iv = setInterval(function(){ try{ if(!hecho && menu()){ hecho = true; clearInterval(iv); } }catch(e){ console.error('[ffhub]', e); } }, 450);
+})();
+
+
+// Flechita "← Free Fire" arriba de cada página de Free Fire (Diamantes, Regalos, Craftland, Likes) para volver a la página de Free Fire
+(function(){
+  var IDS = ['diamantes', 'regalos', 'craftland', 'likes2k', 'likescred'];
+  function poner(){
+    IDS.forEach(function(id){
+      var pg = document.getElementById('page-' + id); if(!pg || pg.querySelector('.ffh-volver')) return;
+      var d = document.createElement('div'); d.className = 'ffh-volver'; d.style.cssText = 'max-width:760px;margin:0 auto;padding:1rem 5vw 0';
+      d.innerHTML = '<button type="button" class="sop-back" style="margin:0" onclick="goPage(\'ffhub\')">&#8592; Volver a Free Fire</button>';
+      pg.insertBefore(d, pg.firstChild);
+    });
+  }
+  poner(); var n = 0, iv = setInterval(function(){ poner(); if(++n > 20) clearInterval(iv); }, 500);
 })();
