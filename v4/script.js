@@ -3477,7 +3477,7 @@ function admToggleNav(force){
 }
 
 function admFullTab(tab){
-  var tabs=['stats','users','pedidos','saldos','top','puntos','codigos','chat','resenas','soporte','inactivos','seguridad','recargas','depositos','precios','sistema','cuentas','ganancias','apirev','osaldo','vip','prime','catalogo','premios','chatadm','config'];
+  var tabs=['stats','users','pedidos','saldos','top','puntos','codigos','chat','resenas','soporte','inactivos','seguridad','recargas','depositos','precios','productos','likescred','sistema','cuentas','ganancias','apirev','pases','osaldo','vip','prime','catalogo','premios','chatadm','config'];
   tabs.forEach(function(t){
     var btn=document.getElementById('admn-'+t);
     var sec=document.getElementById('adms-'+t);
@@ -3502,11 +3502,14 @@ function admFullTab(tab){
   if(tab==='recargas') admCrtCargar();
   if(tab==='depositos') depAdmCargar();
   if(tab==='osaldo') osaCargar();
+  if(tab==='pases') psaCargar();
   if(tab==='ganancias') gananciasCargar();
   if(tab==='apirev') apaCargar();
   if(tab==='cuentas') cuentasAdmCargar();
   if(tab==='sistema') sistemaCargar(false);
   if(tab==='precios') preciosAdmCargar();
+  if(tab==='productos') ctaCargar();
+  if(tab==='likescred') lcaCargar();
   if(tab==='vip') vipAdmCargar();
   if(tab==='prime') primeAdmCargar();
   // Cerrar el drawer al elegir una opción en móvil
@@ -7816,12 +7819,12 @@ var _diamSeleccionado = null;
 // ═══════════ RECARGAS AUTOMÁTICAS (Recargas América type=recharge) ═══════════
 // package_id = el ID de Recargas América | precio = costo USD × 20 (redondeado)
 var RECARGAS_AUTO = [
-  { package_id:351, catalog_id:5,  sku:'FFCH100Z',  nombre:'100 Diamantes + 10 Bono',      diamantes:110,   costoUSD:0.6650, precioUSD:0.7754, precioMXN:14.34, precio:14.34,   img:'img/diam-100.png'  },
-  { package_id:348, catalog_id:6,  sku:'FFCH310Z',  nombre:'310 Diamantes + 31 Bono',      diamantes:341,   costoUSD:1.9999, precioUSD:2.2642, precioMXN:42.01, precio:42.01,   img:'img/diam-310.png'  },
-  { package_id:350, catalog_id:7,  sku:'FFCH520Z',  nombre:'520 Diamantes + 52 Bono',      diamantes:572,   costoUSD:3.3955, precioUSD:3.5722, precioMXN:66.58, precio:66.58,   img:'img/diam-520.png'  },
-  { package_id:347, catalog_id:8,  sku:'FFCH1060Z', nombre:'1.060 Diamantes + 106 Bono',   diamantes:1166,  costoUSD:6.3089, precioUSD:6.5989, precioMXN:123.25, precio:123.25,  img:'img/diam-1060.png' },
-  { package_id:346, catalog_id:9,  sku:'FFCH2180Z', nombre:'2.180 Diamantes + 218 Bono',   diamantes:2398,  costoUSD:12.5203, precioUSD:12.8797, precioMXN:239.71, precio:239.71,  img:'img/diam-2180.png' },
-  { package_id:349, catalog_id:10, sku:'FFCH5600Z', nombre:'5.600 Diamantes + 560 Bono',   diamantes:6160,  costoUSD:31.8640, precioUSD:31.9529, precioMXN:597.17, precio:597.17,  img:'img/diam-5600.png' },
+  { package_id:351, catalog_id:5,  sku:'FFCH100Z',  nombre:'100 Diamantes + 10 Bono',      diamantes:110,   costoUSD:0.6650, precioUSD:0.6276, precioMXN:11.61, precio:11.61,   img:'img/diam-100.png'  },
+  { package_id:348, catalog_id:6,  sku:'FFCH310Z',  nombre:'310 Diamantes + 31 Bono',      diamantes:341,   costoUSD:1.9999, precioUSD:1.8834, precioMXN:34.84, precio:34.84,   img:'img/diam-310.png'  },
+  { package_id:350, catalog_id:7,  sku:'FFCH520Z',  nombre:'520 Diamantes + 52 Bono',      diamantes:572,   costoUSD:3.3955, precioUSD:3.1849, precioMXN:58.92, precio:58.92,   img:'img/diam-520.png'  },
+  { package_id:347, catalog_id:8,  sku:'FFCH1060Z', nombre:'1.060 Diamantes + 106 Bono',   diamantes:1166,  costoUSD:6.3089, precioUSD:5.9162, precioMXN:109.45, precio:109.45,  img:'img/diam-1060.png' },
+  { package_id:346, catalog_id:9,  sku:'FFCH2180Z', nombre:'2.180 Diamantes + 218 Bono',   diamantes:2398,  costoUSD:12.5203, precioUSD:11.739, precioMXN:217.17, precio:217.17,  img:'img/diam-2180.png' },
+  { package_id:349, catalog_id:10, sku:'FFCH5600Z', nombre:'5.600 Diamantes + 560 Bono',   diamantes:6160,  costoUSD:31.8640, precioUSD:29.885, precioMXN:552.87, precio:552.87,  img:'img/diam-5600.png' },
   { package_id:null, catalog_id:null, nombre:'11.200 Diamantes + 1.120 Bono', diamantes:12320, costoUSD:66.32, precio:1300, manual:true }
 ];
 // Precios de los diamantes: en USD (precioUSD) y en MXN (precioMXN) son FIJOS y salen de tu lista de precios.
@@ -16126,12 +16129,7 @@ function rk2Montar(){
   w.insertAdjacentHTML('beforeend',
     '<section class="rk2-sec" id="rk-premios" aria-labelledby="rk-premios-h"><h3 class="rk-h" id="rk-premios-h">🎁 Premios del mes</h3>'
     + '<p class="rk-info" id="rk-premios-info"></p><div class="rk2-premios" id="rk-premios-lista"><div class="rk-vacio">Cargando…</div></div></section>'
-    + '<section class="rk2-sec" id="rk-gastos" aria-labelledby="rk-gastos-h"><h3 class="rk-h" id="rk-gastos-h">💰 Estadísticas de compras y gastos</h3>'
-    + '<p class="rk-info">Clientes que más han gastado en recargas de diamantes completadas. Toca una fila para ver su última recarga.</p>'
-    + '<div class="rk-tabs" id="rg-tabs" role="tablist" aria-label="Periodo de las estadísticas"></div>'
-    + '<div class="rg-head" aria-hidden="true"><span>#</span><span>Usuario</span><span>Recargas</span><span>Total gastado</span><span>Diamantes</span><span>Última recarga</span></div>'
-    + '<div class="rg-lista" id="rg-lista" aria-live="polite"><div class="rk-vacio">Cargando…</div></div>'
-    + '<p class="rk-nota">Montos en pesos mexicanos. Solo suman recargas de diamantes completadas; las rechazadas, reembolsadas o anuladas no cuentan. Algunas recargas anteriores a este registro no guardaron su monto y aparecen como «sin monto».</p></section>');
+    );
 }
 function rk2RenderPremios(){
   var c = document.getElementById('rk-premios-lista'), info = document.getElementById('rk-premios-info'); if(!c) return;
@@ -17465,7 +17463,7 @@ function ccaHtmlBase(){
     + '<div class="cca-card"><div class="cca-h">📢 Anuncio oficial</div><p class="cat-nota">Se muestra destacado a todos los usuarios del chat. Se publica con tu usuario de administrador.</p>'
     + '<textarea id="cca-anun" class="cca-inp" rows="3" maxlength="500" placeholder="Escribe el comunicado…"></textarea><div class="cca-fila"><button type="button" class="cat-btn" onclick="ccaAnuncio()">📢 Publicar anuncio</button></div></div>'
     + '<div class="cca-card"><div class="cca-h">🔒 Usuarios sancionados</div><div id="cca-sanc"><div class="rk-vacio">Cargando…</div></div></div>'
-    + '<div class="cca-card"><div class="cca-h">💬 Conversaciones <button type="button" class="cat-btn cca-mini" onclick="ccaCargarMsgs()">Actualizar</button></div><div id="cca-msgs"><div class="rk-vacio">Cargando…</div></div></div>'
+    + '<div class="cca-card"><div class="cca-h">💬 Conversaciones <button type="button" class="cat-btn cca-mini" onclick="ccaCargarMsgs()">Actualizar</button> <button type="button" class="cat-btn cca-mini cca-rj cca-vac" onclick="ccaVaciar()">🗑️ Vaciar todo el chat</button></div><div id="cca-msgs"><div class="rk-vacio">Cargando…</div></div></div>'
     + '<div class="cca-card"><div class="cca-h">📜 Registro de moderación</div><button type="button" class="cat-btn" onclick="ccaAuditoria()">Ver últimas acciones</button><div id="cca-audit"></div></div>';
 }
 function ccaRender(){
@@ -17727,8 +17725,8 @@ function ntCerrar(){ NT.abierto = false; var sh = document.getElementById('nt-sh
 var RG = {
   PASE: 23, PASE_MAY: 20, PASE_MAY_MIN: 10,
   // paquetes del proveedor (precio de venta en MXN por paquete)
-  PAQ: { c1:{t:'Caja de Fragmentos Evo',p:2.95}, c5:{t:'5 Cajas de Fragmentos Evo',p:14.50}, c10:{t:'10 Cajas de Fragmentos Evo',p:29.30}, c50:{t:'50 Cajas de Fragmentos Evo',p:145.70},
-         f10:{t:'10 Fragmentos de arma Evo',p:6.40}, f50:{t:'50 Fragmentos de arma Evo',p:31.70}, f100:{t:'100 Fragmentos de arma Evo',p:62.80}, f500:{t:'500 Fragmentos de arma Evo',p:297.40} },
+  PAQ: { c1:{t:'Caja de Fragmentos Evo',p:3.00}, c5:{t:'5 Cajas de Fragmentos Evo',p:14.98}, c10:{t:'10 Cajas de Fragmentos Evo',p:29.96}, c50:{t:'50 Cajas de Fragmentos Evo',p:149.76},
+         f10:{t:'10 Fragmentos de arma Evo',p:7.10}, f50:{t:'50 Fragmentos de arma Evo',p:35.50}, f100:{t:'100 Fragmentos de arma Evo',p:71.00}, f500:{t:'500 Fragmentos de arma Evo',p:355.00} },
   cant: { pase:0, c1:0, c5:0, c10:0, c50:0, f10:0, f50:0, f100:0, f500:0 }, busy: false, idOk: null, nick: ''
 };
 function rgR2(n){ return Math.round(n * 100) / 100; }
@@ -18893,7 +18891,59 @@ setTimeout(function(){ try{ if(typeof csAdminSesionToken==='function'&&csAdminSe
    {clave, ID de Free Fire}: el precio, el total y el saldo los calcula y valida el servidor (/api/comprar + checkout_pagar).
    Reutiliza: authSession, fmt, pfHash, saveSession, _refreshSaldoUI, goPage, showToast, COMPRAR_RECARGA_URL. */
 var CK_API = '/api/comprar';
-var CK = { cat:null, catT:0, clave:null, q:1, modo:'mismo', idU:'', ids:[], busy:false, base:null, err:'', errSaldo:false, nick:'', nickId:'', fase:'form', orden:null, saldo:null, ag:{}, stockT:0 };
+var CK = { cat:null, catT:0, clave:null, q:1, modo:'mismo', idU:'', ids:[], busy:false, base:null, err:'', errSaldo:false, nick:'', nickId:'', fase:'form', orden:null, saldo:null, ag:{}, stockT:0, msg:'', pst:null, pstT:0 };
+var CK_MSG_DEF = 'Gracias por comprar en ciberstore.lat, vuelve pronto.';
+function ckPaseAuto(p){ return !!p && p.grupo === 'pase' && p.entrega === 'auto' && !/^hz_/.test(p.clave); }
+function ckMsgLen(v){ return Array.from(String(v || '')).length; }
+function ckMsgInput(el){ var a = Array.from(el.value); if(a.length > 130){ el.value = a.slice(0, 130).join(''); a = Array.from(el.value); } CK.msg = el.value; var c = ckEl('ck-msgc'); if(c) c.textContent = a.length + '/130'; }
+function ckMsgLimpio(){ return Array.from(String(CK.msg || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 130).join(''); }
+/* stock del Pase automático (proveedor): unidades = saldo de la billetera ÷ costo por envío */
+function ckPaseStock(cb){
+  if(Date.now() - CK.pstT < 20000 && (CK.pst || CK.bl)){ cb && cb(); return; }
+  fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'stock_servicios' }) }).then(function(r){ return r.json(); }).then(function(j){ if(j && j.ok){ CK.bl = j.bloqueados || {}; CK.pstT = Date.now(); if(j.pase) CK.pst = j.pase; CK.hz = j.hexz || null; CK.co = j.co || null; } cb && cb(); }).catch(function(){ cb && cb(); });
+}
+/* producto marcado SIN STOCK por el servidor (el proveedor falló al entregar): no se puede comprar hasta que se reponga */
+function ckBloq(p){ return !!p && !!CK.bl && !!CK.bl[p.clave]; }
+/* pases a MOSTRAR: si el proveedor de respaldo no informa su stock (null) igual se muestra lo que sí se sabe del principal */
+function ckPaseVis(){ if(!CK.pst || !CK.pst.ok) return null; if(CK.pst.unidades != null) return CK.pst.unidades; return CK.pst.visibles > 0 ? CK.pst.visibles : null; }
+function ckPaseAgotado(p){ return ckPaseAuto(p) && !!CK.pst && CK.pst.ok && CK.pst.unidades != null && CK.pst.unidades < 1; }
+/* ═══ Servidor 2 (otro proveedor) de Pase, Cajas y Fragmentos: selector "Servidor 1 / Servidor 2" con stock, igual que los likes ═══
+   Los productos del Servidor 2 son gemelos del catálogo con clave hz_*; el precio y el cobro los decide SIEMPRE el servidor. Nunca se nombra al proveedor. */
+var CK_HZQ = { hz_pase:1, hz_c1:1, hz_c5:5, hz_c10:10, hz_c50:50, hz_f10:10, hz_f50:50, hz_f100:100, hz_f500:500 };
+function ckEsHz(p){ return !!p && /^hz_/.test(p.clave); }
+function ckHzInfo(g){ return (CK.hz && CK.hz.ok && CK.hz[g] && CK.hz[g].ok) ? CK.hz[g] : null; }
+function ckHzAg(p){
+  if(!ckEsHz(p) || !CK.pstT) return false;
+  var r = ckHzInfo(p.grupo); if(!r) return true;
+  if(!r.disponible) return true;
+  var q = CK_HZQ[p.clave] || 1; return r.total != null && r.total < q;
+}
+function ckAgP(p){ return !!(CK.ag && CK.ag[p.clave]) || ckBloq(p) || ckPaseAgotado(p) || ckHzAg(p); }
+function ckProv(p){ return ckEsHz(p) ? 2 : 1; }
+function ckN2(n){ return Number(n).toLocaleString('es-MX'); }
+function ckHzReg(r){ return (r && (r.sac != null || r.us != null)) ? 'SAC: <b>' + ckN2(r.sac || 0) + '</b> · US: <b>' + ckN2(r.us || 0) + '</b>' : ''; }
+/* total del Servidor 1 de un grupo (pase: billetera del proveedor; cajas/fragmentos: catálogo del proveedor) */
+function ckSrv1Tot(g){
+  if(g === 'pase') return ckPaseVis();
+  var t = CK.tot ? CK.tot[g] : null; if(t == null && CK.co && CK.co[g] && CK.co[g].ok) t = CK.co[g].total;
+  return t == null ? null : t;
+}
+function ckSrvFilas(g, n){ return (CK.cat || []).filter(function(p){ return p.grupo === g && p.clave !== 'pase_oferta' && ckProv(p) === n; }); }
+function ckSrvBar(g){
+  if(!(CK.cat || []).some(ckEsHz)) return '';
+  var h = '<div class="hz-srv" style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.7rem">';
+  [1, 2].forEach(function(n){
+    var filas = ckSrvFilas(g, n), hay = filas.length > 0, ok = hay && filas.some(function(p){ return !ckAgP(p); }), txt, t;
+    if(n === 2 && CK.pstT && !ckHzInfo(g)) { hay = false; }
+    if(!hay) txt = 'Próximamente';
+    else if(!CK.pstT) txt = 'Comprobando…';
+    else if(!ok) txt = 'Sin stock';
+    else { t = n === 1 ? ckSrv1Tot(g) : (ckHzInfo(g) ? ckHzInfo(g).total : null); txt = 'Disponible' + (t != null ? ' · ' + ckN2(t) : ''); }
+    h += '<button type="button" class="lcr-sb' + ((RG2.srv || 1) === n ? ' on' : '') + '"' + (hay ? '' : ' disabled') + ' onclick="ckSrv(' + n + ')"><b>Servidor ' + n + '</b><small>' + txt + '</small></button>';
+  });
+  return h + '</div>';
+}
+function ckSrv(n){ RG2.srv = n; RG2.usr = true; ckPintarLista(); }
 var CK_IC = {
   wallet:'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14a4 4 0 014-4h26v8"/><path d="M6 14v24a4 4 0 004 4h30a2 2 0 002-2v-8"/><path d="M42 20H33a6 6 0 000 12h9z"/><circle cx="34" cy="26" r="1.2" fill="currentColor"/></svg>',
   cart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a1 1 0 001 .8h8.8a1 1 0 001-.8L20 7H6"/></svg>',
@@ -18942,14 +18992,14 @@ function ckApi(action, extra, auth){
 var CK_RESPALDO = [
   { clave:'pase_oferta', nombre:'Pase Booyah', grupo:'pase', precio:22, mayoreo_min:null, mayoreo_precio:null, max_cant:30, img:'img/pase-booyah.png', detalle:'Oferta exclusiva · entrega por regalo (hasta 1 día)', entrega:'manual' },
   { clave:'pase', nombre:'Pase Booyah', grupo:'pase', precio:23, mayoreo_min:10, mayoreo_precio:20, max_cant:99, img:'img/pase-booyah.png', detalle:'Mayoreo: desde 10 pases a $20 c/u · entrega por regalo', entrega:'manual' },
-  { clave:'c1', nombre:'Caja de Fragmentos Evo', grupo:'caja', precio:2.95, max_cant:5, img:'img/caja-fragmentos.png', detalle:'LATAM · entrega automática', entrega:'auto' },
-  { clave:'c5', nombre:'5 Cajas de Fragmentos Evo', grupo:'caja', precio:14.50, max_cant:5, img:'img/caja-fragmentos.png', detalle:'LATAM · entrega automática', entrega:'auto' },
-  { clave:'c10', nombre:'10 Cajas de Fragmentos Evo', grupo:'caja', precio:29.30, max_cant:5, img:'img/caja-fragmentos.png', detalle:'LATAM · entrega automática', entrega:'auto' },
-  { clave:'c50', nombre:'50 Cajas de Fragmentos Evo', grupo:'caja', precio:145.70, max_cant:5, img:'img/caja-fragmentos.png', detalle:'LATAM · entrega automática', entrega:'auto' },
-  { clave:'f10', nombre:'10 Fragmentos de arma Evo', grupo:'fragmento', precio:6.40, max_cant:5, img:'img/fragmento-universal.png', detalle:'LATAM · entrega automática', entrega:'auto' },
-  { clave:'f50', nombre:'50 Fragmentos de arma Evo', grupo:'fragmento', precio:31.70, max_cant:5, img:'img/fragmento-universal.png', detalle:'LATAM · entrega automática', entrega:'auto' },
-  { clave:'f100', nombre:'100 Fragmentos de arma Evo', grupo:'fragmento', precio:62.80, max_cant:5, img:'img/fragmento-universal.png', detalle:'LATAM · entrega automática', entrega:'auto' },
-  { clave:'f500', nombre:'500 Fragmentos de arma Evo', grupo:'fragmento', precio:297.40, max_cant:5, img:'img/fragmento-universal.png', detalle:'LATAM · entrega automática', entrega:'auto' }
+  { clave:'c1', nombre:'Caja de Fragmentos Evo', grupo:'caja', precio:3.00, max_cant:5, img:'img/caja-fragmentos.png', detalle:'LATAM · entrega automática', entrega:'auto' },
+  { clave:'c5', nombre:'5 Cajas de Fragmentos Evo', grupo:'caja', precio:14.98, max_cant:5, img:'img/caja-fragmentos.png', detalle:'LATAM · entrega automática', entrega:'auto' },
+  { clave:'c10', nombre:'10 Cajas de Fragmentos Evo', grupo:'caja', precio:29.96, max_cant:5, img:'img/caja-fragmentos.png', detalle:'LATAM · entrega automática', entrega:'auto' },
+  { clave:'c50', nombre:'50 Cajas de Fragmentos Evo', grupo:'caja', precio:149.76, max_cant:5, img:'img/caja-fragmentos.png', detalle:'LATAM · entrega automática', entrega:'auto' },
+  { clave:'f10', nombre:'10 Fragmentos de arma Evo', grupo:'fragmento', precio:7.10, max_cant:5, img:'img/fragmento-universal.png', detalle:'LATAM · entrega automática', entrega:'auto' },
+  { clave:'f50', nombre:'50 Fragmentos de arma Evo', grupo:'fragmento', precio:35.50, max_cant:5, img:'img/fragmento-universal.png', detalle:'LATAM · entrega automática', entrega:'auto' },
+  { clave:'f100', nombre:'100 Fragmentos de arma Evo', grupo:'fragmento', precio:71.00, max_cant:5, img:'img/fragmento-universal.png', detalle:'LATAM · entrega automática', entrega:'auto' },
+  { clave:'f500', nombre:'500 Fragmentos de arma Evo', grupo:'fragmento', precio:355.00, max_cant:5, img:'img/fragmento-universal.png', detalle:'LATAM · entrega automática', entrega:'auto' }
 ];
 function ckCargarCatalogo(force){
   if(!force && CK.cat && !CK.offline && Date.now() - CK.catT < 60000) return Promise.resolve(CK.cat);
@@ -19000,7 +19050,7 @@ window.addEventListener('resize', ckPosicion);
 function ckAbrir(clave){
   if(typeof authSession === 'undefined' || !authSession){ ckToast('Inicia sesión para comprar'); if(typeof showAuthModal === 'function') setTimeout(showAuthModal, 500); return; }
   try{ window.scrollTo(0, 0); }catch(e){}
-  CK.clave = clave; CK.q = 1; CK.modo = 'mismo'; CK.idU = ''; CK.ids = []; CK.err = ''; CK.errSaldo = false; CK.nick = ''; CK.nickId = ''; CK.fase = 'form'; CK.orden = null; CK.busy = false; CK.base = ckUUID();
+  CK.clave = clave; CK.q = 1; CK.modo = 'mismo'; CK.idU = ''; CK.ids = []; CK.err = ''; CK.errSaldo = false; CK.nick = ''; CK.nickId = ''; CK.perfil = null; CK.pdet = false; CK.modo = 'mismo'; CK.fase = 'form'; CK.orden = null; CK.busy = false; CK.base = ckUUID(); CK.msg = '';
   var ov = ckOverlay(); ov.innerHTML = '<div class="ck-wrap"><div class="ck-card"><div class="ck-note">Cargando…</div></div></div>';
   ov.classList.add('on'); ckPosicion();
   document.documentElement.classList.add('cs-sin-nav', 'ck-abierto');
@@ -19008,6 +19058,7 @@ function ckAbrir(clave){
     if(CK.offline){ ckCerrar(); ckToast(CK.offMsg, 5000); return; }
     if(!ckProd(clave)){ ckCerrar(); ckToast('Ese producto no está disponible por ahora'); return; }
     if(ckProd(clave).grupo === 'robux'){ CK.stockT = 0; ckStockCargar(ckRender); return; }
+    CK.pstT = 0; ckPaseStock(ckRender);
     ckRender();
   }).catch(function(){ ckCerrar(); ckToast('No se pudo cargar el producto. Revisa tu conexión.', 4000); });
 }
@@ -19027,11 +19078,19 @@ function ckCant(d){
 }
 function ckModo(m){ if(CK.busy) return; CK.modo = m; CK.err = ''; ckRender(); }
 function ckCopiar1(){ var v = CK.ids[0] || ''; for(var i = 1; i < CK.q; i++) CK.ids[i] = v; ckRender(); }
-function ckIdInput(el, i){ var v = el.value.replace(/\D/g, '').slice(0, 15); if(el.value !== v) el.value = v; if(i < 0){ CK.idU = v; if(CK.nickId !== v){ CK.nick = ''; CK.nickId = ''; var n = ckEl('ck-nick'); if(n) n.style.display = 'none'; } } else CK.ids[i] = v; el.classList.remove('bad'); }
+function ckIdInput(el, i){ var v = el.value.replace(/\D/g, '').slice(0, 15); if(el.value !== v) el.value = v; if(i < 0){ CK.idU = v; if(CK.nickId !== v){ CK.nick = ''; CK.nickId = ''; CK.perfil = null; var n = ckEl('ck-nick'); if(n) n.style.display = 'none'; } } else CK.ids[i] = v; el.classList.remove('bad'); }
 function ckVerificar(){
   var id = CK.idU; if(!/^\d{5,15}$/.test(id)){ CK.err = 'Escribe un ID de Free Fire válido (5 a 15 dígitos).'; ckRender(); return; }
-  if(typeof COMPRAR_RECARGA_URL === 'undefined') return;
   var b = ckEl('ck-ver'); if(b){ b.disabled = true; b.textContent = 'Verificando…'; }
+  /* 1º el verificador completo (foto, nivel, likes, región, clan); si no está disponible, el de siempre */
+  ckApi('ff_perfil', { ff_id:id }, true).then(function(j){
+    if(j && j.ok && j.perfil){ CK.perfil = j.perfil; CK.nick = j.perfil.nick || 'Jugador'; CK.nickId = id; CK.err = ''; ckRender(); return; }
+    if(j && j.code === 'NOT_FOUND'){ CK.err = 'No se encontró esa cuenta. Revisa el ID.'; ckRender(); return; }
+    ckVerificarCO(id);
+  }).catch(function(){ ckVerificarCO(id); });
+}
+function ckVerificarCO(id){
+  if(typeof COMPRAR_RECARGA_URL === 'undefined'){ CK.nick = 'No se pudo verificar ahora; puedes continuar con tu ID.'; CK.nickId = id; ckRender(); return; }
   fetch(COMPRAR_RECARGA_URL, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'validar', product_id:340, service_user_id:id }) }).then(function(r){ return r.json(); }).then(function(res){
     if(res && res.success && res.valido){ CK.nick = res.nombre || 'Jugador'; CK.nickId = id; CK.err = ''; }
     else if(res && res.success && !res.valido){ CK.err = 'No se encontró esa cuenta. Revisa el ID.'; }
@@ -19039,32 +19098,54 @@ function ckVerificar(){
     ckRender();
   }).catch(function(){ CK.nick = 'No se pudo verificar ahora; puedes continuar con tu ID.'; CK.nickId = id; ckRender(); });
 }
+function ckN(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+/* tarjeta del jugador (como los verificadores de otras tiendas): CUENTA ENCONTRADA + foto + nick + UID, y un botón ▾ con más datos */
+function ckPerfDet(){ CK.pdet = !CK.pdet; ckRender(); }
+function ckPerfilHtml(){
+  var p = CK.perfil;
+  if(!p){ return CK.nick ? '<div class="ck-nick">' + (CK.nick.indexOf('No se pudo') === 0 ? '' : '✅ ') + ckEsc(CK.nick) + '</div>' : ''; }
+  var ini = ckEsc(String(p.nick || '?').trim().charAt(0).toUpperCase()), ch = [];
+  if(p.nivel != null) ch.push('<span><i>Nivel</i><b>' + ckN(p.nivel) + '</b></span>');
+  if(p.likes != null) ch.push('<span><i>Likes</i><b>' + ckN(p.likes) + '</b></span>');
+  if(p.region) ch.push('<span><i>Región</i><b>' + ckEsc(p.region) + '</b></span>');
+  if(p.clan) ch.push('<span><i>Clan</i><b>' + ckEsc(p.clan) + '</b></span>');
+  if(p.creada) ch.push('<span><i>Cuenta creada</i><b>' + ckEsc(p.creada) + '</b></span>');
+  var abierto = !!CK.pdet && ch.length > 0;
+  return '<div class="ck-perf"><div class="ck-pr1"><span class="ck-pav">' + (p.avatar ? '<img src="' + ckEsc(p.avatar) + '" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.innerHTML=\'<b>' + ini + '</b>\'">' : '<b>' + ini + '</b>') + '</span>'
+    + '<div class="ck-pin"><em class="ck-pok"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>Cuenta encontrada</em><b>' + ckEsc(p.nick || 'Jugador') + '</b><small>UID ' + ckEsc(p.ff_id || CK.nickId) + '</small></div>'
+    + (ch.length ? '<button type="button" class="ck-pchev' + (abierto ? ' on' : '') + '" onclick="ckPerfDet()" aria-label="Ver más datos de la cuenta" aria-expanded="' + abierto + '"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>' : '') + '</div>'
+    + (abierto ? '<div class="ck-pch">' + ch.join('') + '</div>' : '') + '</div>';
+}
 function ckRender(){
   var ov = ckEl('ck-ov'); if(!ov) return;
   if(CK.fase === 'ok'){ ckRenderOk(); return; }
   var p = ckProd(CK.clave); if(!p) return;
   var pu = ckPU(p, CK.q), total = ckTotal(), saldo = ckSaldoAct(), resta = ckR2(saldo - total), falta = resta < 0;
-  var unidad = p.grupo === 'pase' ? 'pase' : 'paquete', unidades = p.grupo === 'pase' ? 'pases' : 'paquetes', rbx = p.grupo === 'robux', agotado = rbx && !!CK.ag[p.clave];
+  var unidad = p.grupo === 'pase' ? 'pase' : 'paquete', unidades = p.grupo === 'pase' ? 'pases' : 'paquetes', rbx = p.grupo === 'robux', agotado = (rbx && !!CK.ag[p.clave]) || ckPaseAgotado(p) || ckBloq(p) || ckHzAg(p);
   var h = '<div class="ck-wrap"><div class="ck-card"><button type="button" class="ck-x" onclick="ckCerrar()" aria-label="Cerrar">&times;</button>';
-  h += (CK.clave === 'pase_oferta' ? '<div class="ck-eye">Oferta exclusiva</div>' : '<div class="ck-eye" style="color:#6db3ff">' + (rbx ? 'Roblox · Código PIN' : (p.grupo === 'pase' ? 'Free Fire · Regalo' : 'Free Fire · Entrega automática')) + '</div>');
+  h += (CK.clave === 'pase_oferta' ? '<div class="ck-eye">Oferta exclusiva</div>' : '<div class="ck-eye" style="color:#6db3ff">' + (rbx ? 'Roblox · Código PIN' : (p.grupo === 'pase' && !ckEsHz(p) ? 'Free Fire · Regalo' : 'Free Fire · Entrega automática')) + (ckEsHz(p) ? ' · Servidor 2' : '') + '</div>');
   h += '<h2 class="ck-h" id="ck-title">' + ckEsc(p.nombre) + '</h2>';
+  h += '<div class="ck-grid"><div class="ck-c1">';
   h += '<div class="ck-item">' + ckImg(p.img, p.nombre) + '<div class="ck-info"><b>' + ckEsc(p.nombre) + '</b><small>' + ckFmt(pu) + ' c/u</small>' + (pu < p.precio ? '<em>Precio de mayoreo</em>' : '') + '</div>'
     + '<div class="ck-qty"><button type="button" aria-label="Quitar uno" onclick="ckCant(-1)"' + (CK.q <= 1 || CK.busy ? ' disabled' : '') + '>&minus;</button><span>' + CK.q + '</span><button type="button" aria-label="Agregar uno" onclick="ckCant(1)"' + (CK.busy ? ' disabled' : '') + '>+</button></div>'
     + '<div class="ck-sub">' + ckFmt(total) + '</div></div>';
   if(p.mayoreo_min && p.mayoreo_precio) h += '<div class="ck-note" style="text-align:left;margin-top:.5rem">Mayoreo: desde ' + p.mayoreo_min + ' pases a ' + ckFmt(p.mayoreo_precio) + ' c/u.</div>';
   if(rbx){ h += '<div class="ck-note" style="text-align:left;margin-top:.6rem">' + (agotado ? '<b style="color:#f5b43a">Sin stock por ahora.</b> ' : '') + 'Pagas con tu saldo y recibes tu <b>código PIN</b> aquí mismo y en Mis Compras. No pide usuario ni contraseña de Roblox. Código GLOBAL. Lo canjeas en roblox.com/redeem. Si no llega automático, escribe al ' + CK_WA_RBX_TXT + ' con tu número de pedido (CS-RBX-…).</div>'; }
   else {
-  h += '<div class="ck-sec">¿A qué ID(s) lo mandamos?</div>';
-  h += '<button type="button" class="ck-opt' + (CK.modo === 'mismo' ? ' sel' : '') + '" role="radio" aria-checked="' + (CK.modo === 'mismo') + '" onclick="ckModo(\'mismo\')"><span class="ck-dot"></span><span><b>Todos al mismo ID</b><small>Todos los ' + unidades + ' van a una sola cuenta.</small></span></button>';
-  h += '<button type="button" class="ck-opt' + (CK.modo === 'diferentes' ? ' sel' : '') + '" role="radio" aria-checked="' + (CK.modo === 'diferentes') + '" onclick="ckModo(\'diferentes\')"><span class="ck-dot"></span><span><b>A diferentes IDs</b><small>Pon un ID distinto para cada ' + unidad + '.</small></span></button>';
-  if(CK.modo === 'mismo'){
-    h += '<label class="ck-lbl" for="ck-id">ID de Free Fire *</label><input class="ck-in" id="ck-id" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Ej: 123456789" value="' + ckEsc(CK.idU) + '" oninput="ckIdInput(this,-1)">';
-    h += '<button type="button" class="ck-ver" id="ck-ver" onclick="ckVerificar()">Verificar cuenta</button><div class="ck-nick" id="ck-nick" style="' + (CK.nick ? '' : 'display:none') + '">' + (CK.nick ? ((CK.nick.indexOf('No se pudo') === 0 ? '' : '✅ ') + ckEsc(CK.nick)) : '') + '</div>';
-  } else {
-    for(var i = 0; i < CK.q; i++) h += '<label class="ck-lbl" for="ck-id' + i + '">' + (p.grupo === 'pase' ? 'Pase ' : 'Paquete ') + (i + 1) + ' · ID de Free Fire *</label><input class="ck-in" id="ck-id' + i + '" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Ej: 123456789" value="' + ckEsc(CK.ids[i] || '') + '" oninput="ckIdInput(this,' + i + ')">';
-    if(CK.q > 1) h += '<button type="button" class="ck-ver" onclick="ckCopiar1()">Copiar el primero a todos</button>';
+  h += '<div class="ck-sec">¿A qué ID lo mandamos?</div>';
+  h += '<label class="ck-lbl" for="ck-id">ID de Free Fire *</label><div class="ck-idrow"><input class="ck-in" id="ck-id" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Ej: 123456789" value="' + ckEsc(CK.idU) + '" oninput="ckIdInput(this,-1)"><button type="button" class="ck-ver" id="ck-ver" onclick="ckVerificar()">Verificar cuenta</button></div>';
+  h += '<div id="ck-nick">' + ckPerfilHtml() + '</div>';
+  if(CK.q > 1) h += '<div class="ck-note" style="text-align:left;margin-top:.5rem">Los ' + CK.q + ' ' + unidades + ' se envían a este mismo ID.</div>';
   }
+  if(ckPaseAuto(p)){
+    var pu = ckPaseVis();
+    h += '<div class="ck-sec">Mensaje para el jugador</div>';
+    h += '<div class="ck-msg"><textarea class="ck-in" id="ck-msg" rows="3" maxlength="260" autocomplete="off" placeholder="' + ckEsc(CK_MSG_DEF) + '" oninput="ckMsgInput(this)">' + ckEsc(CK.msg) + '</textarea><div class="ck-msgf"><span>Opcional. Lo verá quien reciba el pase. Puedes usar puntos, comillas y emojis.</span><b id="ck-msgc">' + ckMsgLen(CK.msg) + '/130</b></div>';
+    h += '<div class="ck-msgd">Si lo dejas vacío se envía: “' + ckEsc(CK_MSG_DEF) + '”</div></div>';
+    if(pu !== null) h += '<div class="ck-stk' + (pu < 1 ? ' no' : '') + '">' + (pu < 1 ? 'Pases agotados por ahora' : 'Pases disponibles: <b>' + pu + '</b>') + '</div>';
   }
+  if(ckEsHz(p)){ var rh = ckHzInfo(p.grupo); if(rh) h += '<div class="ck-stk' + (agotado ? ' no' : '') + '">' + (agotado ? 'Sin stock en el Servidor 2' : (rh.total != null ? 'Disponibles: <b>' + ckN2(rh.total) + '</b>' : 'Disponible') + (ckHzReg(rh) ? ' · ' + ckHzReg(rh) : '')) + '</div>'; }
+  h += '</div><div class="ck-c2">';
   h += '<div class="ck-sum"><div class="ck-row"><span>' + (p.grupo === 'pase' ? 'Pases' : 'Paquetes') + '</span><b>' + CK.q + '</b></div><div class="ck-row tot"><span>Total a pagar</span><b>' + ckFmt(total) + '</b></div></div>';
   h += '<div class="ck-sec">Método de pago</div>';
   h += '<div class="ck-pay">' + CK_IC.wallet + '<div><b>Saldo de mi cuenta</b><small>Paga tu compra utilizando el saldo disponible en CiberStore.</small></div><span class="ck-dot"></span></div>';
@@ -19076,7 +19157,7 @@ function ckRender(){
   }
   h += '<button type="button" class="ck-buy" id="ck-buy" onclick="ckComprar()"' + (CK.busy || agotado ? ' disabled' : '') + '>' + CK_IC.cart + '<span>' + (CK.busy ? 'Procesando tu compra…' : (agotado ? 'Sin stock' : 'Comprar ahora')) + '</span></button>';
   h += '<div class="ck-note">' + (rbx ? 'Entrega automática: tu código aparece en segundos. ' : p.entrega === 'auto' ? 'Entrega automática: llega en minutos. ' : 'Entrega por regalo en el juego: hasta 1 día. ') + 'El cobro se valida en el servidor y no se cobra dos veces.</div>';
-  h += '</div></div>';
+  h += '</div></div></div></div>';
   var ov = ckEl('ck-ov'), sc = ov.scrollTop; ov.innerHTML = h; ov.scrollTop = sc;
 }
 function ckRecargar(){ ckCerrar(); if(typeof goPage === 'function') goPage('saldo'); }
@@ -19092,17 +19173,20 @@ function ckComprar(){
   if(typeof authSession === 'undefined' || !authSession){ ckToast('Inicia sesión para comprar'); return; }
   var items = ckItems(), bad = -1;
   var _pr = ckProd(CK.clave), _rbx = !!(_pr && _pr.grupo === 'robux');
+  if(ckBloq(_pr)){ CK.err = (_pr.grupo === 'pase' ? 'Los pases' : 'Este producto') + ' están sin stock por ahora. Intenta más tarde: no se te cobró.'; ckRender(); return; }
   if(_rbx && CK.ag[CK.clave]){ CK.err = 'Este paquete está sin stock por ahora. Intenta más tarde.'; ckRender(); return; }
   for(var i = 0; i < items.length && !_rbx; i++){ if(!/^\d{5,15}$/.test(items[i].ff_id)){ bad = i; break; } }
   if(bad >= 0){
     CK.err = CK.modo === 'mismo' ? 'Escribe tu ID de Free Fire (solo números, de 5 a 15 dígitos).' : 'Revisa el ID del ' + (ckProd(CK.clave).grupo === 'pase' ? 'pase ' : 'paquete ') + (bad + 1) + ' (solo números, de 5 a 15 dígitos).';
     ckRender(); var el = ckEl(CK.modo === 'mismo' ? 'ck-id' : 'ck-id' + bad); if(el){ el.classList.add('bad'); try{ el.scrollIntoView({ behavior:'smooth', block:'center' }); el.focus(); }catch(e){} } return;
   }
+  if(ckPaseAuto(_pr)){ if(ckPaseAgotado(_pr)){ CK.err = 'Los pases están agotados por ahora. Intenta más tarde: no se te cobró.'; ckRender(); return; } if(CK.pst && CK.pst.ok && CK.pst.unidades != null && CK.q > CK.pst.unidades){ CK.err = 'Solo hay ' + CK.pst.unidades + ' pases disponibles ahora. Baja la cantidad.'; ckRender(); return; } }
   var total = ckTotal(); CK.err = ''; CK.errSaldo = false;
   /* la idempotencia depende del contenido: reintentar el MISMO pedido nunca cobra dos veces; otro pedido, otra clave */
-  var idem = 'ck' + CK.base + ckHash32(JSON.stringify(items));
+  var _msg = ckPaseAuto(_pr) ? ckMsgLimpio() : '';
+  var idem = 'ck' + CK.base + ckHash32(JSON.stringify(items) + '|' + _msg);
   CK.busy = true; ckRender();
-  ckApi('pagar', { items: items, idem: idem }, true).then(function(j){
+  ckApi('pagar', ckPaseAuto(_pr) ? { items: items, idem: idem, mensaje: _msg } : { items: items, idem: idem }, true).then(function(j){
     CK.busy = false;
     if(!j || !j.ok){
       if(j && j.code === 'credenciales'){ CK.err = 'Tu sesión venció. Inicia sesión de nuevo.'; }
@@ -19152,11 +19236,11 @@ function ckRenderOk(){
 
 /* ── Página "Regalos vía correo": lista de productos con su imagen original y su precio real; cada uno abre el checkout ── */
 function ckStockCargar(cb){
-  if(Date.now() - CK.stockT < 60000){ cb && cb(); return; }
+  if(Date.now() - CK.stockT < 60000){ ckPaseStock(cb); return; }
   fetch((typeof RECARGA_AUTO_URL !== 'undefined' ? RECARGA_AUTO_URL : '/api/recarga'), { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'stock_regalos' }) }).then(function(r){ return r.json(); }).then(function(j){
     if(j && j.ok && j.stock){ CK.stockT = Date.now(); CK.cant = j.cantidad || {}; CK.tot = j.total || {}; CK.rbxStock = j.robux || {}; (CK.cat || []).forEach(function(p){ if(p.grupo === 'robux') var v = CK.rbxStock[p.clave.replace('rbx_', 'rbx')]; CK.ag[p.clave] = !!v && v !== 'ok'; }); (CK.cat || []).forEach(function(p){ if(p.entrega === 'auto' && p.grupo !== 'robux') CK.ag[p.clave] = j.stock[p.clave.replace(/^c/, 'cj').replace(/^f/, 'fa')] === 'sin_stock'; }); }
-    cb && cb();
-  }).catch(function(){ cb && cb(); });
+    ckPaseStock(cb);
+  }).catch(function(){ ckPaseStock(cb); });
 }
 var RG2 = { sel: null, abierto: false };
 var RG2_REG = [
@@ -19184,7 +19268,7 @@ function rg2Menu(){ RG2.abierto = !RG2.abierto; rg2Cats(); }
 function rg2Abrir(k){
   var x = RG2_REG.concat(RG2_OTROS).filter(function(c){ return c.k === k; })[0]; if(!x) return;
   if(x.go){ goPage(x.go); return; }
-  RG2.sel = k; rg2Cats(); ckListaCargar(); try{ window.scrollTo(0, 0); }catch(e){}
+  RG2.sel = k; RG2.srv = 1; RG2.usr = false; rg2Cats(); ckListaCargar(); try{ window.scrollTo(0, 0); }catch(e){}
 }
 function rg2Atras(){
   if(RG2.sel){ RG2.sel = null; RG2.abierto = true; rg2Cats(); return; }
@@ -19192,6 +19276,8 @@ function rg2Atras(){
 }
 /* Disponibilidad por producto: cantidad real si el proveedor la informa; si no, solo "En stock" */
 function ckDisp(p, ag){
+  if(ckEsHz(p)){ if(ag) return ''; var rz = ckHzInfo(p.grupo); return rz && rz.total != null ? '<small class="rg2-disp">Disponibles: <b>' + ckN2(rz.total) + '</b></small>' : '<small class="rg2-disp">En stock</small>'; }
+  if(p.grupo === 'pase' && ckPaseAuto(p)){ if(ag) return ''; if(ckPaseVis() != null) return '<small class="rg2-disp">Disponibles: <b>' + Number(ckPaseVis()).toLocaleString('es-MX') + '</b></small>'; return '<small class="rg2-disp">En stock</small>'; }
   if(p.entrega !== 'auto' || !CK.cant) return '';
   var k = p.clave.replace(/^c/, 'cj').replace(/^f/, 'fa'), n = CK.cant[k];
   if(ag) return '';
@@ -19199,6 +19285,13 @@ function ckDisp(p, ag){
   return '<small class="rg2-disp">Disponibles: <b>' + Number(n).toLocaleString('es-MX') + '</b></small>';
 }
 function ckDispTotal(){
+  if(RG2.sel && (RG2.srv || 1) === 2){
+    var r2 = ckHzInfo(RG2.sel); if(!r2) return '';
+    var u2 = RG2.sel === 'pase' ? ' pases' : (RG2.sel === 'caja' ? ' cajas' : ' fragmentos'), rg = ckHzReg(r2);
+    return '<div class="rg2-tot">' + (r2.total != null ? 'Total disponible: <b>' + ckN2(r2.total) + u2 + '</b>' : 'Disponible') + (rg ? '<br><small>' + rg + '</small>' : '') + '</div>';
+  }
+  if(RG2.sel === 'caja' || RG2.sel === 'fragmento'){ var t1 = ckSrv1Tot(RG2.sel); if(t1 != null) return '<div class="rg2-tot">Total disponible: <b>' + ckN2(t1) + (RG2.sel === 'caja' ? ' cajas' : ' fragmentos') + '</b></div>'; }
+  if(RG2.sel === 'pase'){ if(ckPaseVis() != null) return '<div class="rg2-tot">Total disponible: <b>' + Number(ckPaseVis()).toLocaleString('es-MX') + ' pases</b></div>'; return ''; }
   if(!CK.tot || (RG2.sel !== 'caja' && RG2.sel !== 'fragmento')) return '';
   var t = CK.tot[RG2.sel]; if(t === null || t === undefined) return '';
   return '<div class="rg2-tot">Total disponible: <b>' + Number(t).toLocaleString('es-MX') + (RG2.sel === 'caja' ? ' cajas' : ' fragmentos') + '</b></div>';
@@ -19206,17 +19299,21 @@ function ckDispTotal(){
 function ckPintarLista(){
   var c = ckEl('rg2-lista'); if(!c) return;
   var sec = { pase:'Pase Booyah', caja:'Cajas de Fragmentos Evo', fragmento:'Fragmentos de arma Evo' }, vistos = {}, h = '';
+  /* Servidor 2: si el 1 está agotado (y el usuario no eligió) se muestra el 2 si tiene stock */
+  if(RG2.sel && !RG2.usr && CK.pstT){ var f1 = ckSrvFilas(RG2.sel, 1), f2 = ckSrvFilas(RG2.sel, 2); RG2.srv = (f1.length && !f1.some(function(p){ return !ckAgP(p); }) && f2.some(function(p){ return !ckAgP(p); })) ? 2 : 1; }
+  var srvSel = RG2.sel ? (RG2.srv || 1) : 1;
   (CK.cat || []).forEach(function(p){
     if(p.clave === 'pase_oferta' || p.grupo === 'robux') return; /* la oferta exclusiva vive en el Inicio; Robux se compra desde Gift cards → Roblox */
     if(RG2.sel && p.grupo !== RG2.sel) return;
+    if(ckProv(p) !== srvSel) return;
     if(!vistos[p.grupo] && !RG2.sel){ vistos[p.grupo] = 1; h += '<div class="rg2-sec">' + sec[p.grupo] + '</div>'; }
-    var ag = !!CK.ag[p.clave];
+    var ag = ckAgP(p);
     h += '<div class="rg2-card' + (ag ? ' ag' : '') + '">' + ckImg(p.img, p.nombre) + '<div class="i"><b>' + ckEsc(p.nombre) + '</b><small>' + ckEsc(p.detalle || '') + '</small><div class="p">' + (ag ? 'Sin stock' : (p.precio == null ? 'Precio no disponible' : ckFmt(p.precio))) + '</div>' + ckDisp(p, ag) + (p.mayoreo_min && !ag ? '<small style="color:#22c55e">Desde ' + p.mayoreo_min + ' pases: ' + ckFmt(p.mayoreo_precio) + ' c/u</small>' : '') + '</div>'
       + '<button type="button" class="rg2-buy" ' + (ag || p.precio == null ? 'disabled' : 'onclick="ckAbrir(\'' + ckEsc(p.clave) + '\')"') + '>Comprar</button></div>';
   });
   if(CK.sinBd) h = '<div class="ck-note" style="margin-bottom:.7rem;color:#ffd08a;border-color:rgba(255,184,77,.4)">Falta ejecutar <b>checkout_saldo.sql</b> en Supabase para poder pagar. Los productos y precios ya son los del servidor.' + (CK.diag ? '<br><small style="opacity:.85">Diagnóstico: ' + ckEsc(CK.diag) + '</small>' : '') + '</div>' + h;
   if(CK.offline) h = '<div class="ck-note" style="margin-bottom:.7rem;color:#ffd08a;border-color:rgba(255,184,77,.4)">' + ckEsc(CK.offMsg) + ' <button type="button" class="ck-ver" onclick="ckListaCargar()">Reintentar</button></div>' + h;
-  c.innerHTML = (h ? ckDispTotal() : '') + h || '<div class="ck-note">No hay productos disponibles por ahora.</div>';
+  c.innerHTML = (RG2.sel ? ckSrvBar(RG2.sel) : '') + ((h ? ckDispTotal() : '') + h || '<div class="ck-note">No hay productos disponibles por ahora.</div>');
 }
 function ckListaCargar(){
   var c = ckEl('rg2-lista'); if(!c) return;
@@ -19553,6 +19650,7 @@ function osaCargar(){
         + '<div class="dp-g"><span>Producto</span><b>' + osaE(prod) + '</b><span>IDs destino</span><b>' + ids.map(osaE).join(', ') + '</b><span>Método de pago</span><b>Saldo CiberStore</b><span>ID transacción</span><b>' + osaE(o.codigo) + ' · ' + osaE(String(o.idem || '').slice(0, 14)) + '</b><span>Entrega</span><b>' + o.entregadas + ' entregadas · ' + o.pendientes + ' pendientes · ' + o.reembolsadas + ' reembolsadas</b></div>'
         + o.items.map(function(i){ var ver = i.estado === 'verificar';
           return '<div class="dp-g" style="margin:0 0 .35rem;border-top:1px solid rgba(255,255,255,.06);padding-top:.35rem"><span>' + osaE(i.nombre) + ' · ' + osaE(i.ff_id) + '</span><b>' + osaE(OSA_FASE[i.fase] || i.fase) + (i.error ? ' · ' + osaE(i.error) : '') + '</b></div>'
+            + (!ver && i.entrega === 'manual' && i.fase !== 'entregado' && i.fase !== 'reembolsado' ? '<div class="dp-fl"><button type="button" onclick="osaFase(' + i.id + ',\'preparando\')">Preparando</button><button type="button" onclick="osaFase(' + i.id + ',\'en_proceso\')">En proceso</button><button type="button" onclick="osaAccion(' + i.id + ',\'entregada\')">✅ Entregado</button><button type="button" onclick="osaAccion(' + i.id + ',\'reembolsar\')">❌ Cancelar y reembolsar</button></div>' : '')
             + (ver ? '<div class="dp-fl"><button type="button" onclick="osaAccion(' + i.id + ',\'entregada\')">Marcar entregada</button><button type="button" onclick="osaAccion(' + i.id + ',\'reembolsar\')">Reembolsar al saldo</button>' + (i.grupo === 'robux' ? '<button type="button" onclick="osaCodigo(' + i.id + ')">Poner código PIN</button>' : '') + '</div>' : ''); }).join('') + '</div>';
     }).join('');
   });
@@ -19563,10 +19661,14 @@ function osaCodigo(id){
   OSA.busy = true;
   osaApi('admin_item', { item_id:id, accion:'codigo', codigo:c }).then(function(r){ OSA.busy = false; if(typeof showToast === 'function') showToast(r && r.ok ? 'Código entregado al cliente' : ((r && r.message) || 'Error'), 3500); osaCargar(); });
 }
+function osaFase(id, fase){
+  if(OSA.busy) return; OSA.busy = true;
+  osaApi('admin_item', { item_id:id, accion:'fase', fase:fase }).then(function(r){ OSA.busy = false; if(typeof showToast === 'function') showToast(r && r.ok ? 'Listo' : ((r && r.message) || 'Error'), 2500); osaCargar(); });
+}
 function osaFiltro(f){ OSA.filtro = f; osaCargar(); }
 function osaAccion(id, accion){
   if(OSA.busy) return;
-  if(!confirm(accion === 'reembolsar' ? '¿Reembolsar esta unidad al saldo del usuario? Solo se hace una vez.' : '¿Confirmas que esta unidad SÍ fue entregada?')) return;
+  if(!confirm(accion === 'reembolsar' ? '¿Cancelar y reembolsar esta unidad al saldo del usuario? Solo se hace una vez.' : '¿Confirmas que esta unidad SÍ fue entregada?')) return;
   OSA.busy = true;
   osaApi('admin_item', { item_id:id, accion:accion }).then(function(r){ OSA.busy = false; if(typeof showToast === 'function') showToast(r && r.ok ? 'Listo' : ((r && r.message) || 'Error'), 3000); var au = document.getElementById('osa-aud'), hab = au && au.innerHTML; osaCargar(); if(hab && r && r.ok){ setTimeout(function(){ osaAuditar(3); }, 400); } });
 }
@@ -19614,7 +19716,7 @@ function vipApi(action, extra, auth){
 /* ── PRECIOS DE DIAMANTES POR RANGO ── */
 function vipAplicarPrecios(){
   if(!VIP.precios || typeof RECARGAS_AUTO === 'undefined') return;
-  VIP.precios.forEach(function(p){ RECARGAS_AUTO.forEach(function(r){ if(Number(r.package_id) === Number(p.package_id)){ r.precioMXN = Number(p.precio); r.precio = Number(p.precio); } }); });
+  VIP.precios.forEach(function(p){ RECARGAS_AUTO.forEach(function(r){ if(Number(r.package_id) === Number(p.package_id)){ r.precioMXN = Number(p.precio); r.precio = Number(p.precio); if(p.precio_usd != null && Number(p.precio_usd) > 0) r.precioUSD = Number(p.precio_usd); } }); });
 }
 function vipRefrescarCatalogo(){
   try{ if(typeof renderDiamCatalogo === 'function' && vipEl('diam-grid')) renderDiamCatalogo(); }catch(e){}
@@ -20152,8 +20254,9 @@ function rkpMontar(){
     + '<div class="rkp-cats" id="rkp-cats" role="tablist" aria-label="Producto"></div>'
     + '<div class="rk-tabs" id="rkp-tabs" role="tablist" aria-label="Periodo"></div>'
     + '<div class="rk-info" id="rkp-info"></div>'
+    + '<div class="rkp-tot" id="rkp-tot"></div>'
     + '<ol class="rk-list" id="rkp-list" aria-live="polite"><li class="rk-vacio">Cargando&hellip;</li></ol>'
-    + '<p class="rk-nota">Cuentan las compras con saldo de Pases, Fragmentos de arma y Cajas de fragmentos. Las unidades reembolsadas no suman. D&iacute;a, semana y mes con hora de M&eacute;xico.</p>';
+    + '<p class="rk-nota">Cuentan las compras con saldo de Pases Booyah, Fragmentos de arma y Cajas de fragmentos. Las unidades reembolsadas no suman. D&iacute;a, semana y mes con hora de M&eacute;xico.</p>';
   ref.parentNode.insertBefore(s, ref.nextSibling);
   return s;
 }
@@ -20223,6 +20326,12 @@ function rkpCargar(forzar){
   var g = rkpG(), seq = ++RKP.seq, per = RKP.per;
   RKP.t = Date.now();
   if(typeof sb === 'undefined' || !sb.rpc){ rkpRender([], ul, g, 'Ranking no disponible por ahora.'); return; }
+  var tt = document.getElementById('rkp-tot'); if(tt) tt.innerHTML = '';
+  try{ sb.rpc('ranking_productos_total', { p_grupo: g.id, p_periodo: per }).then(function(r){
+    var x = Array.isArray(r) ? r[0] : null, t2 = document.getElementById('rkp-tot'); if(seq !== RKP.seq || !t2 || !x) return;
+    var c = Number(x.cantidad) || 0, p = Number(x.participantes) || 0;
+    t2.innerHTML = '<b>' + rkpN(c) + '</b> ' + (c === 1 ? g.u1 : g.u) + ' comprados' + ' · <b>' + rkpN(p) + '</b> comprador' + (p === 1 ? '' : 'es');
+  }).catch(function(){}); }catch(e){}
   sb.rpc('ranking_productos', { p_grupo: g.id, p_periodo: per, p_limite: 10 }).then(function(r){
     if(seq !== RKP.seq) return;
     if(!Array.isArray(r)){ rkpRender([], ul, g, 'Este ranking se activará muy pronto.'); return; }
@@ -20234,6 +20343,34 @@ setInterval(function(){
   if(!document.getElementById('rkp')){ rkpMontar(); RKP.ini = false; rkpCargar(true); return; }
   if(document.visibilityState === 'visible' && Date.now() - RKP.t > 30000) rkpCargar(false);
 }, 1000);
+
+/* ═══ "V" para esconder / mostrar cada tabla del ranking (se recuerda en este dispositivo) ═══ */
+function rkvGuardado(){ try{ return JSON.parse(localStorage.getItem('cs_rkv') || '{}') || {}; }catch(e){ return {}; } }
+function rkvAplicar(h, cerrado){
+  var el = h.nextElementSibling;
+  while(el && el.tagName !== 'SECTION' && !el.classList.contains('rk-h')){ el.classList.toggle('rkv-hide', cerrado); el = el.nextElementSibling; }
+  h.classList.toggle('rkv-off', cerrado);
+  var b = h.querySelector('.rkv-b'); if(b){ b.setAttribute('aria-expanded', cerrado ? 'false' : 'true'); b.title = cerrado ? 'Mostrar tabla' : 'Esconder tabla'; }
+}
+function rkvToggle(h){
+  var cerrado = !h.classList.contains('rkv-off'), k = (h.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60), g = rkvGuardado();
+  rkvAplicar(h, cerrado); g[k] = cerrado ? 1 : 0; try{ localStorage.setItem('cs_rkv', JSON.stringify(g)); }catch(e){}
+}
+function rkvMontar(){
+  var p = document.getElementById('page-ranking'); if(!p) return;
+  var g = rkvGuardado();
+  p.querySelectorAll('h3.rk-h').forEach(function(h){
+    if(h.closest('#rk-viejo')) return;
+    if(!h.querySelector('.rkv-b')){
+      var t = document.createElement('span'); t.className = 'rkv-t'; while(h.firstChild) t.appendChild(h.firstChild); h.appendChild(t);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'rkv-b'; b.setAttribute('aria-expanded', 'true'); b.title = 'Esconder tabla';
+      b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>';
+      b.onclick = function(){ rkvToggle(h); }; h.appendChild(b); h.classList.add('rkv-h');
+      var k = (h.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60); if(g[k]) rkvAplicar(h, true);
+    } else if(h.classList.contains('rkv-off')) rkvAplicar(h, true);   // contenido que se montó después
+  });
+}
+setInterval(rkvMontar, 1000);
 /* ═══════════ MENÚ HAMBURGUESA NUEVO ═══════════
    Reorganiza el menú lateral que ya existe (mismos botones, mismos ids y mismas funciones):
    tarjeta de perfil con saldo, "Panel principal" destacado, secciones plegables con subtítulo y sin el bloque de marca/redes del fondo.
@@ -20244,7 +20381,7 @@ var SBX_GRUPOS = [
   { id:'juegos',  t:'Juegos y recargas', ic:'game',   items:[ ['ni-freefire','Diamantes y más'], ['ni-cuentas','Venta de cuentas'], ['ni-recargas','Recargas y pines'], ['ni-giftcards','Tarjetas de regalo'] ] },
   { id:'serv',    t:'Servicios',         ic:'bolt',   items:[ ['ni-likes','Likes para tu cuenta'], ['ni-api',''] ] },
   { id:'otras',   t:'Otras cosas',       ic:'grid',   items:[ ['ni-tarjetas',''], ['ni-niveles','Subidas de nivel'] ] },
-  { id:'ayuda',   t:'Comunidad y ayuda', ic:'help',   items:[ ['ni-ranking','Top compradores'], ['ni-soporte','Te ayudamos'], ['ni-faq','Preguntas frecuentes'], ['ni-estado','Estado del servicio'], ['ni-creadores',''], ['ni-sobre',''] ] }
+  { id:'ayuda',   t:'Comunidad y ayuda', ic:'help',   items:[ ['ni-ranking','Top compradores'], ['ni-soporte','Te ayudamos'], ['ni-discord','Únete a la comunidad'], ['ni-faq','Preguntas frecuentes'], ['ni-estado','Estado del servicio'], ['ni-creadores',''], ['ni-sobre',''] ] }
 ];
 var SBX = { hecho:false, abiertos:null };
 function sbxEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -20652,22 +20789,51 @@ function uxSaldoEnRecibo(){
 }
 
 /* ── 4) Página de estado del servicio ── */
-var UXE = { t: null };
-var UXE_TXT = { ok: ['Operativo', 'ok'], parcial: ['Stock limitado', 'wa'], sin_stock: ['Sin stock', 'ko'], pausa: ['En pausa', 'wa'], caido: ['Sin conexión', 'ko'], lento: ['Lento', 'wa'], apagado: ['Desactivado', 'ko'] };
+var UXE = { t: null, q: '' };
+var UXE_MS = function(ms){ return ms == null ? '' : (ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s'); };
+/* estado = ok | out | wait ;  tarjeta = [clave de búsqueda, icono, nombre, descripción, estado, etiqueta, categoría, nota del pie] */
+function uxEstTarjeta(t){
+  var cl = { ok: 'good', out: 'out', wait: 'wait' }[t[4]] || 'wait', pt = { ok: '● ', out: '● ', wait: '◷ ' }[t[4]] || '◷ ';
+  return '<article class="uxs-svc" data-key="' + uxEsc(t[0]) + '"><div class="uxs-top"><div class="uxs-ic">' + t[1] + '</div><span class="uxs-st ' + cl + '">' + pt + uxEsc(t[5]) + '</span></div><h3>' + uxEsc(t[2]) + '</h3><p>' + uxEsc(t[3]) + '</p><div class="uxs-ft"><span>' + uxEsc(t[6]) + '</span><span>' + uxEsc(t[7]) + '</span></div></article>';
+}
 function uxEstadoCargar(){
   var box = document.getElementById('ux-estado-c'); if(!box) return;
-  fetch('/api/recarga', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'salud' }) })
-    .then(function(r){ return r.json(); }).then(function(j){
-      if(!j || !j.ok) throw new Error('x');
-      var f = function(k){ return UXE_TXT[k] || ['Desconocido', 'wa']; };
-      var filas = [['Diamantes', '💎', j.diamantes], ['Cajas Evo', '📦', j.cajas], ['Fragmentos Evo', '🔧', j.fragmentos]];
-      var malo = filas.some(function(x){ return x[2] !== 'ok'; }) || (j.proveedor && j.proveedor !== 'ok');
-      var h = '<div class="ux-ban ' + (malo ? 'wa' : 'ok') + '"><b>' + (malo ? 'Algunos servicios tienen retrasos' : 'Todo funciona con normalidad') + '</b><span>' + (j.ms ? 'El proveedor responde en ' + (j.ms < 1000 ? j.ms + ' ms' : (j.ms / 1000).toFixed(1) + ' s') : '') + '</span></div>';
-      filas.forEach(function(x){ var e = f(x[2]); h += '<div class="ux-row"><span class="ux-ri">' + x[1] + '</span><b>' + x[0] + '</b><em class="ux-chip ' + e[1] + '">' + e[0] + '</em></div>'; });
-      h += '<div class="ux-row"><span class="ux-ri">🎫</span><b>Pases y regalos</b><em class="ux-chip ok">Entrega por regalo (1–4 días)</em></div>';
-      h += '<div class="ux-hora">Actualizado ' + new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' · se refresca solo cada 30 s</div>';
-      box.innerHTML = h;
-    }).catch(function(){ box.innerHTML = '<div class="ux-ban ko"><b>No pudimos consultar el estado</b><span>Intenta de nuevo en un momento.</span></div>'; });
+  var pj = function(u, b){ return fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(function(r){ return r.json(); }).catch(function(){ return null; }); };
+  Promise.all([pj('/api/recarga', { action: 'salud' }), pj('/api/comprar', { action: 'stock_servicios' })]).then(function(rs){
+    var j = rs[0], k = rs[1];
+    if(!j || !j.ok){ box.innerHTML = '<div class="ux-ban ko"><b>No pudimos consultar el estado</b><span>Intenta de nuevo en un momento.</span></div>'; return; }
+    var T = [], ms = j.ms ? UXE_MS(j.ms) : '';
+    var gr = function(v, nombre, ic, desc, cat){
+      var e = v === 'ok' ? ['ok', 'OPERATIVO', 'Disponible para pedidos'] : v === 'parcial' ? ['wait', 'STOCK LIMITADO', 'Algunos paquetes agotados'] : v === 'sin_stock' ? ['out', 'SIN STOCK', 'En espera de reposición']
+        : v === 'pausa' ? ['wait', 'EN PAUSA', 'Pausado temporalmente'] : v === 'caido' ? ['out', 'SIN CONEXIÓN', 'El proveedor no responde'] : v === 'lento' ? ['wait', 'LENTO', 'Respuesta lenta del proveedor'] : v === 'apagado' ? ['out', 'DESACTIVADO', 'Servicio desactivado'] : ['wait', 'SIN DATOS', 'Sin información'];
+      T.push([nombre + ' ' + cat, ic, nombre, v === 'sin_stock' ? 'Por el momento no hay unidades disponibles.' : desc, e[0], e[1], cat, e[2] + (ms && v !== 'caido' ? ' · ' + ms : '')]);
+    };
+    gr(j.diamantes, 'Diamantes', '💎', 'Recargas de diamantes Free Fire.', 'RECARGAS');
+    gr(j.cajas, 'Cajas Evo', '📦', 'Cajas de fragmentos, entrega automática.', 'CAJAS');
+    gr(j.fragmentos, 'Fragmentos Evo', '⚙️', 'Fragmentos de arma Evo, entrega automática.', 'FRAGMENTOS');
+    /* Pases: lo que responde el proveedor → EN STOCK / AGOTADO / NO RESPONDE (sin tiempos estimados) */
+    var ps = k && k.ok ? k.pase : null, pms = ps && ps.ms != null ? UXE_MS(ps.ms) : '';
+    if(!ps || !ps.ok) T.push(['pases regalos pase booyah', '🎟️', 'Pases Booyah', 'El proveedor no está respondiendo ahora mismo.', 'out', 'SIN RESPUESTA', 'PASES', 'Proveedor sin conexión']);
+    else if(ps.disponible === false || (k.bloqueados && (k.bloqueados.pase || k.bloqueados.pase_oferta))) T.push(['pases regalos pase booyah', '🎟️', 'Pases Booyah', 'Por el momento no hay pases disponibles.', 'out', 'AGOTADO', 'PASES', 'En espera de reposición' + (pms ? ' · ' + pms : '')]);
+    else T.push(['pases regalos pase booyah', '🎟️', 'Pases Booyah', 'Entrega automática por regalo dentro del juego.', 'ok', 'EN STOCK', 'PASES', 'Disponible para pedidos' + (pms ? ' · ' + pms : '')]);
+    if(k && k.ok){
+      if(k.likes && k.likes.ok) T.push(['likes free fire', '👍', 'Likes', 'Likes para tu perfil de Free Fire.', k.likes.disponible === false ? 'out' : 'ok', k.likes.disponible === false ? 'AGOTADO' : 'EN STOCK', 'LIKES', k.likes.disponible === false ? 'En espera de reposición' : 'Disponible para pedidos']);
+      if(k.craftland && k.craftland.ok) T.push(['nick color craftland', '🎨', 'Nick color', 'Nick de color para tu cuenta (Craftland).', k.craftland.disponible === false ? 'out' : 'ok', k.craftland.disponible === false ? 'AGOTADO' : 'EN STOCK', 'CRAFTLAND', k.craftland.disponible === false ? 'En espera de reposición' : 'Disponible para pedidos']);
+    }
+    var nOk = T.filter(function(t){ return t[4] === 'ok'; }).length, nOut = T.filter(function(t){ return t[4] === 'out'; }).length, nWa = T.filter(function(t){ return t[4] === 'wait'; }).length;
+    var malo = nOut || nWa || (j.proveedor && j.proveedor !== 'ok');
+    var h = '<div class="uxs-sum"><div><small>Disponibles</small><strong>' + nOk + ' <i>/ ' + T.length + '</i></strong></div><div><small>Sin stock</small><strong>' + nOut + '</strong></div><div><small>Con incidencia</small><strong>' + nWa + '</strong></div></div>';
+    h += '<div class="uxs-note ' + (malo ? 'wa' : 'ok') + '"><span class="uxs-ni">' + (malo ? '!' : '✓') + '</span><div><strong>' + (malo ? 'Algunos servicios no están disponibles ahora' : 'Todo funciona con normalidad') + '</strong><p>' + (ms ? 'Tiempo de respuesta del proveedor: ' + ms + '. ' : '') + 'Revisa el estado antes de comprar.</p></div></div>';
+    h += '<label class="uxs-q"><span>⌕</span><input id="uxs-q" type="search" placeholder="Filtrar servicios…" value="' + uxEsc(UXE.q || '') + '" oninput="uxEstadoFiltrar(this.value)"></label>';
+    h += '<div class="uxs-grid" id="uxs-grid">' + T.map(uxEstTarjeta).join('') + '</div><div class="uxs-empty" id="uxs-empty">No hay servicios que coincidan con tu búsqueda.</div>';
+    h += '<div class="ux-hora">Actualizado ' + new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' · se refresca solo cada 30 s · Los estados mostrados son informativos.</div>';
+    box.innerHTML = h; uxEstadoFiltrar(UXE.q || '');
+  });
+}
+function uxEstadoFiltrar(v){
+  UXE.q = String(v || ''); var t = UXE.q.toLocaleLowerCase('es').trim(), n = 0;
+  document.querySelectorAll('#uxs-grid .uxs-svc').forEach(function(el){ var m = !t || (el.getAttribute('data-key') + ' ' + el.innerText).toLocaleLowerCase('es').indexOf(t) >= 0; el.style.display = m ? '' : 'none'; if(m) n++; });
+  var e = document.getElementById('uxs-empty'); if(e) e.style.display = n ? 'none' : 'block';
 }
 (function(){
   if(typeof goPage !== 'function') return;
@@ -21304,6 +21470,37 @@ function sistemaInv(nombre, ico, g, unidad){
     + '<div class="es-meter"><i class="' + e[0] + '" style="width:' + pc + '%"></i></div>'
     + '<div class="es-nota">' + g.disponibles + ' de ' + g.total + ' presentaciones disponibles</div>' + tot + '<div class="es-its">' + filas + '</div></div>';
 }
+function sistemaReabrir(srv){ esApi({ action:'admin_agotado_reabrir', srv:srv }).then(function(r){ if(typeof showToast === 'function') showToast(r && r.ok ? 'Reabierto: ya se puede comprar' : ((r && r.message) || 'No se pudo reabrir'), 3000); sistemaCargar(true); }); }
+function sistemaStockTabla(d){
+  var N = function(n){ return Number(n).toLocaleString('es-MX'); }, sv = function(k){ return (d.servicios || []).filter(function(x){ return x.k === k; })[0] || null; };
+  var inv = d.inventario || {}, st = d.stock || {};
+  function lat(ms){ if(ms == null) return '<span class="es-lt nd">—</span>'; var c = ms < 800 ? 'ok' : (ms < 2500 ? 'aviso' : 'mal'); return '<span class="es-lt ' + c + '">' + (ms >= 1000 ? (ms / 1000).toFixed(1) + ' s' : ms + ' ms') + '</span>'; }
+  function fila(ico, nombre, disp, stock, unidad, ms, nota){
+    var e = disp === true ? ['ok', 'Disponible'] : (disp === false ? ['error', 'No disponible'] : ['sin_datos', 'Sin datos']);
+    var cant = stock != null ? '<b>' + N(stock) + '</b> <small>' + esE(unidad) + '</small>' : '<small>' + esE(nota || 'no informado') + '</small>';
+    return '<tr><td><span class="es-sn">' + ico + ' ' + esE(nombre) + '</span>' + esPill(e[0], e[1]) + '</td><td>' + cant + '</td><td>' + lat(ms) + '</td></tr>';
+  }
+  function deInv(g, ico, nombre, unidad, k){
+    var x = sv(k), ms = x && x.estado !== 'no_configurado' ? x.ms : null;
+    if(!g) return fila(ico, nombre, x && x.estado === 'error' ? false : null, null, unidad, ms, 'sin consulta todavía');
+    var ok = g.estado === 'ok' || g.estado === 'parcial' ? true : (g.estado === 'sin_stock' || g.estado === 'no_disponible' ? false : (g.estado === 'no_informado' ? null : null));
+    var cant = g.equivalente != null ? g.equivalente : null;
+    return fila(ico, nombre, ok, cant, unidad + (g.equivalente != null && !g.equivalente_completo ? ' (mín.)' : ''), ms, g.estado === 'no_informado' ? 'el proveedor no informa cantidad' : null);
+  }
+  function deApi(k, ico, nombre){
+    var x = sv(k); if(!x || x.estado === 'no_configurado') return fila(ico, nombre, null, null, '', null, 'no configurada');
+    return fila(ico, nombre, x.estado === 'error' ? false : (x.estado === 'desconocido' ? null : true), null, '', x.estado === 'error' && x.tipo === 'conexion' ? null : x.ms, 'sin límite informado');
+  }
+  function deStock(o, ico, nombre, k){
+    if(!o) return deApi(k, ico, nombre);
+    var x = sv(k);
+    return fila(ico, nombre, o.ok ? o.disponible : (x && x.estado === 'error' ? false : null), o.stock, o.unidad, o.ms, o.ok ? 'sin límite informado' : 'no se pudo consultar (' + (o.motivo || 'proveedor') + ')');
+  }
+  var filas = deInv(inv.diamantes, '💎', 'Diamantes', 'diamantes', 'diamantes') + deApi('d50', '🏷️', 'Diamantes al 50%') + deInv(inv.cajas, '📦', 'Cajas', 'cajas', 'diamantes') + deInv(inv.fragmentos, '🔫', 'Fragmentos', 'fragmentos', 'diamantes')
+    + deApi('likes220', '👍', 'Likes (220)') + deStock(st.likes2k, '⚡', 'Likes Premium (2K)', 'likes2k') + deStock(st.craftland, '🎨', 'Craftland (nick color)', null) + deStock(st.pase, '🎟️', 'Pase Booyah (Lojaff)', null);
+  return '<h4 class="es-sec">📦 Stock, disponibilidad y latencia por servicio</h4><div class="es-card"><div class="es-tw"><table class="es-tb"><thead><tr><th>Servicio / estado</th><th>Stock</th><th>Latencia</th></tr></thead><tbody>' + filas + '</tbody></table></div>'
+    + '<div class="es-nota">Stock = lo que el proveedor informa ahora (diamantes/cajas/fragmentos: catálogo de Central One; Likes 2K: créditos; Craftland y Pase: saldo ÷ precio por envío). Latencia = tiempo real de la última consulta: verde &lt; 0.8 s · amarillo &lt; 2.5 s · rojo más lento. «No informado» = el proveedor no manda cantidad.</div></div>';
+}
 function sistemaPintar(){
   var s = document.getElementById('adms-sistema'), d = ESIS.d; if(!s || !d) return;
   var G = d.generales, R = d.resumen, C = d.categorias;
@@ -21315,6 +21512,12 @@ function sistemaPintar(){
   h += '<div id="es-aviso-red" class="es-nota"></div>';
   if(d.aviso_tablas) h += '<div class="es-ban">⚠️ ' + esE(d.aviso_tablas) + '</div>';
   h += '<div class="es-gg">' + cardG('🖥️', 'Sistema', G.sistema) + cardG('&lt;/&gt;', 'APIs', G.apis) + cardG('🔁', 'Transferencias', G.transferencias) + cardG('💎', 'Servicios', G.servicios) + '</div>';
+  h += sistemaStockTabla(d);
+  if(d.agotados && d.agotados.length){
+    h += '<div class="es-card es-bloq"><h4>🚫 Bloqueados por falta de stock <small>(la tienda no los vende)</small></h4>' + d.agotados.map(function(x){
+      return '<div class="es-row"><span><b>' + esE(x.nombre) + '</b><small class="es-nota"> · ' + esE(x.motivo || 'el proveedor no pudo entregar') + ' · se vuelve a probar ' + esE(esF(x.hasta, true)) + '</small></span><span><button type="button" class="es-btn" onclick="sistemaReabrir(\'' + esE(x.srv) + '\')">Reabrir ya</button></span></div>';
+    }).join('') + '<div class="es-nota">Se bloquea solo cuando el proveedor falla al entregar. A la hora indicada se deja pasar una compra de prueba: si entrega, queda abierto; si falla, se bloquea otra vez.</div></div>';
+  }
   // Rendimiento + gráfica
   h += '<div class="es-2"><div class="es-card"><h4>📊 Rendimiento general <small>(últimas ' + (R.cobertura_h >= 24 ? '24' : R.cobertura_h) + ' h)</small></h4><div class="es-perf">' + sistemaDonut(R)
     + '<div class="es-ptab"><div><span>✅ Operativo</span><b>' + esPct(R.ok_pct) + '</b></div><div><span>⚠️ Advertencias</span><b>' + esPct(R.aviso_pct) + '</b></div><div><span>❌ Errores</span><b>' + esPct(R.error_pct) + '</b></div></div></div>'
@@ -21354,56 +21557,69 @@ function sistemaPintar(){
   h += '</div>';
   s.innerHTML = h;
 }
-/* ═══════════ PANEL ADMIN · PRECIOS DE DIAMANTES ═══════════
-   Cambias el precio de cada paquete aquí; se guarda en la base de datos (vip_precios) y la tienda lo toma al instante
-   (el servidor es quien cobra: el navegador no puede cambiar el monto). Precio único para todos. */
-var PRD = { filas:[], busy:false };
+/* ═══════════ PANEL ADMIN · PRECIOS DE DIAMANTES (en DÓLARES) ═══════════
+   Fijas el precio de cada paquete en USD; el MXN que se cobra = USD × dólar del día (lo calcula el servidor al guardar
+   o al pulsar "Aplicar dólar de hoy"). Se guarda en vip_precios y la tienda lo toma al instante. Precio único para todos. */
+var PRD = { filas:[], busy:false, tc:0 };
 function prdE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-function prdMXN(n){ return '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits:2, maximumFractionDigits:2 }); }
+function prdMXN(n){ return '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits:2, maximumFractionDigits:2 }) + ' MXN'; }
+function prdUSD(n){ return 'US$ ' + Number(n || 0).toFixed(4); }
 function prdCosto(pkg){ var c = null; try{ RECARGAS_AUTO.forEach(function(r){ if(Number(r.package_id) === Number(pkg) && r.costoUSD) c = r.costoUSD; }); }catch(e){} return c; }
-function prdFH(iso){ if(!iso) return '—'; try{ return new Date(iso).toLocaleString('es-MX', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'America/Mexico_City' }); }catch(e){ return '—'; } }
 function preciosAdmCargar(){
   var s = document.getElementById('adms-precios'); if(!s) return;
-  s.innerHTML = '<div class="prd-wrap"><div class="prd-nota">Precio único para todos los clientes. Aplica a las compras nuevas; los pedidos anteriores conservan el precio con el que se cobraron.</div><div id="prd-body" class="prd-v">Cargando…</div></div>';
+  s.innerHTML = '<div class="prd-wrap"><div class="prd-nota">Fija el precio de cada paquete en <b>dólares (USD)</b>. El MXN que se cobra se calcula con el dólar del día. Aplica a las compras nuevas; los pedidos anteriores conservan el precio con el que se cobraron.</div><div id="prd-body" class="prd-v">Cargando…</div></div>';
   vipAdmApi('admin_precios').then(function(r){
     var b = document.getElementById('prd-body'); if(!b) return;
-    if(!r || !r.ok){ if(r && r.code === 'sesion_invalida'){ return; } b.innerHTML = '<div class="prd-err">' + prdE((r && r.message) || 'No se pudo cargar') + (r && r.code === 'sin_vip' ? '' : '') + '</div>'; return; }
-    PRD.filas = r.precios || [];
+    if(!r || !r.ok){ if(r && r.code === 'sesion_invalida'){ return; } b.innerHTML = '<div class="prd-err">' + prdE((r && r.message) || 'No se pudo cargar') + (r && r.code === 'accion' ? '<br><small>Falta subir el api/vip.js actualizado a GitHub.</small>' : '') + '</div>'; return; }
+    PRD.filas = r.precios || []; PRD.tc = (r.tc && r.tc.mxn > 0) ? Number(r.tc.mxn) : 0;
     if(!PRD.filas.length){ b.innerHTML = '<div class="prd-err">No hay paquetes en la base de datos. Ejecuta vip.sql en Supabase.</div>'; return; }
-    var rate = (typeof USD_MXN !== 'undefined' && USD_MXN > 0) ? USD_MXN : 0;
+    if(PRD.filas.some(function(p){ return p.precio_usd == null; })){ b.innerHTML = '<div class="prd-err">Falta ejecutar <b>precios_usd.sql</b> en Supabase (agrega los precios en dólares).</div>'; return; }
     b.className = '';
-    b.innerHTML = PRD.filas.map(function(p){
-      var costo = prdCosto(p.package_id), cmx = costo && rate ? costo * rate : null;
+    var hora = ''; try{ hora = r.tc && r.tc.hora ? new Date(r.tc.hora).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'America/Mexico_City' }) : ''; }catch(e){}
+    b.innerHTML = '<div class="prd-tc"><span>Dólar de hoy</span><b>1 USD = ' + (PRD.tc ? PRD.tc.toFixed(4) : '—') + ' MXN</b><small>' + (r.tc && r.tc.fuente === 'respaldo' ? '(valor de respaldo, no se pudo leer el mercado)' : (hora ? 'actualizado ' + prdE(hora) : '')) + '</small></div>'
+    + PRD.filas.map(function(p){
+      var costo = prdCosto(p.package_id);
       return '<div class="prd-c" data-pk="' + p.package_id + '"><div class="prd-top"><b>' + prdE(Number(p.diamantes).toLocaleString('es-MX')) + ' 💎</b><small>' + prdE(p.nombre) + ' · ID ' + p.package_id + '</small></div>'
-        + '<div class="prd-row"><label>Precio de venta (MXN)<input id="prd-' + p.package_id + '" type="number" inputmode="decimal" step="0.01" min="0.01" value="' + Number(p.precio_cliente).toFixed(2) + '" oninput="prdMargen(' + p.package_id + ')"></label>'
-        + '<div class="prd-g"><span>Costo proveedor</span><b>' + (costo ? 'US$ ' + Number(costo).toFixed(2) + (cmx ? ' ≈ ' + prdMXN(cmx) : '') : '—') + '</b><span>Ganancia estimada</span><b id="prd-m-' + p.package_id + '" data-c="' + (cmx || '') + '"></b><span>Actualizado</span><b>' + prdE(prdFH(p.actualizada)) + '</b></div></div></div>';
-    }).join('') + '<div class="prd-fl"><button type="button" class="prd-go" id="prd-save" onclick="prdGuardar()">Guardar todos los precios</button></div><div id="prd-msg" class="prd-nota"></div>'
-      + '<div class="prd-nota">La ganancia es una estimación con el tipo de cambio del día; el costo real lo cobra Central One.</div>';
+        + '<div class="prd-row"><label>Precio de venta (USD)<input id="prd-' + p.package_id + '" type="number" inputmode="decimal" step="0.0001" min="0.0001" value="' + Number(p.precio_usd).toFixed(4) + '" oninput="prdMargen(' + p.package_id + ')"></label>'
+        + '<div class="prd-g"><span>Se cobra en MXN</span><b id="prd-mx-' + p.package_id + '">' + prdMXN(p.precio_cliente) + '</b><span>Costo proveedor</span><b>' + (costo ? prdUSD(costo) : '—') + '</b><span>Ganancia estimada</span><b id="prd-m-' + p.package_id + '" data-c="' + (costo || '') + '"></b></div></div></div>';
+    }).join('') + '<div class="prd-fl"><button type="button" class="prd-go" id="prd-save" onclick="prdGuardar()">Guardar precios</button><button type="button" class="prd-sec" id="prd-tcb" onclick="prdAplicarTC()">Aplicar dólar de hoy</button></div><div id="prd-msg" class="prd-nota"></div>'
+      + '<div class="prd-nota">Los pesos se calculan al guardar. Si el dólar cambia mucho, pulsa «Aplicar dólar de hoy» para actualizar el MXN de todos los paquetes con los mismos precios en USD.</div>';
     PRD.filas.forEach(function(p){ prdMargen(p.package_id); });
   });
 }
 function prdMargen(pk){
-  var inp = document.getElementById('prd-' + pk), m = document.getElementById('prd-m-' + pk); if(!inp || !m) return;
+  var inp = document.getElementById('prd-' + pk), m = document.getElementById('prd-m-' + pk), mx = document.getElementById('prd-mx-' + pk); if(!inp || !m) return;
   var c = Number(m.getAttribute('data-c')), v = Number(inp.value);
+  if(mx && v > 0 && PRD.tc > 0) mx.textContent = '≈ ' + prdMXN(Math.round(v * PRD.tc * 100) / 100);
   if(!(c > 0) || !(v > 0)){ m.textContent = '—'; m.className = ''; return; }
-  var g = v - c; m.textContent = prdMXN(g) + ' (' + Math.round(g / v * 1000) / 10 + '%)'; m.className = g < 0 ? 'prd-mal' : 'prd-bien';
+  var g = v - c; m.textContent = prdUSD(g) + ' (' + Math.round(g / v * 1000) / 10 + '%)'; m.className = g < 0 ? 'prd-mal' : 'prd-bien';
+}
+function prdAplicarTC(){
+  if(PRD.busy) return;
+  if(!confirm('¿Recalcular el MXN de todos los paquetes con el dólar de hoy? Los precios en USD no cambian.')) return;
+  PRD.busy = true; var bt = document.getElementById('prd-tcb'); if(bt) bt.disabled = true;
+  vipAdmApi('admin_precios_tc').then(function(r){
+    PRD.busy = false; if(bt) bt.disabled = false; var msg = document.getElementById('prd-msg');
+    if(r && r.ok){ if(typeof showToast === 'function') showToast('MXN actualizado · 1 USD = ' + Number(r.tc.mxn).toFixed(2), 3500); preciosAdmCargar(); }
+    else if(msg){ msg.textContent = '✗ ' + ((r && r.message) || 'No se pudo aplicar'); }
+  });
 }
 function prdGuardar(){
   if(PRD.busy) return;
   var lista = [], mal = [];
-  PRD.filas.forEach(function(p){ var v = Number((document.getElementById('prd-' + p.package_id) || {}).value); if(!(v > 0)){ mal.push(p.diamantes); return; } if(Math.abs(v - Number(p.precio_cliente)) > 0.004) lista.push({ package_id:p.package_id, precio:Math.round(v * 100) / 100, d:p.diamantes }); });
+  PRD.filas.forEach(function(p){ var v = Number((document.getElementById('prd-' + p.package_id) || {}).value); if(!(v > 0)){ mal.push(p.diamantes); return; } if(Math.abs(v - Number(p.precio_usd)) > 0.00004) lista.push({ package_id:p.package_id, usd:Math.round(v * 10000) / 10000, d:p.diamantes }); });
   var msg = document.getElementById('prd-msg');
   if(mal.length){ if(msg) msg.textContent = '✗ Revisa el precio de: ' + mal.join(', ') + ' (debe ser mayor a 0).'; return; }
   if(!lista.length){ if(msg) msg.textContent = 'No cambiaste ningún precio.'; return; }
-  var neg = lista.filter(function(x){ var m = document.getElementById('prd-m-' + x.package_id); var c = m && Number(m.getAttribute('data-c')); return c > 0 && x.precio < c; });
-  if(neg.length && !confirm('⚠️ Estos precios quedan POR DEBAJO del costo estimado: ' + neg.map(function(x){ return x.d; }).join(', ') + '. ¿Guardar así?')) return;
+  var neg = lista.filter(function(x){ var m = document.getElementById('prd-m-' + x.package_id); var c = m && Number(m.getAttribute('data-c')); return c > 0 && x.usd < c; });
+  if(neg.length && !confirm('⚠️ Estos precios quedan POR DEBAJO del costo: ' + neg.map(function(x){ return x.d; }).join(', ') + '. ¿Guardar así?')) return;
   if(!confirm('¿Guardar ' + lista.length + ' precio(s) nuevo(s)? Se aplican de inmediato a las compras nuevas.')) return;
   PRD.busy = true; var bt = document.getElementById('prd-save'); if(bt) bt.disabled = true;
-  vipAdmApi('admin_precios_guardar', { precios:lista.map(function(x){ return { package_id:x.package_id, precio:x.precio }; }) }).then(function(r){
+  vipAdmApi('admin_precios_guardar', { precios:lista.map(function(x){ return { package_id:x.package_id, usd:x.usd }; }) }).then(function(r){
     PRD.busy = false; if(bt) bt.disabled = false; msg = document.getElementById('prd-msg');
     if(r && r.ok){
       // la tienda de este navegador también toma el precio nuevo
-      try{ lista.forEach(function(x){ RECARGAS_AUTO.forEach(function(a){ if(Number(a.package_id) === Number(x.package_id)){ a.precioMXN = x.precio; a.precio = x.precio; } }); }); }catch(e){}
+      try{ (r.precios || []).forEach(function(x){ RECARGAS_AUTO.forEach(function(a){ if(Number(a.package_id) === Number(x.package_id)){ a.precioUSD = x.usd; a.precioMXN = x.mxn; a.precio = x.mxn; } }); }); }catch(e){}
       if(typeof showToast === 'function') showToast('Precios guardados', 3000);
       preciosAdmCargar();
     } else if(msg){ msg.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); }
@@ -21911,3 +22127,593 @@ function apaCopiar(){ var e = document.getElementById('apa-llave'); if(!e) retur
   if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function(){ if(typeof showToast === 'function') showToast('Llave copiada'); }).catch(sel); else sel(); }
 function apaRenovar(id, dias){ apaApi('admin_api_renovar', { id:id, dias:dias }).then(function(r){ if(!r || !r.ok){ alert((r && r.message) || 'No se pudo renovar'); return; } apaCargar(); }); }
 function apaRevocar(id){ if(!confirm('¿Revocar esta llave? Dejará de funcionar de inmediato.')) return; apaApi('admin_api_revocar', { id:id }).then(function(){ apaCargar(); }); }
+/* ═══ PANEL ADMIN · PRODUCTOS Y PRECIOS: edita precio, mayoreo, límite, nombre, descripción, orden y activo/oculto de todo el catálogo con saldo (pase, cajas, fragmentos, diamantes 50 %, Robux, Craftland, likes…) ═══ */
+var CTA = { items:[], busy:{} };
+function ctaApi(action, extra){
+  var tok = (typeof csAdminSesionToken === 'function') ? csAdminSesionToken() : '';
+  if(!tok) return Promise.resolve({ ok:false, message:'Entra de nuevo al panel.' });
+  var body = { action:action, token:tok }; for(var k in (extra || {})) body[k] = extra[k];
+  return fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta inválida (' + r.status + ')' }; }); })
+    .catch(function(){ return { ok:false, message:'Sin conexión' }; });
+}
+function ctaE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+var CTA_G = { pase:'Pase Booyah', caja:'Cajas de fragmentos', fragmento:'Fragmentos de arma', d50:'Diamantes al 50 %', robux:'Robux', craftland:'Craftland', likes:'Likes' };
+function ctaCargar(){
+  var s = document.getElementById('adms-productos'); if(!s) return;
+  if(!document.getElementById('cta-body')) s.innerHTML = '<div class="adm-card-title">Productos y precios</div><div class="cta-nota">Cambia el precio de cualquier producto de la tienda con saldo. Aplica a las compras nuevas; los pedidos anteriores conservan su precio. Los diamantes normales se editan en la pestaña “Precios de diamantes”.</div><div id="cta-body" class="cta-v">Cargando…</div>';
+  try{ hzaCargar(); }catch(e){}
+  ctaApi('admin_catalogo').then(function(r){
+    var b = document.getElementById('cta-body'); if(!b) return;
+    if(!r || !r.ok){ b.innerHTML = '<div class="cta-err">' + ctaE((r && r.message) || 'No se pudo cargar') + '</div>'; return; }
+    CTA.items = r.productos || [];
+    if(!CTA.items.length){ b.innerHTML = '<div class="cta-v">No hay productos en el catálogo.</div>'; return; }
+    var gr = {}, orden = []; CTA.items.forEach(function(p){ if(!gr[p.grupo]){ gr[p.grupo] = []; orden.push(p.grupo); } gr[p.grupo].push(p); });
+    b.className = '';
+    b.innerHTML = orden.map(function(g){
+      return '<div class="cta-gt">' + ctaE(CTA_G[g] || g) + '</div>' + gr[g].map(ctaCard).join('');
+    }).join('');
+  });
+}
+/* ── Servidor 2 (Hexz): porcentaje sobre el precio de distribuidor, precios automáticos y stock por región ── */
+var HZA = { busy:false, r:null };
+function hzaCargar(){
+  var s = document.getElementById('adms-productos'); if(!s) return;
+  var c = document.getElementById('hz-adm');
+  if(!c){ c = document.createElement('div'); c.id = 'hz-adm'; c.className = 'cta-c'; c.style.marginBottom = '1rem'; var t = document.getElementById('cta-body'); if(t) s.insertBefore(c, t); else s.appendChild(c); c.innerHTML = '<div class="cta-v">Cargando Servidor 2…</div>'; }
+  ctaApi('admin_hexz', { accion:'ver' }).then(function(r){ HZA.r = r; hzaPintar(); });
+}
+function hzaPintar(){
+  var c = document.getElementById('hz-adm'); if(!c) return; var r = HZA.r;
+  if(!r || !r.ok){ c.innerHTML = '<div class="cta-err">Servidor 2: ' + ctaE((r && r.message) || 'no se pudo cargar') + '</div>'; return; }
+  var h = '<div class="cta-top"><div><b>Servidor 2 · precios y stock</b><small>Pase Booyah, Cajas y Fragmentos · tipo de cambio $' + Number(r.tc).toFixed(2) + ' MXN por USD</small></div></div>';
+  if(!r.configurado) h += '<div class="cta-err">Falta configurar en Vercel: HEXZ_BRIDGE_URL y HEXZ_BRIDGE_TOKEN (la dirección de tu puente y su BRIDGE_TOKEN).</div>';
+  var sk = r.stock || {};
+  if(r.configurado && !sk.ok) h += '<div class="cta-err">' + (r.modo === 'directo'
+    ? ('No se pudo leer el catálogo de Hexz (' + ctaE(sk.code || 'error') + (sk.http ? ' · HTTP ' + ctaE(sk.http) : '') + (sk.motivo ? ' · ' + ctaE(sk.motivo) : '') + '). ' + (sk.code === 'llave' ? 'Hexz rechazó HEXZ_API_KEY: revisa que esté completa y que la llave tenga el permiso catalog:read.' : 'Hexz no respondió bien; intenta de nuevo en un momento.'))
+    : ('Modo PUENTE (no se detecta HEXZ_API_KEY en Vercel): no se pudo leer el catálogo (' + ctaE(sk.code || 'error') + '). Crea HEXZ_API_KEY en Vercel y haz redeploy para conectar directo a Hexz.')) + '</div>';
+  if(sk.ok){
+    h += '<div style="font-size:.78rem;line-height:1.6;margin:.3rem 0 .6rem">' + [['pase','Pase Booyah'],['caja','Caja Evo'],['fragmento','Fragmentos (Token Evo)']].map(function(x){
+      var i = sk[x[0]]; if(!i || !i.ok) return '<div>• ' + x[1] + ': <b style="color:#f5b43a">no encontrado en el puente</b> (pon HEXZ_ID_' + (x[0] === 'caja' ? 'CAJA' : x[0] === 'pase' ? 'PASE' : 'FRAG') + ' en Vercel)</div>';
+      return '<div>• ' + x[1] + ' → <b>' + ctaE(i.nombre) + '</b> (' + ctaE(i.region || '') + ') · distribuidor US$ ' + Number(i.precio_usd).toFixed(4) + ' · stock <b>' + (i.total == null ? '?' : i.total) + '</b>' + (i.sac != null || i.us != null ? ' (SAC ' + (i.sac || 0) + ' · US ' + (i.us || 0) + ')' : '') + (i.disponible ? '' : ' <b style="color:#f5b43a">AGOTADO</b>') + ' · máx/pedido ' + i.max + '</div>';
+    }).join('') + '</div>';
+  }
+  h += '<div class="cta-gr"><label>Subir sobre el precio de distribuidores (%)<input id="hza-mk" type="number" inputmode="decimal" step="0.5" min="0" max="300" value="' + Number(r.cfg.markup) + '"></label>'
+    + '<label class="cta-sw" style="align-self:end"><input type="checkbox" id="hza-auto"' + (r.cfg.auto ? ' checked' : '') + '><span>Precios automáticos</span></label></div>'
+    + '<div class="cta-nota" style="margin:.4rem 0">Con “automáticos” encendido, el precio de cada producto del Servidor 2 se recalcula solo (cada ~10 min) con el precio de distribuidores + este %. Apágalo si quieres poner los precios a mano en la lista de abajo.</div>'
+    + '<div class="cta-ft"><button type="button" class="cta-go" onclick="hzaGuardar()">Guardar y actualizar precios</button><button type="button" class="cta-go" style="background:#243049" onclick="hzaSync()">Solo actualizar precios</button></div><div id="hza-msg" class="cta-msg"></div>';
+  if((r.productos || []).length) h += '<div style="font-size:.74rem;color:#9aa3b5;margin-top:.5rem">' + r.productos.map(function(p){ return ctaE(p.nombre) + ': <b>$' + Number(p.precio).toFixed(2) + '</b>' + (p.activo ? '' : ' (oculto)'); }).join(' · ') + '</div>';
+  else h += '<div class="cta-err" style="margin-top:.5rem">No hay productos del Servidor 2 en el catálogo: ejecuta hexz_proveedor.sql en Supabase.</div>';
+  if(r.sync && r.sync.ok) h += '<div style="font-size:.74rem;color:#9af0bb;margin-top:.4rem">✓ Precios actualizados' + (r.sync.cambios && r.sync.cambios.length ? ': ' + r.sync.cambios.map(function(x){ return ctaE(x.clave) + ' ' + (x.precio != null ? '$' + Number(x.antes).toFixed(2) + ' → $' + Number(x.precio).toFixed(2) : 'oculto (no cabe en el máximo del proveedor)'); }).join(' · ') : ' (sin cambios)') + '</div>';
+  if(r.sync && !r.sync.ok) h += '<div class="cta-err" style="margin-top:.4rem">No se pudieron actualizar los precios: ' + ctaE(r.sync.message || r.sync.code || '') + '</div>';
+  c.innerHTML = h;
+}
+function hzaGuardar(){
+  if(HZA.busy) return; var mk = Number((document.getElementById('hza-mk') || {}).value), au = !!((document.getElementById('hza-auto') || {}).checked), m = document.getElementById('hza-msg');
+  if(!(mk >= 0 && mk <= 300)){ if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ El porcentaje debe estar entre 0 y 300.'; } return; }
+  HZA.busy = true; if(m){ m.className = 'cta-msg'; m.textContent = 'Guardando…'; }
+  ctaApi('admin_hexz', { accion:'guardar', markup:mk, auto:au }).then(function(r){ HZA.busy = false; if(r && r.ok){ HZA.r = r; hzaPintar(); try{ ctaCargar(); }catch(e){} } else if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); } });
+}
+function hzaSync(){
+  if(HZA.busy) return; HZA.busy = true; var m = document.getElementById('hza-msg'); if(m){ m.className = 'cta-msg'; m.textContent = 'Actualizando…'; }
+  ctaApi('admin_hexz', { accion:'sincronizar' }).then(function(r){ HZA.busy = false; if(r && r.ok){ HZA.r = r; hzaPintar(); try{ ctaCargar(); }catch(e){} } else if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ ' + ((r && r.message) || 'No se pudo actualizar'); } });
+}
+function ctaCard(p){
+  var k = ctaE(p.clave), may = p.mayoreo_min != null;
+  return '<div class="cta-c' + (p.activo ? '' : ' off') + '" id="cta-' + k + '"><div class="cta-top"><div><b>' + ctaE(p.nombre) + '</b><small>' + k + ' · ' + (p.entrega === 'auto' ? 'entrega automática' : 'entrega manual') + '</small></div>'
+    + '<label class="cta-sw"><input type="checkbox" id="cta-a-' + k + '"' + (p.activo ? ' checked' : '') + '><span>' + (p.activo ? 'Visible' : 'Oculto') + '</span></label></div>'
+    + '<div class="cta-gr"><label>Precio (MXN)<input id="cta-p-' + k + '" type="number" inputmode="decimal" step="0.01" min="0.01" value="' + Number(p.precio).toFixed(2) + '"></label>'
+    + '<label>Máx. por compra<input id="cta-m-' + k + '" type="number" inputmode="numeric" min="1" max="99" value="' + Number(p.max_cant) + '"></label>'
+    + '<label>Mayoreo desde (cant.)<input id="cta-mm-' + k + '" type="number" inputmode="numeric" min="2" placeholder="sin mayoreo" value="' + (may ? p.mayoreo_min : '') + '"></label>'
+    + '<label>Precio mayoreo<input id="cta-mp-' + k + '" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="sin mayoreo" value="' + (may && p.mayoreo_precio != null ? Number(p.mayoreo_precio).toFixed(2) : '') + '"></label></div>'
+    + '<label class="cta-w">Nombre<input id="cta-n-' + k + '" type="text" maxlength="80" value="' + ctaE(p.nombre) + '"></label>'
+    + '<label class="cta-w">Descripción<input id="cta-d-' + k + '" type="text" maxlength="200" value="' + ctaE(p.detalle || '') + '"></label>'
+    + '<div class="cta-ft"><label class="cta-o">Orden<input id="cta-o-' + k + '" type="number" inputmode="numeric" min="0" value="' + Number(p.orden) + '"></label><button type="button" class="cta-go" onclick="ctaGuardar(\'' + k + '\')">Guardar</button></div><div class="cta-msg" id="cta-r-' + k + '"></div></div>';
+}
+function ctaV(id){ var e = document.getElementById(id); return e ? e.value : ''; }
+function ctaGuardar(k){
+  if(CTA.busy[k]) return;
+  var msg = document.getElementById('cta-r-' + k), pr = Number(ctaV('cta-p-' + k));
+  if(!(pr > 0)){ if(msg){ msg.className = 'cta-msg bad'; msg.textContent = '✗ El precio debe ser mayor a 0.'; } return; }
+  var mm = ctaV('cta-mm-' + k).trim(), mp = ctaV('cta-mp-' + k).trim();
+  if((mm === '') !== (mp === '')){ if(msg){ msg.className = 'cta-msg bad'; msg.textContent = '✗ Mayoreo: llena cantidad y precio, o deja ambos vacíos.'; } return; }
+  if(mp !== '' && Number(mp) >= pr){ if(msg){ msg.className = 'cta-msg bad'; msg.textContent = '✗ El precio de mayoreo debe ser menor al normal.'; } return; }
+  var a = document.getElementById('cta-a-' + k), activo = !!(a && a.checked);
+  var old = CTA.items.filter(function(x){ return x.clave === k; })[0];
+  if(old && activo && Math.abs(pr - Number(old.precio)) / Number(old.precio) > 0.5 && !confirm('El precio cambia más de 50 % (de $' + Number(old.precio).toFixed(2) + ' a $' + pr.toFixed(2) + '). ¿Seguro?')) return;
+  CTA.busy[k] = true; if(msg){ msg.className = 'cta-msg'; msg.textContent = 'Guardando…'; }
+  ctaApi('admin_catalogo_guardar', { clave:k, precio:pr, max_cant:Number(ctaV('cta-m-' + k)), mayoreo_min: mm === '' ? null : Number(mm), mayoreo_precio: mp === '' ? null : Number(mp), nombre:ctaV('cta-n-' + k), detalle:ctaV('cta-d-' + k), orden:Number(ctaV('cta-o-' + k)) || 0, activo:activo }).then(function(r){
+    CTA.busy[k] = false; var m = document.getElementById('cta-r-' + k); if(!m) return;
+    if(r && r.ok){ m.className = 'cta-msg ok'; m.textContent = '✓ Guardado'; for(var i = 0; i < CTA.items.length; i++) if(CTA.items[i].clave === k) CTA.items[i] = Object.assign({}, CTA.items[i], r.producto, { precio:Number(r.producto.precio) }); var c = document.getElementById('cta-' + k); if(c) c.classList.toggle('off', !activo); var sp = c && c.querySelector('.cta-sw span'); if(sp) sp.textContent = activo ? 'Visible' : 'Oculto'; }
+    else { m.className = 'cta-msg bad'; m.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); }
+  });
+}
+
+/* ═══ PANEL ADMIN · Vaciar todo el chat (borra los mensajes para todos; el original queda en el registro de moderación) ═══ */
+function ccaVaciar(){
+  if(!confirm('¿Borrar TODOS los mensajes del chat para todos los usuarios? No se puede deshacer.')) return;
+  if(!confirm('Última confirmación: se vaciará todo el chat ahora mismo.')) return;
+  ccAdminLlamar({action:'admin_vaciar'}).then(function(r){
+    if(r && r.ok){
+      try{ Array.from(CC.msgs.keys()).forEach(function(id){ ccQuitar(id); }); }catch(e){}
+      ccaMsg('Chat vaciado (' + (r.borrados || 0) + ' mensajes)', true); ccaCargarMsgs();
+    } else ccaMsg((r && r.message) || 'No se pudo vaciar el chat');
+  });
+}
+
+/* ═══ STICKERS SVG en todo el panel admin: cada pestaña del menú y cada título de sección lleva su sticker (borde blanco, degradado) ═══ */
+(function(){
+  var P = { gem:'M7 4h10l4 5-9 11L3 9zM3 9h18', chart:'M5 19v-8M12 19V5M19 19v-9', user:'M12 4.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM5 20c0-4 3-6 7-6s7 2 7 6', chat:'M4 5h16v11H9l-5 4z', shield:'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z',
+    gear:'M12 9a3 3 0 100 6 3 3 0 000-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1', box:'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
+    key:'M8 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM11.5 12H21M17 12v3M20 12v2.5', receipt:'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', star:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+    bolt:'M13 3L5 14h6l-1 7 8-11h-6z', wallet:'M4 7h15v12H4zM4 7l12-3v3M15 13h4', head:'M5 14v-2a7 7 0 0114 0v2M5 14h3v5H5zM16 14h3v5h-3z', heart:'M12 20s-8-5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 9c0 6-8 11-8 11z',
+    plug:'M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3', trophy:'M7 4h10v6a5 5 0 01-10 0zM7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3M12 15v4M8 20h8', crown:'M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z',
+    gift:'M4 10h16v10H4zM3 7h18v3H3zM12 7v13', tag:'M3 12V4h8l10 10-8 8zM7.5 8.5h.01', code:'M9 7l-5 5 5 5M15 7l5 5-5 5', coin:'M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v8M14.5 9.8c0-1.3-5-1.3-5 .7s5 1 5 3-5 2-5 .6', clock:'M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v4l3 2', pad:'M6 9h12a3 3 0 013 3v3a2.5 2.5 0 01-4.3 1.8L15 15H9l-1.7 1.8A2.5 2.5 0 013 15v-3a3 3 0 013-3zM8 11v3M6.5 12.5h3' };
+  var T = { stats:'chart', pedidos:'box', depositos:'wallet', ganancias:'coin', cuentas:'pad', precios:'gem', productos:'tag', sistema:'gear', apirev:'plug', osaldo:'receipt', vip:'crown', prime:'crown', recargas:'bolt', catalogo:'tag', premios:'gift', chatadm:'chat', chat:'chat', saldos:'wallet', top:'trophy', users:'user', inactivos:'clock', puntos:'star', codigos:'code', resenas:'star', soporte:'head', seguridad:'shield', config:'gear', dash:'chart', codes:'key' };
+  var C = [['#ffd24a','#f08a00'],['#4aa3ff','#1b5fd0'],['#b266ff','#6a2fd6'],['#4ade80','#16a34a'],['#ff7a9c','#e11d48'],['#2dd4bf','#0e8f86'],['#ff9f43','#e0560f'],['#7c8cff','#4338ca']];
+  var n = 0;
+  function stk(tab, px){
+    var g = P[T[tab]] || P.star, h = 0, i; for(i = 0; i < tab.length; i++) h += tab.charCodeAt(i);
+    var c = C[h % C.length], id = 'as' + (++n);
+    return '<span class="adm-stk" aria-hidden="true" style="width:' + px + 'px;height:' + px + 'px"><svg viewBox="0 0 40 40" width="' + px + '" height="' + px + '"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c[0] + '"/><stop offset="1" stop-color="' + c[1] + '"/></linearGradient></defs>'
+      + '<g transform="rotate(-6 20 20)"><rect x="4" y="4" width="32" height="32" rx="10" fill="url(#' + id + ')" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M8 11q12-6 24 0" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2" stroke-linecap="round"/>'
+      + '<g transform="translate(8 8) scale(1)"><path d="' + g + '" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 0)"/></g></g></svg></span>';
+  }
+  function sinEmoji(node){ if(node && node.nodeType === 3) node.nodeValue = node.nodeValue.replace(/^[^A-Za-z0-9À-ɏ]+/, ''); }
+  function decorar(){
+    var bs = document.querySelectorAll('.adm-nav-btn[id^="admn-"]'), i;
+    for(i = 0; i < bs.length; i++){
+      var b = bs[i]; if(b.getAttribute('data-stk')) continue; b.setAttribute('data-stk', '1');
+      var ic = b.querySelector('svg.ico'); if(ic) ic.parentNode.removeChild(ic); else { var t = b.firstChild; while(t && t.nodeType !== 3) t = t.nextSibling; sinEmoji(t); }
+      b.insertAdjacentHTML('afterbegin', stk(b.id.slice(5), 24));
+    }
+    var ts = document.querySelectorAll('.adm-section .adm-card-title');
+    for(i = 0; i < ts.length; i++){
+      var el = ts[i]; if(el.querySelector('.adm-stk')) continue;
+      var sec = el.closest('.adm-section'), tab = sec ? sec.id.replace(/^adms-/, '') : 'x', tn = el.firstChild; sinEmoji(tn);
+      el.insertAdjacentHTML('afterbegin', stk(tab, 30)); el.classList.add('adm-tit-stk');
+    }
+  }
+  var tm = null; function prog(){ if(tm) return; tm = setTimeout(function(){ tm = null; try{ decorar(); }catch(e){} }, 120); }
+  function ini(){ decorar(); try{ new MutationObserver(prog).observe(document.body, { childList:true, subtree:true }); }catch(e){} }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
+})();
+/* ═══ INICIO PARA VISITANTES: se muestra solo sin sesión; conecta login/registro y cada tarjeta con su sección real ═══ */
+function ldAplicar(){
+  var h = document.getElementById('page-home'); if(!h) return;
+  var guest = (typeof authSession === 'undefined') || !authSession;
+  h.classList.toggle('ld-guest', !!guest);
+  try{ hnBody(); }catch(e){}
+}
+function ldCuenta(tab){ if(typeof showAuthModal === 'function'){ showAuthModal(); if(typeof authTab === 'function') authTab(tab); } }
+function ldIr(id){ var e = document.getElementById(id); if(e && e.scrollIntoView) e.scrollIntoView({ behavior:'smooth', block:'start' }); }
+function ldInvitado(){ return (typeof authSession === 'undefined') || !authSession; }
+function ldPedirRegistro(){ try{ if(typeof showToast === 'function') showToast('Regístrate gratis para continuar'); }catch(e){} ldCuenta('register'); }
+function ldGo(pagina, sub){
+  if(typeof goPage !== 'function') return;
+  if(ldInvitado()){ ldPedirRegistro(); return; }
+  goPage(pagina);
+  if(sub) setTimeout(function(){ if(typeof rg2Abrir === 'function') rg2Abrir(sub); }, 200);
+}
+(function(){
+  if(typeof updateAuthUI === 'function'){ var _u = updateAuthUI; updateAuthUI = function(){ var r = _u.apply(this, arguments); try{ ldAplicar(); }catch(e){} return r; }; window.updateAuthUI = updateAuthUI; }
+  if(typeof goPage === 'function'){ var _g = goPage; goPage = function(id){ if(ldInvitado() && ['home','terminos','sobre','faq'].indexOf(id) < 0){ ldPedirRegistro(); return; } var r = _g.apply(this, arguments); try{ ldAplicar(); }catch(e){} return r; }; window.goPage = goPage; }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ldAplicar); else ldAplicar();
+  setTimeout(ldAplicar, 400); setTimeout(ldAplicar, 1500);
+})();
+/* Inicio: sin hamburguesa ni buscador; helpers del nuevo Inicio */
+function hnIr(id){ var e = document.getElementById(id); if(e && e.scrollIntoView) e.scrollIntoView({ behavior:'smooth', block:'start' }); }
+function hnGo(pagina, sub){ ldGo(pagina, sub); }
+function hnBody(){ var h = document.getElementById('page-home'); var ini = !!(h && h.classList.contains('active')); document.body.classList.toggle('cs-inicio', ini); document.body.classList.toggle('cs-visita', ini && ((typeof authSession === 'undefined') || !authSession)); }
+(function(){
+  if(typeof goPage === 'function'){ var _g2 = goPage; goPage = function(){ var r = _g2.apply(this, arguments); try{ hnBody(); }catch(e){} return r; }; window.goPage = goPage; }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hnBody); else hnBody();
+  setTimeout(hnBody, 400); setTimeout(hnBody, 1500);
+})();
+/* ═══ Likes 2K con CRÉDITOS (aparte del saldo): el cliente pide créditos por WhatsApp, el admin se los agrega, y envía con el Servidor 1 (LX) o el 2 (LS) ═══ */
+var LCR = { id:'', nick:'', likes:null, prov:'lx', srv:[{k:'lx',nombre:'Servidor 1 · LX',activo:true},{k:'ls',nombre:'Servidor 2 · LS',activo:true}], cred:null, cant:2000, max:2000, disp:true, motivo:'', busy:false, idem:{}, res:null };
+function lcrE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function lcrN(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function lcrLogin(){ if(typeof authSession === 'undefined' || !authSession){ if(typeof showToast === 'function') showToast('Inicia sesión para continuar'); if(typeof showAuthModal === 'function') setTimeout(showAuthModal, 500); return false; } return true; }
+function lcrWA(){
+  if(!lcrLogin()) return;
+  var n = (typeof WA !== 'undefined') ? WA : '';
+  window.open('https://wa.me/' + String(n).replace(/\D/g, '') + '?text=' + encodeURIComponent('Hola! Quiero comprar créditos de Likes 2K (2,000 créditos = $3 USD).\nMi usuario en CiberStore es: ' + authSession.username), '_blank', 'noopener');
+}
+function lcrPintarCred(){ var e = document.getElementById('lcr-bal'); if(e) e.textContent = LCR.cred == null ? '—' : lcrN(LCR.cred); }
+function lcrPintarSrv(){
+  var e = document.getElementById('lcr-srv'); if(!e) return;
+  e.innerHTML = LCR.srv.map(function(s){ return '<button type="button" class="lcr-sb' + (LCR.prov === s.k ? ' on' : '') + '"' + (s.activo ? '' : ' disabled') + ' onclick="lcrProv(\'' + s.k + '\')"><b>' + lcrE(s.nombre) + '</b><small>' + (s.activo ? 'Disponible' : 'Próximamente') + '</small></button>'; }).join('');
+}
+function lcrProv(k){ if(LCR.busy) return; LCR.prov = k; lcrPintarSrv(); if(LCR.id) lcrConsultar(); }
+function lcrCargar(){
+  if(typeof authSession === 'undefined' || !authSession){ var h0 = document.getElementById('lcr-his'); if(h0) h0.textContent = 'Inicia sesión para ver tus créditos.'; LCR.cred = null; lcrPintarCred(); lcrPintarSrv(); return; }
+  ckApi('lc_mi', {}, true).then(function(j){
+    var h = document.getElementById('lcr-his');
+    if(!j || !j.ok){ if(h) h.textContent = (j && j.message) || 'No se pudo cargar.'; return; }
+    LCR.cred = Number(j.creditos) || 0; if(j.servidores && j.servidores.length){ LCR.srv = j.servidores.map(function(s){ return { k:s.k, nombre:s.nombre, activo:!!s.activo }; }); var ac = LCR.srv.filter(function(s){ return s.k === LCR.prov && s.activo; })[0]; if(!ac){ var o = LCR.srv.filter(function(s){ return s.activo; })[0]; if(o) LCR.prov = o.k; } }
+    lcrPintarCred(); lcrPintarSrv();
+    if(!h) return;
+    if(j.sin_tabla){ h.textContent = 'Este servicio aún no está activado.'; return; }
+    h.innerHTML = (j.items || []).length ? j.items.map(function(r){
+      var ok = r.estado === 'completada' || r.estado === 'parcial', cl = ok ? 'ok' : r.estado === 'rechazada' ? 'ko' : 'wa';
+      var tx = r.estado === 'completada' ? '✅ ' + lcrN(r.enviados) + ' enviados' : r.estado === 'parcial' ? '⚠️ ' + lcrN(r.enviados) + '/' + lcrN(r.cantidad) : r.estado === 'verificar' ? '⏳ Verificando' : r.estado === 'rechazada' ? '↩️ Devuelto' : '⏳ Procesando';
+      return '<div class="lcr-it"><div><b>ID ' + lcrE(r.ff_id) + (r.nick ? ' · ' + lcrE(r.nick) : '') + '</b><small>' + lcrE(r.servidor || '') + ' · ' + new Date(r.fecha).toLocaleString('es-MX') + '</small></div><span class="lcr-st ' + cl + '"' + (r.estado === 'verificar' ? ' onclick="lcrReverificar(' + r.id + ')" style="cursor:pointer"' : '') + '>' + tx + '</span></div>';
+    }).join('') : 'Aún no has enviado likes con créditos.';
+  });
+}
+function lcrConsultar(){
+  if(!lcrLogin()) return;
+  var id = ((document.getElementById('lcr-id') || {}).value || '').replace(/\D/g, '');
+  var res = document.getElementById('lcr-res'), btn = document.getElementById('lcr-chk');
+  if(!/^\d{5,15}$/.test(id)){ res.innerHTML = '<div class="d50-msg ko">Escribe tu ID de Free Fire (solo números, de 5 a 15 dígitos).</div>'; return; }
+  if(LCR.busy) return; LCR.busy = true; btn.disabled = true; btn.innerHTML = '<span class="rc-spin"></span> Consultando…'; res.innerHTML = '';
+  ckApi('lc_check', { ff_id:id, prov:LCR.prov }, true).then(function(j){
+    LCR.busy = false; btn.disabled = false; btn.textContent = 'Consultar ID';
+    if(!j || !j.ok){ res.innerHTML = '<div class="d50-msg ko">' + lcrE((j && j.message) || 'No se pudo consultar. Intenta de nuevo.') + '</div>'; return; }
+    LCR.id = j.ff_id; LCR.nick = j.nick || ''; LCR.likes = j.likes; LCR.cred = Number(j.creditos) || 0; lcrPintarCred();
+    LCR.disp = !!j.disponible; LCR.motivo = j.motivo || ''; LCR.max = Math.max(0, Math.min(2000, Number(j.max_prov) || 0, LCR.cred));
+    if(LCR.cant > LCR.max) LCR.cant = LCR.max; if(!LCR.cant) LCR.cant = LCR.max;
+    lcrPintar();
+  }).catch(function(){ LCR.busy = false; btn.disabled = false; btn.textContent = 'Consultar ID'; res.innerHTML = '<div class="d50-msg ko">Sin conexión. Intenta de nuevo.</div>'; });
+}
+function lcrPintar(){
+  var res = document.getElementById('lcr-res'); if(!res) return;
+  var head = '<div class="d50-who lka-box"><span>👤</span><div><b>' + lcrE(LCR.nick || 'Jugador encontrado') + '</b><small>ID ' + lcrE(LCR.id) + (LCR.likes != null ? ' · ' + lcrN(LCR.likes) + ' likes actuales' : '') + '</small></div></div>';
+  if(!LCR.disp) { res.innerHTML = head + '<div class="d50-msg ko" style="margin-top:.7rem">' + lcrE(LCR.motivo || 'No disponible por ahora.') + ' No se descuentan créditos.</div>'; return; }
+  if(LCR.cred <= 0){ res.innerHTML = head + '<div class="d50-msg ko" style="margin-top:.7rem">No tienes créditos. Pídelos por WhatsApp con el botón de arriba.</div>'; return; }
+  var chips = [500, 1000, 2000].filter(function(v){ return v <= LCR.max; });
+  res.innerHTML = head + '<div class="lka-chips">' + chips.map(function(v){ return '<button type="button" class="lka-chip' + (LCR.cant === v ? ' on' : '') + '" onclick="lcrSet(' + v + ')">' + lcrN(v) + '</button>'; }).join('') + '</div>'
+    + '<input class="lka-in" id="lcr-c" type="text" inputmode="numeric" maxlength="4" value="' + LCR.cant + '" oninput="lcrSet(this.value,1)" aria-label="Cantidad de likes"/>'
+    + '<div style="font-size:.68rem;color:#6b7280;margin-top:.3rem">De 1 a ' + lcrN(LCR.max) + ' likes (tienes ' + lcrN(LCR.cred) + ' créditos)</div>'
+    + '<div class="lka-pr"><span>Se usarán</span><b><span id="lcr-n">' + lcrN(LCR.cant) + '</span> créditos</b></div>'
+    + '<button type="button" class="d50-go" onclick="lcrConfirmar()">Enviar likes</button>';
+}
+function lcrSet(v, typed){
+  var n = parseInt(String(v).replace(/\D/g, ''), 10) || 0; if(n > LCR.max) n = LCR.max; LCR.cant = n;
+  var i = document.getElementById('lcr-c'); if(i && !typed) i.value = n; else if(i && typed && n && String(n) !== i.value) i.value = n;
+  var c = document.getElementById('lcr-n'); if(c) c.textContent = lcrN(n);
+  var ch = document.querySelectorAll('#lcr-res .lka-chip'); for(var k = 0; k < ch.length; k++) ch[k].classList.toggle('on', ch[k].textContent.replace(/,/g, '') === String(n));
+}
+function lcrSheet(h){ var o = document.getElementById('lcr-ov'); if(!o) return; if(o.parentNode !== document.body) document.body.appendChild(o); o.innerHTML = '<div class="d50-sheet">' + h + '</div>'; o.classList.add('on'); }
+function lcrCerrar(){ if(LCR.busy) return; var o = document.getElementById('lcr-ov'); if(o){ o.classList.remove('on'); o.innerHTML = ''; } }
+function lcrNombreSrv(){ var s = LCR.srv.filter(function(x){ return x.k === LCR.prov; })[0]; return s ? s.nombre : 'Servidor'; }
+function lcrHoraMx(){ try{ return parseInt(new Intl.DateTimeFormat('en-US', { timeZone:'America/Mexico_City', hour:'numeric', hour12:false }).format(new Date()), 10) % 24; }catch(e){ return -1; } }
+function lcrConfirmar(){
+  var n = LCR.cant; if(!(n >= 1 && n <= 2000 && n <= LCR.cred)){ if(typeof showToast === 'function') showToast('Cantidad de 1 a ' + Math.min(2000, LCR.cred)); return; }
+  var h = lcrHoraMx(), lejos = !(h === 3 || h === 4 || h === 5);
+  lcrSheet('<h3>Confirmar envío<button type="button" onclick="lcrCerrar()" aria-label="Cerrar">✕</button></h3>'
+    + '<div class="d50-sum"><div class="d50-big">' + lcrN(n) + ' likes</div><div class="d50-bs" style="color:#72cfff">' + lcrE(lcrNombreSrv()) + '</div></div>'
+    + '<dl class="d50-dl"><dt>ID de Free Fire</dt><dd>' + lcrE(LCR.id) + '</dd>' + (LCR.nick ? '<dt>Jugador</dt><dd>' + lcrE(LCR.nick) + '</dd>' : '') + '<dt>Créditos a usar</dt><dd>' + lcrN(n) + '</dd><dt>Te quedarán</dt><dd>' + lcrN(LCR.cred - n) + '</dd></dl>'
+    + (lejos ? '<div class="d50-note">🕓 Te recomendamos enviarlos <b>a las 4:00 AM (hora de México)</b>: a esa hora entran más estables. Puedes enviar ahora si prefieres.</div>' : '')
+    + '<div class="d50-note">Revisa bien tu ID. Si se envían menos likes de los pedidos, <b>se te devuelven los créditos</b> que faltaron.</div><div id="lcr-err"></div>'
+    + '<button type="button" class="d50-go" id="lcr-ok" onclick="lcrPagar()">Enviar ahora · ' + lcrN(n) + ' créditos</button>');
+}
+function lcrPagar(){
+  if(LCR.busy) return;
+  var k = LCR.id + '|' + LCR.cant + '|' + LCR.prov; if(!LCR.idem[k]) LCR.idem[k] = 'lc-' + (typeof ckUUID === 'function' ? ckUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+  var b = document.getElementById('lcr-ok'), er = document.getElementById('lcr-err'); LCR.busy = true;
+  if(b){ b.disabled = true; b.innerHTML = '<span class="rc-spin"></span> Enviando likes… no cierres'; }
+  ckApi('lc_enviar', { ff_id:LCR.id, cantidad:LCR.cant, prov:LCR.prov, idem:LCR.idem[k] }, true).then(function(j){
+    LCR.busy = false;
+    if(!j || !j.ok){
+      if(b){ b.disabled = false; b.textContent = 'Enviar ahora · ' + lcrN(LCR.cant) + ' créditos'; }
+      if(er) er.innerHTML = '<div class="d50-msg ko">' + lcrE((j && j.message) || 'No se pudo completar. No se descontaron créditos.') + '</div>';
+      if(j && j.creditos != null){ LCR.cred = Number(j.creditos); lcrPintarCred(); }
+      return;
+    }
+    delete LCR.idem[k]; if(j.creditos != null){ LCR.cred = Number(j.creditos); lcrPintarCred(); }
+    LCR.res = j.resultado; lcrResultado(); lcrCargar();
+  }).catch(function(){ LCR.busy = false; if(b){ b.disabled = false; b.textContent = 'Reintentar (no se descuenta doble)'; } if(er) er.innerHTML = '<div class="d50-msg ko">Se cortó la conexión. Pulsa reintentar: si ya se envió, no se descuenta otra vez.</div>'; });
+}
+function lcrResultado(){
+  var r = LCR.res; if(!r) return; var est = r.estado;
+  var tit = est === 'completada' ? '✅ Likes enviados' : est === 'parcial' ? '⚠️ Envío parcial' : est === 'verificar' ? '⏳ En verificación' : '↩️ No se envió';
+  var cu = '<div class="d50-sum"><div class="d50-big">' + lcrN(r.enviados) + ' / ' + lcrN(r.cantidad) + '</div><div class="d50-bs" style="color:#72cfff">likes enviados · ' + lcrE(r.servidor || '') + '</div></div>';
+  var info = est === 'verificar' ? '<div class="d50-note">' + lcrE(r.detalle || 'Estamos confirmando el envío.') + '</div><button type="button" class="d50-go" onclick="lcrReverificar(' + r.id + ')">Actualizar estado</button>'
+    : est === 'rechazada' ? '<div class="d50-note">' + lcrE(r.detalle || 'El proveedor no pudo enviarlos.') + ' Se te devolvieron todos tus créditos.</div>'
+    : '<dl class="d50-dl"><dt>Jugador</dt><dd>' + lcrE(r.nick || '—') + '</dd><dt>ID</dt><dd>' + lcrE(r.ff_id) + '</dd>' + (r.antes != null && r.despues != null ? '<dt>Likes antes → después</dt><dd>' + lcrN(r.antes) + ' → ' + lcrN(r.despues) + '</dd>' : '') + '<dt>Pedido</dt><dd>' + lcrE(r.codigo) + '</dd></dl>' + (est === 'parcial' ? '<div class="d50-note">Te devolvimos <b>' + lcrN(r.devueltos) + '</b> créditos por los que faltaron.</div>' : '');
+  lcrSheet('<h3>' + tit + '<button type="button" onclick="lcrCerrar()" aria-label="Cerrar">✕</button></h3>' + (est === 'verificar' ? '' : cu) + info);
+}
+function lcrReverificar(id){
+  ckApi('lc_estado', { id:id }, true).then(function(j){ if(j && j.ok && j.resultado){ LCR.res = j.resultado; if(j.creditos != null){ LCR.cred = Number(j.creditos); lcrPintarCred(); } lcrResultado(); lcrCargar(); } });
+}
+if(typeof goPage === 'function'){ (function(){ var o = goPage; window.goPage = goPage = function(id){ var r = o.apply(this, arguments); if(id === 'likescred') setTimeout(lcrCargar, 80); return r; }; })(); }
+
+/* ═══ PANEL ADMIN · CRÉDITOS DE LIKES (Likes 2K): busca un cliente, suma o resta créditos tras confirmar su pago por WhatsApp ═══ */
+var LCA = { sel:null, busy:false };
+function lcaApi(action, extra){
+  var tok = (typeof csAdminSesionToken === 'function') ? csAdminSesionToken() : '';
+  if(!tok) return Promise.resolve({ ok:false, message:'Entra de nuevo al panel.' });
+  var body = { action:action, token:tok }; for(var k in (extra || {})) body[k] = extra[k];
+  return fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta inválida (' + r.status + ')' }; }); }).catch(function(){ return { ok:false, message:'Sin conexión' }; });
+}
+function lcaE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function lcaN(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function lcaCargar(){
+  var s = document.getElementById('adms-likescred'); if(!s) return;
+  if(!document.getElementById('lca-lista')) s.innerHTML = '<div class="adm-card-title">Créditos de likes (Likes 2K)</div><div class="cta-nota">Cuando un cliente te pague por WhatsApp, búscalo por su usuario y súmale los créditos (2,000 = $3 USD). 1 crédito = 1 like. Para quitar créditos usa un número negativo.</div>'
+    + '<div class="lca-bus"><input id="lca-q" type="text" maxlength="40" placeholder="Usuario o nombre del cliente" onkeydown="if(event.key===\'Enter\')lcaBuscar()"><button type="button" class="cta-go" onclick="lcaBuscar()">Buscar</button></div>'
+    + '<div id="lca-lista" class="cta-v">Cargando…</div><div id="lca-det"></div>';
+  lcaBuscar(true);
+}
+function lcaBuscar(inicial){
+  var q = (document.getElementById('lca-q') || {}).value || '', l = document.getElementById('lca-lista'); if(!l) return;
+  l.innerHTML = 'Buscando…';
+  lcaApi('admin_lc_buscar', { q:q.trim() }).then(function(r){
+    if(!r || !r.ok){ l.innerHTML = '<div class="cta-err">' + lcaE((r && r.message) || 'No se pudo buscar') + '</div>'; return; }
+    if(!r.usuarios.length){ l.innerHTML = '<div class="cta-v">' + (q.trim() ? 'No se encontró ningún cliente.' : 'Nadie tiene créditos todavía. Busca un cliente para agregarle.') + '</div>'; return; }
+    l.className = ''; l.innerHTML = (q.trim() ? '' : '<div class="cta-gt">Clientes con créditos</div>') + r.usuarios.map(function(u){
+      return '<div class="cta-c lca-u"><div class="cta-top"><div><b>' + lcaE(u.username) + '</b><small>' + lcaE(u.nombre || '') + (u.whatsapp ? ' · ' + lcaE(u.whatsapp) : '') + '</small></div><div class="lca-cr"><b>' + lcaN(u.creditos) + '</b><small>créditos</small></div></div>'
+        + '<div class="cta-ft"><button type="button" class="cta-go" data-id="' + lcaE(u.id) + '" data-u="' + lcaE(u.username) + '" data-c="' + u.creditos + '" onclick="lcaAbrir(this)">Agregar / quitar</button></div></div>';
+    }).join('');
+  });
+}
+function lcaAbrir(btn){
+  LCA.sel = { id:btn.getAttribute('data-id'), u:btn.getAttribute('data-u'), c:Number(btn.getAttribute('data-c')) };
+  var d = document.getElementById('lca-det'); if(!d) return;
+  d.innerHTML = '<div class="cta-c lca-f" id="lca-f"><div class="cta-top"><div><b>' + lcaE(LCA.sel.u) + '</b><small>Tiene ' + lcaN(LCA.sel.c) + ' créditos</small></div><button type="button" class="lca-x" onclick="document.getElementById(\'lca-det\').innerHTML=\'\'">✕</button></div>'
+    + '<div class="lca-chips"><button type="button" onclick="lcaSet(2000)">+2,000</button><button type="button" onclick="lcaSet(4000)">+4,000</button><button type="button" onclick="lcaSet(10000)">+10,000</button></div>'
+    + '<div class="cta-gr"><label>Créditos (+ suma, − resta)<input id="lca-d" type="number" inputmode="numeric" step="1" placeholder="Ej: 2000"></label><label>Nota (opcional)<input id="lca-n" type="text" maxlength="120" placeholder="Ej: pago $3 USD"></label></div>'
+    + '<div class="cta-ft"><span></span><button type="button" class="cta-go" onclick="lcaGuardar()">Aplicar</button></div><div class="cta-msg" id="lca-m"></div><div id="lca-h" class="lca-h"></div></div>';
+  d.scrollIntoView && d.scrollIntoView({ behavior:'smooth', block:'nearest' });
+  lcaApi('admin_lc_historial', { user_id:LCA.sel.id }).then(function(r){
+    var h = document.getElementById('lca-h'); if(!h || !r || !r.ok) return;
+    h.innerHTML = (r.movimientos || []).length ? '<div class="cta-gt">Últimos movimientos</div>' + r.movimientos.slice(0, 12).map(function(m){ return '<div class="lca-mv"><span>' + (m.delta > 0 ? '+' : '') + lcaN(m.delta) + ' · ' + lcaE(m.tipo === 'ajuste_admin' ? 'Admin' : m.tipo === 'envio' ? 'Envío' : 'Reembolso') + (m.nota ? ' · ' + lcaE(m.nota) : '') + '</span><small>' + new Date(m.creada).toLocaleString('es-MX') + '</small></div>'; }).join('') : '';
+  });
+}
+function lcaSet(n){ var i = document.getElementById('lca-d'); if(i) i.value = n; }
+function lcaGuardar(){
+  if(LCA.busy || !LCA.sel) return;
+  var m = document.getElementById('lca-m'), dl = parseInt((document.getElementById('lca-d') || {}).value, 10);
+  if(!dl){ if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ Escribe una cantidad distinta de 0.'; } return; }
+  if(!confirm((dl > 0 ? 'Agregar ' : 'Quitar ') + lcaN(Math.abs(dl)) + ' créditos a ' + LCA.sel.u + '?')) return;
+  LCA.busy = true; if(m){ m.className = 'cta-msg'; m.textContent = 'Guardando…'; }
+  lcaApi('admin_lc_ajustar', { user_id:LCA.sel.id, delta:dl, nota:(document.getElementById('lca-n') || {}).value || '' }).then(function(r){
+    LCA.busy = false; var mm = document.getElementById('lca-m'); if(!mm) return;
+    if(r && r.ok){ mm.className = 'cta-msg ok'; mm.textContent = '✓ Listo: ' + r.username + ' ahora tiene ' + lcaN(r.creditos) + ' créditos.'; LCA.sel.c = r.creditos; lcaBuscar(); setTimeout(function(){ var b = document.querySelector('#lca-f .cta-top small'); if(b) b.textContent = 'Tiene ' + lcaN(r.creditos) + ' créditos'; }, 50); }
+    else { mm.className = 'cta-msg bad'; mm.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); }
+  });
+}
+/* ═══════════ PANEL ADMIN · PASES BOOYAH ═══════════
+   Quién compró Pase Booyah desde una fecha/hora (por defecto 30 nov 2026, 11:00 pm hora de México).
+   Datos de /api/comprar admin_pases (solo administrador). */
+var PSA = { d:null, desde:'2026-11-30T23:00', q:'', busy:false };
+function psaE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function psaF(iso){ if(!iso) return '—'; try{ var d = new Date(iso); return d.toLocaleDateString('es-MX', { day:'2-digit', month:'short', timeZone:'America/Mexico_City' }) + ' ' + d.toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', hour12:true, timeZone:'America/Mexico_City' }); }catch(e){ return '—'; } }
+function psaM(n){ return '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits:2, maximumFractionDigits:2 }); }
+var PSA_FASE = { recibido:['pe','Recibido'], preparando:['pe','Preparando'], en_proceso:['pr','En proceso'], entregado:['ok','Entregado'], reembolsado:['mal','Reembolsado'], verificar:['mal','En verificación'], error:['mal','Error'] };
+function psaCargar(){
+  var s = document.getElementById('adms-pases'); if(!s) return;
+  if(!s.getAttribute('data-ps')){
+    s.setAttribute('data-ps', '1');
+    s.innerHTML = '<div class="adm-card-title">🎟️ Pases Booyah</div>'
+      + '<div class="ps-bar"><label>Desde (hora de México)<input type="datetime-local" id="ps-desde" value="' + psaE(PSA.desde) + '" onchange="psaDesde(this.value)"></label>'
+      + '<input type="search" id="ps-q" class="ps-q" placeholder="Buscar usuario, ID o OS…" oninput="psaBuscar(this.value)">'
+      + '<button type="button" class="ps-btn" onclick="psaCargar()">↻ Actualizar</button><button type="button" class="ps-btn" onclick="psaCsv()">⬇ CSV</button></div>'
+      + '<div id="ps-prov"></div>'
+      + '<div id="ps-body"><div class="ps-v">Cargando…</div></div>';
+  }
+  if(!PSA.busy) psvCargar();
+  if(PSA.busy) return; PSA.busy = true;
+  var tok = (typeof csAdminSesionToken === 'function') ? csAdminSesionToken() : '';
+  if(!tok){ PSA.busy = false; var b0 = document.getElementById('ps-body'); if(b0) b0.innerHTML = '<div class="ps-err">Entra de nuevo al panel.</div>'; return; }
+  fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ action:'admin_pases', token:tok, desde:PSA.desde + ':00-06:00' }) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta inválida' }; }); })
+    .catch(function(){ return { ok:false, message:'Sin conexión' }; })
+    .then(function(r){
+      PSA.busy = false; var b = document.getElementById('ps-body'); if(!b) return;
+      if(!r || !r.ok){ b.innerHTML = '<div class="ps-err">' + psaE((r && r.message) || 'No se pudo cargar') + '</div>'; return; }
+      PSA.d = r; psaPintar();
+    });
+}
+function psaDesde(v){ if(!v) return; PSA.desde = v; PSA.d = null; psaCargar(); }
+function psaBuscar(v){ PSA.q = String(v || '').toLowerCase().trim(); psaPintar(); }
+function psaFiltradas(){
+  if(!PSA.d) return [];
+  return PSA.d.filas.filter(function(f){ return !PSA.q || (f.usuario + ' ' + f.ff_id + ' ' + f.orden).toLowerCase().indexOf(PSA.q) >= 0; });
+}
+function psaPintar(){
+  var b = document.getElementById('ps-body'), d = PSA.d; if(!b || !d) return;
+  var R = d.resumen, fl = psaFiltradas();
+  var h = '<div class="ps-st">'
+    + '<div><b>' + R.unidades + '</b><span>Pases vendidos</span></div><div><b>' + R.compradores + '</b><span>Compradores</span></div><div><b>' + psaM(R.ingresos) + '</b><span>Ingresos MXN</span></div>'
+    + '<div class="ok"><b>' + R.entregados + '</b><span>Entregados</span></div><div class="pe"><b>' + R.pendientes + '</b><span>Pendientes</span></div><div class="mal"><b>' + R.reembolsados + '</b><span>Reembolsados</span></div></div>';
+  if(!d.filas.length){ b.innerHTML = h + '<div class="ps-v">Nadie ha comprado pases desde ' + psaE(psaF(d.desde)) + '.</div>'; return; }
+  h += '<h4 class="ps-h">👥 Compradores</h4><div class="ps-wrap"><table class="ps-t"><thead><tr><th>#</th><th>Usuario</th><th>Pases</th><th>Total</th><th>Última compra</th></tr></thead><tbody>'
+    + d.compradores.map(function(c, i){ return '<tr><td>' + (i + 1) + '</td><td><b>' + psaE(c.usuario) + '</b></td><td>' + c.pases + '</td><td>' + psaM(c.total) + '</td><td>' + psaE(psaF(c.ultima)) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  h += '<h4 class="ps-h">🧾 Compras <small>(' + fl.length + (fl.length !== d.filas.length ? ' de ' + d.filas.length : '') + ')</small></h4><div class="ps-wrap"><table class="ps-t"><thead><tr><th>Fecha</th><th>Orden</th><th>Usuario</th><th>ID Free Fire</th><th>Precio</th><th>Estado</th></tr></thead><tbody>'
+    + (fl.length ? fl.map(function(f){ var e = PSA_FASE[f.fase] || ['pe', f.fase];
+      return '<tr><td>' + psaE(psaF(f.creada)) + '</td><td>' + psaE(f.orden) + '</td><td><b>' + psaE(f.usuario) + '</b></td><td>' + psaE(f.ff_id) + '</td><td>' + psaM(f.precio) + '</td><td><span class="ps-p ' + e[0] + '">' + psaE(e[1]) + '</span>' + (f.error && e[0] === 'mal' ? '<small>' + psaE(f.error) + '</small>' : '') + '</td></tr>'; }).join('') : '<tr><td colspan="6" class="ps-v">Sin coincidencias.</td></tr>')
+    + '</tbody></table></div><div class="ps-nota">Los pases reembolsados no cuentan en ventas, compradores ni ingresos. Para entregar o cancelar una unidad usa la pestaña «Órdenes saldo».</div>';
+  b.innerHTML = h;
+}
+function psaCsv(){
+  if(!PSA.d) return;
+  var rows = [['Fecha','Orden','Usuario','ID Free Fire','Precio MXN','Estado']].concat(psaFiltradas().map(function(f){ return [psaF(f.creada), f.orden, f.usuario, f.ff_id, f.precio, (PSA_FASE[f.fase] || [0, f.fase])[1]]; }));
+  var csv = '﻿' + rows.map(function(r){ return r.map(function(c){ return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' })); a.download = 'pases-booyah.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+/* ═══════════ Proveedor 2 del Pase (respaldo): diamantes, pases, cuentas y reservas ═══════════ */
+var PSV = { d:null, tab:'ok', busy:false };
+function psvApi(o){
+  var tok = (typeof csAdminSesionToken === 'function') ? csAdminSesionToken() : '';
+  o.token = tok;
+  return fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(o) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta inválida' }; }); })
+    .catch(function(){ return { ok:false, message:'Sin conexión' }; });
+}
+function psvN(v){ return v == null ? '—' : Number(v).toLocaleString('es-MX'); }
+function psvCargar(){
+  if(PSV.busy) return; PSV.busy = true;
+  psvApi({ action:'admin_pase_panel' }).then(function(r){ PSV.busy = false; PSV.d = r; psvPintar(); });
+}
+function psvTab(t){ PSV.tab = t; psvPintar(); }
+function psvPintar(){
+  var b = document.getElementById('ps-prov'); if(!b) return; var d = PSV.d;
+  var h = '<div class="ps-bar"><b>🔁 Proveedor 2 (respaldo)</b><button type="button" class="ps-btn" onclick="psvCargar()">↻ Consultar</button></div>';
+  if(!d){ b.innerHTML = h + '<div class="ps-v">Consultando…</div>'; return; }
+  if(d.code === 'sin_configurar' || d.message === 'Falta PASE2_KEY en Vercel'){ b.innerHTML = h + '<div class="ps-nota">Aún no está activado: agrega PASE2_KEY en las variables de Vercel y vuelve a desplegar.</div>'; return; }
+  if(!d.ok){ b.innerHTML = h + '<div class="ps-err">' + psaE(d.message || 'El proveedor 2 no respondió (revisa la llave o inténtalo más tarde).') + '</div>'; return; }
+  var r = d.resumen || {}, C = d.cuentas || [];
+  var ok = C.filter(function(c){ return !c.bloqueada && (c.diamantes == null || c.diamantes >= 250); }), poco = C.filter(function(c){ return !c.bloqueada && c.diamantes != null && c.diamantes < 250; });
+  var dia = r.diamantes != null ? r.diamantes : (C.length ? C.reduce(function(a, c){ return a + (c.diamantes || 0); }, 0) : null);
+  var pas = r.pases != null ? r.pases : (dia != null ? Math.floor(dia / 250) : null);
+  var lis = r.cuentasListas != null ? r.cuentasListas : (C.length ? ok.length : null), tot = r.cuentasTotal != null ? r.cuentasTotal : (C.length ? C.length : null);
+  h += '<div class="ps-st"><div><b>' + psvN(dia) + '</b><span>Diamantes · ' + psvN(tot) + ' cuenta(s)</span></div><div><b>' + psvN(pas) + '</b><span>Pases disponibles · ' + (r.porPase || 250) + ' 💎 c/u</span></div>'
+    + '<div class="ok"><b>' + psvN(lis) + '</b><span>Cuentas listas · de ' + psvN(tot) + '</span></div><div><b>' + psvN(r.enviados) + '</b><span>Pases enviados · ' + psvN(r.enviadosHoy) + ' hoy</span></div></div>';
+  var lst = PSV.tab === 'poco' ? poco : ok;
+  h += '<h4 class="ps-h">Cuentas</h4><div class="ps-bar"><button type="button" class="ps-btn" onclick="psvTab(\'ok\')">' + (PSV.tab === 'ok' ? '● ' : '') + 'Con diamante (' + ok.length + ')</button><button type="button" class="ps-btn" onclick="psvTab(\'poco\')">' + (PSV.tab === 'poco' ? '● ' : '') + 'Pocos diamantes (' + poco.length + ')</button></div>'
+    + (lst.length ? '<div class="ps-wrap"><table class="ps-t"><thead><tr><th>Cuenta</th><th>ID</th><th>Diamantes</th><th>Pases</th></tr></thead><tbody>' + lst.map(function(c){ return '<tr><td><b>' + psaE(c.nick || '—') + '</b></td><td>' + psaE(c.id) + '</td><td>' + psvN(c.diamantes) + '</td><td>' + psvN(c.pases) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="ps-v">Aquí no hay cuentas.</div>');
+  var RV = d.reservas || [], n = function(e){ return RV.filter(function(x){ return x.estado === e; }).length; };
+  h += '<h4 class="ps-h">📅 Reservas <small>(el pase sale solo el día 1 a las 00:02, hora de Brasilia)</small></h4><div class="ps-st"><div><b>' + n('reservada') + '</b><span>Reservadas</span></div><div class="ok"><b>' + n('enviada') + '</b><span>Enviadas este mes</span></div><div class="mal"><b>' + (n('cancelada') + n('fallida')) + '</b><span>Canceladas / fallidas</span></div></div>'
+    + '<div class="ps-bar" style="flex-direction:column;align-items:stretch"><textarea id="psv-ids" rows="4" class="ps-q" placeholder="Un ID por línea (máx. 50)"></textarea><input id="psv-msg" class="ps-q" maxlength="120" placeholder="Mensaje (opcional): ¡Es hora de divertirse!"><button type="button" class="ps-btn" id="psv-btn" onclick="psvReservar()">📅 Reservar</button><div id="psv-res" class="ps-nota"></div></div>'
+    + (RV.length ? '<div class="ps-wrap"><table class="ps-t"><thead><tr><th>Reserva</th><th>ID jugador</th><th>Estado</th><th></th></tr></thead><tbody>' + RV.slice(-60).reverse().map(function(x){ return '<tr><td>' + psaE(x.id) + '</td><td>' + psaE(x.target_id || '—') + '</td><td>' + psaE(x.estado) + '</td><td>' + (x.estado === 'reservada' && x.id ? '<button type="button" class="ps-btn" onclick="psvCancelar(\'' + psaE(x.id).replace(/[^A-Za-z0-9_-]/g, '') + '\')">Cancelar</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="ps-v">Aún no hay reservas.</div>');
+  h += '<details class="ps-nota"><summary>Respuesta cruda del proveedor</summary><pre style="white-space:pre-wrap;word-break:break-all;font-size:11px">' + psaE(JSON.stringify(d.bruto || {}, null, 1)) + '</pre></details>';
+  b.innerHTML = h;
+}
+function psvReservar(){
+  var ids = (document.getElementById('psv-ids').value || '').trim(); if(!ids){ if(typeof showToast === 'function') showToast('Escribe al menos un ID'); return; }
+  var n = ids.split(/[\s,;]+/).filter(Boolean).length; if(!confirm('¿Reservar ' + n + ' pase(s) del mes siguiente en el proveedor 2?')) return;
+  var btn = document.getElementById('psv-btn'), out = document.getElementById('psv-res'); btn.disabled = true; out.textContent = 'Reservando…';
+  psvApi({ action:'admin_pase_reservar', ids:ids, mensaje:document.getElementById('psv-msg').value }).then(function(r){
+    btn.disabled = false; if(!r.ok){ out.textContent = r.message || 'No se pudo reservar'; return; }
+    var ok = r.resultados.filter(function(x){ return x.ok; }).length, mal = r.resultados.filter(function(x){ return !x.ok; });
+    out.textContent = ok + ' de ' + r.resultados.length + ' reservadas' + (mal.length ? ' · Fallaron: ' + mal.map(function(x){ return x.ff_id + ' (' + x.error + ')'; }).join(', ') : '');
+    setTimeout(psvCargar, 600);
+  });
+}
+function psvCancelar(id){
+  if(!confirm('¿Cancelar la reserva ' + id + '?')) return;
+  psvApi({ action:'admin_pase_reserva_cancelar', id:id }).then(function(r){ if(typeof showToast === 'function') showToast(r.ok ? 'Reserva cancelada' : (r.message || 'No se pudo cancelar')); psvCargar(); });
+}
+
+/* ═══════════════ CATÁLOGO REDUCIDO + SER DISTRIBUIDOR ═══════════════
+   Se venden solo: Diamantes por ID (ilimitados y 1 vez por ID), Cajas, Fragmentos, Pases y Nick color Craftland.
+   Lo demás queda oculto (no se borra): para reactivar un producto, quítalo de CS_BLOQ. */
+var CS_BLOQ = ['recargas','giftcards','likes','likes2k','likescred','clanes','tarjetas','niveles','cuentas','pubg','deltaforce','honor','honorcuenta','archivos','biolarga','codigos','actas','boyaah','pines'];
+var CS_DIST_URL = 'https://recargasciberstore.cafirexos.app/registro';
+function csBloqueada(id){ return CS_BLOQ.indexOf(id) >= 0; }
+(function(){
+  var _g = goPage;
+  goPage = function(id){
+    if(csBloqueada(id)){ try{ showToast('Este producto ya no está disponible'); }catch(e){} id = 'freefire'; }
+    return _g.apply(this, arguments);
+  };
+  var _ld = window.ldGo;
+  if(typeof _ld === 'function') window.ldGo = function(p){ if(csBloqueada(p)){ try{ showToast('Este producto ya no está disponible'); }catch(e){} return; } return _ld.apply(this, arguments); };
+  var _hn = window.hnGo;
+  if(typeof _hn === 'function') window.hnGo = function(p){ if(csBloqueada(p)) return; return _hn.apply(this, arguments); };
+})();
+(function(){ var _r = renderServiciosHome; renderServiciosHome = function(){ var x = _r.apply(this, arguments); try{ csReducir(); }catch(e){} return x; }; })();
+function csAbrirDist(){ try{ closeSB(); }catch(e){} window.open(CS_DIST_URL, '_blank', 'noopener'); }
+function csOcultar(e){ if(e) e.style.setProperty('display', 'none', 'important'); }
+function csReducir(){
+  try{
+    var re = /(?:goPage|ldGo|hnGo|hnIr|rg2Abrir)\(\s*'([a-z0-9_-]+)'/;
+    [].forEach.call(document.querySelectorAll('[onclick]'), function(el){
+      var m = re.exec(el.getAttribute('onclick') || ''); if(m && csBloqueada(m[1])){ csOcultar(el); el.setAttribute('data-cs-oculto', '1'); }
+    });
+    /* página Servicios: botones por data-go */
+    [].forEach.call(document.querySelectorAll('.sv-it[data-go]'), function(b){ if(csBloqueada(b.getAttribute('data-go'))){ csOcultar(b); b.setAttribute('data-cs-oculto', '1'); } });
+    [].forEach.call(document.querySelectorAll('.sv-grid'), function(g){ var vivos = [].some.call(g.children, function(c){ return c.getAttribute('data-cs-oculto') !== '1'; }); if(!vivos){ csOcultar(g); var p = g.previousElementSibling; if(p && p.classList.contains('sv-sec')) csOcultar(p); } });
+    var svp = document.querySelector('#page-servicios .sv-wrap');
+    if(svp && !document.getElementById('sv-dist')){ var sec = document.createElement('div'); sec.className = 'sv-sec'; sec.textContent = 'Distribuidores'; var gr = document.createElement('div'); gr.className = 'sv-grid'; gr.id = 'sv-dist'; gr.innerHTML = '<button type="button" class="sv-it" onclick="event.stopPropagation();csAbrirDist()"><span style="flex:1;min-width:0">Ser distribuidor<small>Compra más barato para revender</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>'; svp.insertBefore(sec, svp.children[2] || null); svp.insertBefore(gr, sec.nextSibling); }
+    /* secciones completas */
+    [].forEach.call(document.querySelectorAll('.hn-sec'), function(s){ var h = s.querySelector('h2'), t = h ? h.textContent.trim() : ''; if(t === 'Servicios de likes' || t === 'Más productos') csOcultar(s); });
+    ['ld-productos'].forEach(function(id){ var e = document.getElementById(id); if(e) csOcultar(e); });
+    [].forEach.call(document.querySelectorAll('.ld-links a'), function(a){ if(/Más productos/.test(a.textContent)) csOcultar(a); });
+    [].forEach.call(document.querySelectorAll('.sb-section'), function(s){ var t = s.textContent.trim(); if(t === 'Recargas y gift cards' || t === 'Otras cosas') csOcultar(s); });
+    /* Inicio con sesión: solo Free Fire y Craftland; sin pastillas de otros juegos ni digitales */
+    var sv = document.getElementById('svc-videojuegos');
+    if(sv) [].forEach.call(sv.children, function(c){ var nm = c.querySelector('.svc-name'); if(!nm || !/Free Fire|Craftland/i.test(nm.textContent)) csOcultar(c); });
+    ['svc-proximamente-wrap','svc-digital'].forEach(function(id){ var e = document.getElementById(id); if(e) csOcultar(e); });
+    /* Free Fire > Tienda: nada de cuentas por nivel */
+    var fc = document.getElementById('ff-vista-inicio'); if(fc){ var b = fc.querySelectorAll('.ds-cat-card'); [].forEach.call(b, function(x){ if(/cuenta/i.test(x.textContent)) csOcultar(x); }); }
+    [].forEach.call(document.querySelectorAll('.sbx-g'), function(g){ var its = g.querySelectorAll('.nav-item'); if(its.length && ![].some.call(its, function(i){ return i.getAttribute('data-cs-oculto') !== '1' && i.style.display !== 'none'; })) csOcultar(g); });
+    /* Botón Ser distribuidor */
+    if(!document.getElementById('ni-dist')){
+      var api = document.getElementById('ni-api'), tpl = api || document.getElementById('ni-soporte');
+      if(tpl && tpl.parentNode){
+        var n = document.createElement('div'); n.className = 'nav-item'; n.id = 'ni-dist'; n.onclick = csAbrirDist;
+        n.innerHTML = '<div class="nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 11a4 4 0 1 0-8 0"/><path d="M3 21a9 9 0 0 1 18 0"/><path d="M12 11v4M10 13h4"/></svg></div> Ser distribuidor <span class="nb" style="background:rgba(27,135,245,.14);border:1px solid rgba(27,135,245,.4);color:#93c5fd">NUEVO</span>';
+        tpl.parentNode.insertBefore(n, tpl.nextSibling);
+      }
+    }
+    if(!document.getElementById('hn-dist')){
+      var cat = document.getElementById('hn-categorias');
+      if(cat && cat.parentNode){
+        var s = document.createElement('section'); s.className = 'hn-sec'; s.id = 'hn-dist';
+        s.innerHTML = '<div class="hn-svs"><button type="button" class="hn-sv" onclick="csAbrirDist()"><span class="hn-ci">🤝</span><span class="hn-ct"><strong>Ser distribuidor</strong><small>Compra más barato para revender. Regístrate aquí.</small></span><span class="hn-ar">→</span></button></div>';
+        cat.parentNode.insertBefore(s, cat);
+      }
+    }
+    var lb = document.querySelector('.ld-banner .ld-actions');
+    if(lb && !document.getElementById('ld-dist')){ var d = document.createElement('button'); d.type = 'button'; d.className = 'ld-sec'; d.id = 'ld-dist'; d.textContent = 'Ser distribuidor'; d.onclick = csAbrirDist; lb.appendChild(d); }
+    var la = document.querySelector('.ld-hero .ld-actions');
+    if(la && !document.getElementById('ld-dist2')){ var d2 = document.createElement('button'); d2.type = 'button'; d2.className = 'ld-sec'; d2.id = 'ld-dist2'; d2.textContent = 'Ser distribuidor'; d2.onclick = csAbrirDist; la.appendChild(d2); }
+  }catch(e){ console.error('[csReducir]', e); }
+}
+(function(){
+  var tm = null; function dif(){ clearTimeout(tm); tm = setTimeout(csReducir, 30); }
+  function ini(){ csReducir(); try{ new MutationObserver(dif).observe(document.body, { childList:true, subtree:true }); }catch(e){} }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
+})();
+
+/* ═══════════════ PAUSA AUTOMÁTICA POR FALTA DE STOCK: Cajas, Fragmentos y Pases ═══════════════
+   Igual que los diamantes: si el proveedor no tiene stock (o el servidor marcó el producto sin stock),
+   la categoría se muestra "En pausa" y no se puede comprar. Vuelve sola en cuanto hay stock otra vez.
+   Nunca se muestra el nombre del proveedor. */
+function csPausaGrupo(k){
+  try{
+    var l = (CK.cat || []).filter(function(p){ return p.grupo === k && p.clave !== 'pase_oferta'; });
+    if(!l.length) return false;
+    if(k === 'pase' ? !CK.pstT : !CK.stockT) return false;   /* aún no sabemos: no se pausa */
+    return l.every(function(p){ return ckAgP(p); });
+  }catch(e){ return false; }
+}
+function csPaseSinStock(){ try{ return !!((CK.bl && (CK.bl.pase || CK.bl.pase_oferta)) || (CK.pst && CK.pst.ok && CK.pst.unidades != null && CK.pst.unidades < 1)); }catch(e){ return false; } }
+var CS_PAUSA_NOM = { pase:'Los Pases Booyah', caja:'Las Cajas de Fragmentos', fragmento:'Los Fragmentos de arma Evo' };
+(function(){
+  var _pl = ckPintarLista;
+  ckPintarLista = function(){
+    var r = _pl.apply(this, arguments);
+    try{
+      var c = ckEl('rg2-lista');
+      if(c && RG2.sel && csPausaGrupo(RG2.sel) && !c.querySelector('.cs-pausa'))
+        c.insertAdjacentHTML('afterbegin', '<div class="cs-pausa"><span class="cs-pi">🔧</span><div><b>' + CS_PAUSA_NOM[RG2.sel] + ' están en pausa</b><span>Sin stock por este momento. Se activan solos en cuanto se reponga; no se te cobra nada mientras tanto.</span></div></div>');
+      if(!RG2.sel) rg2Cats();
+    }catch(e){}
+    return r;
+  };
+  var _rc = rg2Cats;
+  rg2Cats = function(){
+    var r = _rc.apply(this, arguments);
+    try{ csReducir(); }catch(e){}
+    try{
+      [].forEach.call(document.querySelectorAll('#rg2-cats .rg2-cat[onclick]'), function(b){
+        var m = /rg2Abrir\('([a-z]+)'\)/.exec(b.getAttribute('onclick') || ''); if(!m || !CS_PAUSA_NOM[m[1]] || !csPausaGrupo(m[1])) return;
+        b.classList.add('cs-en-pausa'); var s = b.querySelector('small'); if(s) s.textContent = 'En pausa · Sin stock por este momento';
+      });
+    }catch(e){}
+    return r;
+  };
+  /* oferta del Pase en el Inicio */
+  function ofx(){
+    try{
+      var c = document.getElementById('ofx-boyaah'); if(!c || c.style.display === 'none') return;
+      var out = csPaseSinStock(); c.classList.toggle('cs-en-pausa', out);
+      var s = document.getElementById('ofx-sub'); if(!s) return;
+      if(out){ if(!s.getAttribute('data-orig')) s.setAttribute('data-orig', s.textContent); s.textContent = 'En pausa · Sin stock por este momento'; }
+      else if(s.getAttribute('data-orig')){ s.textContent = s.getAttribute('data-orig'); s.removeAttribute('data-orig'); }
+    }catch(e){}
+  }
+  var _oa = ofxAbrir;
+  ofxAbrir = function(){ if(csPaseSinStock()){ try{ showToast('Pases en pausa: sin stock por este momento'); }catch(e){} return; } return _oa.apply(this, arguments); };
+  var _op = ofxPintarCard;
+  ofxPintarCard = function(){ var r = _op.apply(this, arguments); ofx(); return r; };
+  function revisar(){ try{ ckPaseStock(function(){ ofx(); }); }catch(e){} }
+  setTimeout(revisar, 2500); setInterval(revisar, 120000);
+})();
