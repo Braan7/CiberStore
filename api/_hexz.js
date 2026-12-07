@@ -28,7 +28,7 @@ const SRV = {
 };
 const esHz = s => /^hz_/.test(String(s || ''));
 // cómo se reconoce cada producto en el catálogo del puente (nombre exacto de Hexz, región LATAM)
-const RX = { caja: /caja\s*evo/i, fragmento: /token\s*evo/i, pase: /^pase\s*booyah$/i };
+const RX = { caja: /caja\s*evo/i, fragmento: /token\s*evo/i, pase: /^pase\s*booyah(?!.*(premium|plus))/i };
 const ENV_ID = { caja: 'HEXZ_ID_CAJA', fragmento: 'HEXZ_ID_FRAG', pase: 'HEXZ_ID_PASE' };
 
 async function http(path, opts, ms){

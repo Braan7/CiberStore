@@ -490,7 +490,7 @@ module.exports = async function handler(req, res){
           likes: { ok: !!lk.ok, restantes: lk.ok ? lk.restantes : null, disponible: lk.ok ? (lk.restantes == null ? true : lk.restantes > 0) : null },
           craftland: { ok: !!cf.ok, disponible: cf.ok ? cf.disponible : null, unidades: cf.ok ? cf.unidades : null },
           pase: { ok: !!pj.ok, unidades: pj.ok ? pj.unidades : null, visibles: pj.ok ? pj.visibles : null, disponible: pj.ok && pj.unidades != null ? pj.unidades > 0 : null, ms: pj.ms == null ? null : pj.ms },
-          hexz: hx && hx.ok ? { ok: true, caja: hzPub(hx.caja), fragmento: hzPub(hx.fragmento), pase: hzPub(hx.pase) } : { ok: false },
+          hexz: hx && hx.ok ? { ok: true, caja: hzPub(hx.caja), fragmento: hzPub(hx.fragmento), pase: hzPub(hx.pase) } : { ok: false, code: (hx && hx.code) || 'error' },
           co: { caja: cof('caja'), fragmento: cof('fragmento') },
           precio_likes_2000: await lkPrecioPub(), precio_craftland: await clPrecioPub(),
           detalle: adm ? { likes: lk, craftland: cf, pase: pj, hexz: hx, co } : undefined, ts: Date.now() } };
