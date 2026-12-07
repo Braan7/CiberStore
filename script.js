@@ -22169,7 +22169,9 @@ function hzaPintar(){
   var h = '<div class="cta-top"><div><b>Servidor 2 · precios y stock</b><small>Pase Booyah, Cajas y Fragmentos · tipo de cambio $' + Number(r.tc).toFixed(2) + ' MXN por USD</small></div></div>';
   if(!r.configurado) h += '<div class="cta-err">Falta configurar en Vercel: HEXZ_BRIDGE_URL y HEXZ_BRIDGE_TOKEN (la dirección de tu puente y su BRIDGE_TOKEN).</div>';
   var sk = r.stock || {};
-  if(r.configurado && !sk.ok) h += '<div class="cta-err">No se pudo leer el catálogo del puente (' + ctaE(sk.code || 'error') + '). Revisa que el puente esté encendido y el token sea el correcto.</div>';
+  if(r.configurado && !sk.ok) h += '<div class="cta-err">' + (r.modo === 'directo'
+    ? ('No se pudo leer el catálogo de Hexz (' + ctaE(sk.code || 'error') + (sk.http ? ' · HTTP ' + ctaE(sk.http) : '') + '). ' + (sk.code === 'llave' ? 'Hexz rechazó HEXZ_API_KEY: revisa que esté completa y que la llave tenga el permiso catalog:read.' : 'Hexz no respondió bien; intenta de nuevo en un momento.'))
+    : ('Modo PUENTE (no se detecta HEXZ_API_KEY en Vercel): no se pudo leer el catálogo (' + ctaE(sk.code || 'error') + '). Crea HEXZ_API_KEY en Vercel y haz redeploy para conectar directo a Hexz.')) + '</div>';
   if(sk.ok){
     h += '<div style="font-size:.78rem;line-height:1.6;margin:.3rem 0 .6rem">' + [['pase','Pase Booyah'],['caja','Caja Evo'],['fragmento','Fragmentos (Token Evo)']].map(function(x){
       var i = sk[x[0]]; if(!i || !i.ok) return '<div>• ' + x[1] + ': <b style="color:#f5b43a">no encontrado en el puente</b> (pon HEXZ_ID_' + (x[0] === 'caja' ? 'CAJA' : x[0] === 'pase' ? 'PASE' : 'FRAG') + ' en Vercel)</div>';
