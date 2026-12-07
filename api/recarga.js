@@ -427,7 +427,12 @@ module.exports = async function handler(req, res){
       else if(extra) spec = { clave, q: 1, tope: EXTRA[extra].usd };
       else spec = { clave, q: REGALOS[reg][1], tope: REGALOS[reg][2] / TC / REGALOS[reg][1] };
       const pidH = String(b.player_id != null ? b.player_id : b.service_user_id || '').trim();
-      if(b.action === 'validar') return enviar(res, { success: false, error: 'No se pudo verificar' });   // Hexz no valida IDs: la tienda deja comprar "sin verificar"
+      if(b.action === 'validar'){
+        if(limite(ip, 'v', 30)) return enviar(res, { success: false, error: 'Demasiadas consultas, espera un momento' });
+        if(!/^\d{5,15}$/.test(pidH)) return enviar(res, { success: true, valido: false });
+        const vv = await HF.validar(clave, pidH).catch(() => null);   // con la API directa de Hexz se verifica el ID; si no, la tienda deja comprar "sin verificar"
+        return enviar(res, vv ? { success: true, valido: vv.valido, nombre: vv.nombre || '' } : { success: false, error: 'No se pudo verificar' });
+      }
       if(b.action !== 'comprar') return enviar(res, NO_HECHO('Acción desconocida', 'ENDPOINT_DISABLED'));
       if(!/^(0|false|off|no)$/i.test(String(process.env.CO_EXIGIR_VERSION || '1')) && !/^[a-f0-9]{10}$/.test(String(req.headers['x-cs-build'] || '')))
         return enviar(res, NO_HECHO('Tu versión de la tienda está desactualizada. Actualiza la página (recárgala) y vuelve a intentar. No se te cobró.', 'ENDPOINT_DISABLED'));
