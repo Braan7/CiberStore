@@ -22142,7 +22142,7 @@ var CTA_G = { pase:'Pase Booyah', caja:'Cajas de fragmentos', fragmento:'Fragmen
 function ctaCargar(){
   var s = document.getElementById('adms-productos'); if(!s) return;
   if(!document.getElementById('cta-body')) s.innerHTML = '<div class="adm-card-title">Productos y precios</div><div class="cta-nota">Cambia el precio de cualquier producto de la tienda con saldo. Aplica a las compras nuevas; los pedidos anteriores conservan su precio. Los diamantes normales se editan en la pestaña “Precios de diamantes”.</div><div id="cta-body" class="cta-v">Cargando…</div>';
-  try{ hzaCargar(); }catch(e){}
+  /* Hexz retirado: la tarjeta de Servidor 2 ya no se muestra */
   ctaApi('admin_catalogo').then(function(r){
     var b = document.getElementById('cta-body'); if(!b) return;
     if(!r || !r.ok){ b.innerHTML = '<div class="cta-err">' + ctaE((r && r.message) || 'No se pudo cargar') + '</div>'; return; }
@@ -22593,7 +22593,7 @@ function psvCancelar(id){
 /* ═══════════════ CATÁLOGO REDUCIDO + SER DISTRIBUIDOR ═══════════════
    Se venden solo: Diamantes por ID (ilimitados y 1 vez por ID), Cajas, Fragmentos, Pases y Nick color Craftland.
    Lo demás queda oculto (no se borra): para reactivar un producto, quítalo de CS_BLOQ. */
-var CS_BLOQ = ['recargas','giftcards','likes','likes2k','likescred','clanes','tarjetas','niveles','cuentas','pubg','deltaforce','honor','honorcuenta','archivos','biolarga','codigos','actas','boyaah','pines'];
+var CS_BLOQ = ['recargas','giftcards','clanes','tarjetas','niveles','cuentas','pubg','deltaforce','honor','honorcuenta','archivos','biolarga','codigos','actas','boyaah','pines'];
 var CS_DIST_URL = 'https://recargasciberstore.cafirexos.app/registro';
 function csBloqueada(id){ return CS_BLOQ.indexOf(id) >= 0; }
 (function(){
@@ -22716,4 +22716,73 @@ var CS_PAUSA_NOM = { pase:'Los Pases Booyah', caja:'Las Cajas de Fragmentos', fr
   ofxPintarCard = function(){ var r = _op.apply(this, arguments); ofx(); return r; };
   function revisar(){ try{ ckPaseStock(function(){ ofx(); }); }catch(e){} }
   setTimeout(revisar, 2500); setInterval(revisar, 120000);
+})();
+
+/* ═══════════ MENÚ HAMBURGUESA · ORDEN NUEVO (7 dic) ═══════════
+   Panel principal · Juegos y recargas (Free Fire: Diamantes, Regalos por correo, Craftland, Likes) · Mi cuenta · Comunidad y ayuda · Negocios.
+   Se quitan del menú (las páginas siguen existiendo): Todos los servicios, Transferir saldo y Retirar fondos.
+   Todo se reubica con los mismos botones y ids; nada de la tienda cambia. */
+(function(){
+  var T0 = Date.now(), listo = false;
+  function g(id){ return document.getElementById(id); }
+  function ocultar(e){ if(e) e.style.setProperty('display', 'none', 'important'); }
+  function clonIco(id, def){ var e = g(id), i = e && e.querySelector('.nav-ico'); return i ? i.innerHTML : def; }
+  function nuevo(id, titulo, sub, ico, fn){
+    var d = g(id); if(d) return d;
+    d = document.createElement('div'); d.className = 'nav-item'; d.id = id; d.onclick = fn;
+    d.innerHTML = '<div class="nav-ico">' + ico + '</div>'; sbxItem(d, sub); d.querySelector('.sbx-t b').textContent = titulo; return d;
+  }
+  function titular(id, titulo, sub){ var e = g(id); if(!e) return null; var t = e.querySelector('.sbx-t b'); if(t){ t.textContent = titulo; var s = e.querySelector('.sbx-t small'); if(sub != null){ if(s) s.textContent = sub; else if(sub){ var m = document.createElement('small'); m.textContent = sub; e.querySelector('.sbx-t').appendChild(m); } } } return e; }
+  function grupo(id, titulo, hijos){
+    var box = document.createElement('div'); box.className = 'sbx-g'; box.id = 'sbx-g-' + id;
+    box.innerHTML = '<button type="button" class="sbx-gh" onclick="sbxToggle(\'' + id + '\')"><span>' + titulo + '</span><i>&#9662;</i></button><div class="sbx-gb"></div>';
+    var body = box.querySelector('.sbx-gb');
+    hijos.forEach(function(h){ if(!h) return; if(typeof h === 'string'){ var l = document.createElement('div'); l.className = 'sbx-sub'; l.textContent = h; body.appendChild(l); } else body.appendChild(h); });
+    return box;
+  }
+  function reorganizar(){
+    var sb = g('sidebar'), nav = sb && sb.querySelector('.sb-nav'), home = g('ni-home');
+    if(!nav || !home || !SBX.hecho || !home.classList.contains('sbx-main')) return false;
+    if(!(g('ni-dist') && g('ni-chat')) && Date.now() - T0 < 5000) return false;   // se espera a que los demás módulos monten sus botones
+    if(!g('sbx-css2')){ var st = document.createElement('style'); st.id = 'sbx-css2'; st.textContent = '.sbx-sub{padding:.55rem .5rem .15rem;color:#ffb43a;font-size:.68rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase}'; document.head.appendChild(st); }
+    var ico = {
+      dia: clonIco('ni-freefire', '&#128142;'), reg: clonIco('ni-giftcards', '&#127873;'),
+      inv: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>'
+    };
+    // botones nuevos
+    var dia = nuevo('ni-diamantes', 'Diamantes', 'Ilimitados y una vez por ID', ico.dia, function(){ goPage('diamantes'); });
+    var reg = nuevo('ni-regalos', 'Regalos por correo', 'Pases, cajas, fragmentos, tarjetas y niveles', ico.reg, function(){ goPage('regalos'); });
+    var inv = nuevo('ni-inversionista', 'Quiero ser inversionista', 'Invierte con CiberStore', ico.inv, function(){
+      try{ closeSB(); }catch(e){}
+      var wa = (typeof WA !== 'undefined' && WA) ? WA : '573158844459';
+      window.open('https://wa.me/' + String(wa).replace(/\D/g, '') + '?text=' + encodeURIComponent('Hola, quiero ser inversionista en CiberStore'), '_blank', 'noopener');
+    });
+    titular('ni-craftland', 'Craftland', 'Nick color'); titular('ni-likes', 'Likes', 'Likes para tu cuenta'); titular('ni-likescred', 'Likes 2K · Créditos', 'Compra y usa tus créditos');
+    titular('ni-perfil', 'Mi perfil', 'Datos y nivel Prime'); titular('ni-saldo', 'Recargar saldo', 'Agrega saldo'); titular('ni-miscompras', 'Mis compras', 'Pedidos y seguimiento'); titular('ni-referidos', 'Programa de referidos', 'Gana invitando');
+    titular('ni-api', 'API de revendedores', 'Vende con tu llave'); titular('ni-dist', 'Ser distribuidor', 'Compra más barato para revender');
+    titular('ni-estado', 'Estado del servidor', 'Todo en tiempo real'); titular('ni-faq', 'FAQ y ayuda', 'Preguntas frecuentes');
+    titular('ni-chat', 'Chat global', 'Conversa con otros usuarios');
+    // lo que ya no va en el menú
+    ['ni-servicios', 'ni-transferir', 'ni-retirar', 'ni-freefire', 'ni-cuentas', 'ni-recargas', 'ni-giftcards', 'ni-tarjetas', 'ni-niveles', 'ni-clanes'].forEach(function(id){ var e = g(id); if(e){ e.setAttribute('data-cs-oculto', '1'); ocultar(e); } });
+    var soc = nav.querySelector('.sbx-soc');
+    var fila = []; if(soc) fila.push(soc);
+    var nuevos = [
+      home,
+      grupo('juegos', 'Juegos y recargas', ['Free Fire', dia, reg, g('ni-craftland'), g('ni-likes'), g('ni-likescred')]),
+      grupo('cuenta', 'Mi cuenta', [g('ni-perfil'), g('ni-saldo'), g('ni-miscompras'), g('ni-referidos')]),
+      grupo('ayuda', 'Comunidad y ayuda', [g('ni-ranking'), g('ni-chat'), g('ni-soporte'), g('ni-discord'), g('ni-faq'), g('ni-estado'), g('ni-creadores'), g('ni-sobre')].concat(fila)),
+      grupo('negocios', 'Negocios', [g('ni-api'), g('ni-dist'), inv])
+    ];
+    // los grupos viejos y los ítems sueltos que sobren salen del menú (los ocultos se quedan guardados al final)
+    var guardar = document.createElement('div'); guardar.style.display = 'none'; guardar.id = 'sbx-guardado';
+    Array.prototype.slice.call(nav.children).forEach(function(c){ if(nuevos.indexOf(c) < 0) guardar.appendChild(c); });
+    nuevos.forEach(function(n){ nav.appendChild(n); }); nav.appendChild(guardar);
+    // los grupos viejos estaban guardando botones: ya se movieron; se borran los grupos vacíos
+    Array.prototype.slice.call(guardar.querySelectorAll('.sbx-g')).forEach(function(x){ if(!x.querySelector('.nav-item')) x.parentNode.removeChild(x); });
+    var act = null; document.querySelectorAll('#sidebar .nav-item.active').forEach(function(n){ act = n.id; });
+    if(!Array.isArray(SBX.abiertos) || SBX.abiertos.indexOf('juegos') < 0 && !sbxLeer()) SBX.abiertos = ['juegos'];
+    nuevos.forEach(function(n){ if(n.classList && n.classList.contains('sbx-g')){ var id = n.id.replace('sbx-g-', ''); if(SBX.abiertos.indexOf(id) >= 0 || (act && n.querySelector('#' + act))) n.classList.add('open'); } });
+    return true;
+  }
+  var iv = setInterval(function(){ try{ if(!listo && reorganizar()){ listo = true; clearInterval(iv); } }catch(e){ console.error('[menu]', e); } }, 400);
 })();
