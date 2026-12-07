@@ -119,7 +119,7 @@ async function catalogo(forzar){
   if(!forzar && g && Date.now() - g.t < 30000) return g.v;
   if(DIRECTO()){
     let rd; try{ rd = await hx('/catalog?q=' + encodeURIComponent('free fire') + '&limit=1000&out_of_stock=show', null, 15000); }catch(e){ return { ok: false, code: 'proveedor' }; }
-    if(rd.status === 401 || rd.status === 403) return { ok: false, code: 'llave' };
+    if(rd.status === 401 || rd.status === 403) return { ok: false, code: 'llave', http: rd.status, motivo: String(rd.json && rd.json.error && rd.json.error.code || '').slice(0, 40) };
     if(rd.status !== 200 || !rd.json || !Array.isArray(rd.json.items)) return { ok: false, code: 'proveedor', http: rd.status };
     // se traduce al formato interno (el mismo del puente)
     const items = rd.json.items.map(i => ({ id: i.product_id, nombre: i.name, region: i.region, precio: i.price, min: i.min_quantity || 1, max: i.max_quantity || 1,
