@@ -77,7 +77,7 @@ module.exports = async function handler(req, res){
         // formato anterior (solo diamantes) para lo que ya usa tu panel y catalogo-co.html
         const paquetes = C.PRODUCTOS.filter(p => p.grupo === 'diamantes').map(p => { const d = det[p.clave]; return { diamantes: p.num, estado: d.estado, via: d.via, ref: p.refUsd, product_id: d.item ? d.item.product_id : null, nombre: d.item ? d.item.name : null, sku: d.item ? d.item.sku : null, precio: d.precioUsd, in_stock: d.item ? d.item.in_stock : null }; });
         return enviar(res, 200, { ok: true, tolerancia: C.TOL, tc: C.TC, paquetes, productos: todos,
-          candidatos: c.items.filter(it => /free\s*fire/i.test((it.product_family_name || '') + ' ' + (it.name || ''))).slice(0, 120).map(lim) });
+          candidatos: c.items.filter(it => /free\s*fire/i.test((it.product_family_name || '') + ' ' + (it.name || ''))).slice(0, 500).map(lim) });
       }
       case 'auditar': {
         const lista = Array.isArray(b.productos) ? b.productos.slice(0, 300) : [];

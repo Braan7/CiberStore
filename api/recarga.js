@@ -100,7 +100,7 @@ function norm(txt){ return String(txt || '').replace(/(\d)[.,](?=\d{3}(?!\d))/g,
 function tieneNum(txt, n){ return new RegExp('(?<![0-9])' + n + '(?![0-9])').test(norm(txt)); }
 function esFFLatam(it){
   if(!/free\s*fire/i.test((it.product_family_name || '') + ' ' + (it.name || ''))) return false;
-  const rx = process.env.CO_REGION_REGEX ? new RegExp(process.env.CO_REGION_REGEX, 'i') : /lat|latam|latin/i;
+  const rx = process.env.CO_REGION_REGEX ? new RegExp(process.env.CO_REGION_REGEX, 'i') : /lat|latam|latin|\bsur\b|south|\bsac\b/i;
   return rx.test((it.region || '') + ' ' + (it.market || '') + ' ' + (it.name || ''));
 }
 function detectar(items, d){
@@ -186,10 +186,19 @@ function buscarRegalo(items, k){
   const tipo = REGALOS[k][0], n = REGALOS[k][1];
   if(fijo[k]) return items.find(x => x.product_id === fijo[k]) || null;
   const ac = items.filter(x => { const t = sinAcentos((x.name || '') + ' ' + (x.sku || '')).replace(/(\d)[.,](?=\d{3}(?!\d))/g, '$1');
-    const lat = /lat|latam|latin/i.test((x.region || '') + ' ' + (x.name || ''));
+    const lat = /lat|latam|latin|\bsur\b|south|\bsac\b/i.test((x.region || '') + ' ' + (x.name || ''));
     const ty = tipo === 'caja' ? /(caja|box|crate)/.test(t) && /fragment/.test(t) && !/arma|weapon/.test(t) : /fragment/.test(t) && /(arma|weapon)/.test(t);
     const tn = sinAcentos(x.name || '').replace(/(\d)[.,](?=\d{3}(?!\d))/g, '$1'); return lat && ty && tieneNum(tn, n) && !tieneNum(tn, n * 10); });
-  return ac.length === 1 ? ac[0] : null;
+  if(ac.length === 1) return ac[0];
+  // Central One ya separa por región (Norte / Sur): la tienda vende a Latinoamérica = Sur (SAC). Si hay varias, se elige la del Sur; la del Norte (US/NA) nunca.
+  if(ac.length > 1){
+    const txt = x => sinAcentos((x.name || '') + ' ' + (x.sku || '') + ' ' + (x.region || ''));
+    const sur = ac.filter(x => /(\bsur\b|south|\bsac\b|sudamerica)/.test(txt(x)) && !/(norte|north)/.test(txt(x)));
+    if(sur.length === 1) return sur[0];
+    const sinNorte = ac.filter(x => !/(norte|north|\bus\b|\bna\b|usa|estados unidos)/.test(txt(x)));
+    if(sinNorte.length === 1) return sinNorte[0];
+  }
+  return null;
 }
 function stockRegalos(items){
   const out = {};
@@ -567,3 +576,4 @@ function inventario(items){
   return { diamantes, cajas, fragmentos, muestra };
 }
 module.exports.inventario = inventario;
+module.exports.buscarRegalo = buscarRegalo;
