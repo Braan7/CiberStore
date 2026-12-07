@@ -27,6 +27,7 @@ const LJ = require('./_lojaff.js');   // Lojaff: envío automático del Pase Boo
 const P2 = require('./_pase2.js');    // Proveedor 2 (respaldo) del Pase Booyah: si el primero falla definitivamente, el pedido se manda por aquí
 const AV1 = require('./_api_v1.js');   // API de revendedores (/api/v1/*)
 const CRAFT = require('./_craft.js');   // Craftland · Nick color (llave: CRAFT_API_KEY)
+const HZ = require('./_hexz.js');   // Servidor 2 (Hexz, vía el puente) de Pase Booyah, Cajas y Fragmentos
 
 function enviar(res, body, status){ res.statusCode = status || 200; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(body)); }
 function ipDe(req){ return String((req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || 'x')).split(',')[0].trim(); }
@@ -164,11 +165,13 @@ async function agotadoQuitar(srv){
   mem.t = 0;
 }
 const agotadoVigente = (m, srv) => !!(srv && m && m[srv] && m[srv].hasta > Date.now());
+// srv de un producto del catálogo: los del Servidor 2 (hz_*) usan su clave como srv
+const srvDe = x => (x && (x.srv || (HZ.esHz(x.clave) ? x.clave : null))) || null;
 // clave del catálogo → true, para los productos cuyo proveedor está marcado sin stock
 async function agotadoClaves(){
   const m = await agotadoMapa(); if(!Object.keys(m).some(k => agotadoVigente(m, k))) return {};
   const kc = await leerCatalogo().catch(() => ({ productos: [] })), o = {};
-  (kc.productos || []).forEach(x => { if(agotadoVigente(m, x.srv)) o[x.clave] = true; });
+  (kc.productos || []).forEach(x => { if(agotadoVigente(m, srvDe(x))) o[x.clave] = true; });
   return o;
 }
 async function cargarOrdenes(filtro, extra){
@@ -225,6 +228,8 @@ async function paseStock(directo){
   return { ok: true, unidades: (ua == null || ub == null) ? null : ua + ub, visibles: (a.ok && ua != null ? ua : 0) + (b.ok && ub != null ? ub : 0), precio: a.ok ? a.precio : null, saldo: a.ok ? a.saldo : null, a, b, ms: Date.now() - t0 };
 }
 function llamarProveedor(body, req){
+  // Servidor 2 (Hexz vía puente): productos hz_*, pedidos HZ-<ref>
+  if(body && (HZ.esHz(body.producto) || /^HZ-/.test(String(body.order_id || '')))) return HZ.proxy(body);
   // Lojaff (Pase Booyah): su producto es lj_pase; el proveedor no tiene idempotencia ni consulta de estado
   if(body && /^lj_/.test(String(body.producto || ''))) return paseEnviar(body);
   // Craftland (Lunexis) usa otro proveedor: sus productos empiezan con cl_ y sus pedidos se guardan como CL-<código>
@@ -261,6 +266,33 @@ function rolLlave(){ const k = String(cfg().key || ''); try{ return JSON.parse(B
 const hostBd = () => { try{ return new URL(cfg().url).host; }catch(e){ return '?'; } };
 const COLS_CAT = 'clave,nombre,grupo,precio,mayoreo_min,mayoreo_precio,max_cant,img,detalle,entrega';
 // Lee el catálogo real. Si la tabla existe pero está vacía, la llena con los productos integrados (una sola vez, sin pisar nada).
+// ── Servidor 2 (Hexz): configuración de precios (+% sobre el precio de distribuidor) y sincronización con la tabla catalogo_checkout ──
+//    Se guarda en estado_config (clave "hexz_cfg"): { markup: 10, auto: true, t: última sincronización }
+async function hzCfg(){
+  try{ const r = await rest('estado_config?clave=eq.hexz_cfg&select=valor'); const v = Array.isArray(r.json) && r.json[0] ? JSON.parse(r.json[0].valor) : {}; return { markup: isFinite(Number(v.markup)) && v.markup !== null ? Number(v.markup) : 10, auto: v.auto !== false, t: Number(v.t) || 0 }; }
+  catch(e){ return { markup: 10, auto: true, t: 0 }; }
+}
+async function hzCfgGuardar(c){ return rest('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J([{ clave: 'hexz_cfg', valor: J(c), actualizada: new Date().toISOString() }]) }); }
+const hzPub = r => (r && r.ok) ? { ok: true, total: r.total, sac: r.sac, us: r.us, disponible: !!r.disponible, max: r.max } : { ok: false };
+// Pone en cada producto hz_* el precio de distribuidor × (1 + markup %) × cantidad × tipo de cambio. Si el paquete no cabe en el máximo del proveedor, lo desactiva.
+async function hzSync(){
+  if(!HZ.configurado()) return { ok: false, code: 'sin_configurar' };
+  const cfg = await hzCfg(), sk = await HZ.stock(true); if(!sk.ok) return { ok: false, code: sk.code || 'proveedor' };
+  const rr = await rest('catalogo_checkout?clave=like.hz_*&select=clave,precio,activo');
+  if(rr.status >= 400 || !Array.isArray(rr.json)) return { ok: false, code: 'db', message: 'No se pudo leer el catálogo (¿corriste hexz_proveedor.sql?)' };
+  const cambios = [];
+  for(const row of rr.json){
+    const sp = HZ.SRV[row.clave]; if(!sp) continue;
+    const r = sk[sp[0]]; if(!r || !r.ok || !(r.precio_usd > 0)) continue;
+    const cabe = sp[1] >= r.min && sp[1] <= r.max, nuevo = HZ.precioMxn(r.precio_usd, sp[1], cfg.markup), patch = {};
+    if(cabe && Math.abs(nuevo - Number(row.precio)) >= 0.005) patch.precio = nuevo;
+    if(!cabe && row.activo) patch.activo = false;
+    if(Object.keys(patch).length){ const w = await rest('catalogo_checkout?clave=eq.' + encodeURIComponent(row.clave), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J(patch) }); if(w.status < 400) cambios.push(Object.assign({ clave: row.clave, antes: Number(row.precio) }, patch)); }
+  }
+  cfg.t = Date.now(); await hzCfgGuardar(cfg).catch(() => {});
+  try{ delete global.__stk; }catch(e){}
+  return { ok: true, cambios, markup: cfg.markup };
+}
 async function leerCatalogo(){
   let r = await rest('catalogo_checkout?activo=eq.true&order=orden.asc&select=' + COLS_CAT);
   if(r.status < 400 && Array.isArray(r.json) && !r.json.length){
@@ -449,13 +481,19 @@ module.exports = async function handler(req, res){
       if(adm && !S.verificar(b.token)) return enviar(res, { ok: false, code: 'sesion_invalida', message: 'Tu sesión del panel venció. Entra de nuevo.' }, 401);
       if(!adm && limite('stk|' + ip, 40, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento.' }, 429);
       if(!global.__stk || Date.now() - global.__stk.t > (adm ? 8000 : 45000) || global.__stk.adm !== adm){
-        const tj = Date.now(), [lk, cf, pj] = await Promise.all([LK.creditos().catch(() => ({ ok: false })), CRAFT.stockInfo().catch(() => ({ ok: false })), paseStock(!!process.env.LOJAFF_API_KEY).catch(() => ({ ok: false, ms: Date.now() - tj }))]);
+        const tj = Date.now(), [lk, cf, pj, hx, co] = await Promise.all([LK.creditos().catch(() => ({ ok: false })), CRAFT.stockInfo().catch(() => ({ ok: false })), paseStock(!!process.env.LOJAFF_API_KEY).catch(() => ({ ok: false, ms: Date.now() - tj })), HZ.stock().catch(() => ({ ok: false })), llamarProveedor({ action: 'stock_regalos' }, req).catch(() => ({ ok: false }))]);
+        // Servidor 2: precios automáticos (como máximo cada 10 min y solo si "auto" está activo)
+        try{ if(HZ.configurado() && Date.now() - (global.__hzSyncT || 0) > 600000){ global.__hzSyncT = Date.now(); const hc = await hzCfg(); if(hc.auto) await hzSync().catch(() => {}); } }catch(e){}
+        // Servidor 1 de cajas y fragmentos: total y disponibilidad (del proveedor actual)
+        const cof = g => { if(!co || !co.ok || !co.stock) return { ok: false }; const ks = Object.keys(co.stock).filter(k => k.indexOf(g === 'caja' ? 'cj' : 'fa') === 0), v = ks.map(k => co.stock[k]); const t = co.total ? co.total[g] : null; return { ok: !!v.length, total: t == null ? null : Number(t), disponible: v.some(x => x === 'ok'), todos: v.every(x => x === 'ok') }; };
         global.__stk = { t: Date.now(), adm, v: { ok: true,
           likes: { ok: !!lk.ok, restantes: lk.ok ? lk.restantes : null, disponible: lk.ok ? (lk.restantes == null ? true : lk.restantes > 0) : null },
           craftland: { ok: !!cf.ok, disponible: cf.ok ? cf.disponible : null, unidades: cf.ok ? cf.unidades : null },
           pase: { ok: !!pj.ok, unidades: pj.ok ? pj.unidades : null, visibles: pj.ok ? pj.visibles : null, disponible: pj.ok && pj.unidades != null ? pj.unidades > 0 : null, ms: pj.ms == null ? null : pj.ms },
+          hexz: hx && hx.ok ? { ok: true, caja: hzPub(hx.caja), fragmento: hzPub(hx.fragmento), pase: hzPub(hx.pase) } : { ok: false },
+          co: { caja: cof('caja'), fragmento: cof('fragmento') },
           precio_likes_2000: await lkPrecioPub(), precio_craftland: await clPrecioPub(),
-          detalle: adm ? { likes: lk, craftland: cf, pase: pj } : undefined, ts: Date.now() } };
+          detalle: adm ? { likes: lk, craftland: cf, pase: pj, hexz: hx, co } : undefined, ts: Date.now() } };
       }
       const vb = Object.assign({}, global.__stk.v), bl = await agotadoClaves().catch(() => ({}));
       vb.bloqueados = bl; if(bl.pase || bl.pase_oferta) vb.pase = Object.assign({}, vb.pase, { ok: true, unidades: 0, visibles: 0, disponible: false });
@@ -514,6 +552,20 @@ module.exports = async function handler(req, res){
         }catch(e){ out.stock = null; }
         try{ const m = await agotadoMapa(true), kc = await leerCatalogo().catch(() => ({ productos: [] })); out.agotados = Object.keys(m).filter(k => agotadoVigente(m, k)).map(k => ({ srv: k, nombre: ((kc.productos || []).filter(x => x.srv === k).map(x => x.nombre)[0]) || k, hasta: m[k].hasta, motivo: m[k].motivo || '' })); }catch(e){ out.agotados = []; }
         return enviar(res, out);
+      }
+      if(a === 'admin_hexz'){
+        if(limite('hz|' + adm, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
+        const acc = String(b.accion || 'ver'); let cfg = await hzCfg(), sync = null;
+        if(acc === 'guardar'){
+          const mk = Number(b.markup); if(!(isFinite(mk) && mk >= 0 && mk <= 300)) return enviar(res, { ok: false, code: 'solicitud', message: 'El porcentaje debe estar entre 0 y 300' });
+          cfg.markup = Math.round(mk * 100) / 100; if(b.auto !== undefined) cfg.auto = b.auto === true || b.auto === 'true';
+          await hzCfgGuardar(cfg);
+        }
+        if(acc === 'sincronizar' || (acc === 'guardar' && cfg.auto)) sync = await hzSync();
+        cfg = await hzCfg();
+        const sk = HZ.configurado() ? await HZ.stock(true).catch(() => ({ ok: false })) : { ok: false, code: 'sin_configurar' };
+        const rr = await rest('catalogo_checkout?clave=like.hz_*&order=orden.asc&select=clave,nombre,precio,activo');
+        return enviar(res, { ok: true, configurado: HZ.configurado(), cfg, tc: HZ.TC(), stock: sk, sync, productos: Array.isArray(rr.json) ? rr.json.map(x => ({ clave: x.clave, nombre: x.nombre, precio: Number(x.precio), activo: x.activo })) : [] });
       }
       if(a === 'admin_agotado_reabrir'){
         const srv = String(b.srv || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); if(!srv) return enviar(res, { ok: false, code: 'solicitud', message: 'Producto inválido' });
@@ -1043,7 +1095,7 @@ module.exports = async function handler(req, res){
       {
         const m0 = await agotadoMapa();
         if(Object.keys(m0).some(k => agotadoVigente(m0, k))){
-          const kc0 = await leerCatalogo().catch(() => ({ productos: [] })), mal = lim.map(x => (kc0.productos || []).find(y => y.clave === x.clave)).filter(c => c && agotadoVigente(m0, c.srv));
+          const kc0 = await leerCatalogo().catch(() => ({ productos: [] })), mal = lim.map(x => (kc0.productos || []).find(y => y.clave === x.clave)).filter(c => c && agotadoVigente(m0, srvDe(c)));
           if(mal.length){
             const rep0 = await rest('ordenes_saldo?idem=eq.' + encodeURIComponent(idem) + '&select=id&limit=1');
             if(!(Array.isArray(rep0.json) && rep0.json.length)) return enviar(res, { ok: false, code: 'sin_stock', message: (mal[0].grupo === 'pase' ? 'Los pases' : mal[0].nombre) + ' están sin stock por ahora. Intenta más tarde: no se te cobró.' }, 409);
@@ -1052,7 +1104,7 @@ module.exports = async function handler(req, res){
       }
       // Pase Booyah automático (Lojaff): mensaje personalizado + stock según la billetera del proveedor (así no se cobra algo que no se puede enviar)
       {
-        const kc = await leerCatalogo().catch(() => ({ productos: [] })), esPase = x => { const c = (kc.productos || []).find(y => y.clave === x.clave); return !!c && c.grupo === 'pase' && c.entrega === 'auto'; };
+        const kc = await leerCatalogo().catch(() => ({ productos: [] })), esPase = x => { const c = (kc.productos || []).find(y => y.clave === x.clave); return !!c && c.grupo === 'pase' && c.entrega === 'auto' && !HZ.esHz(x.clave); };
         const ps = lim.filter(esPase);
         if(ps.length){
           const msj = LJ.limpiarMensaje(b.mensaje);
@@ -1062,6 +1114,24 @@ module.exports = async function handler(req, res){
             const sd = await paseStock();
             if(!sd.ok) return enviar(res, { ok: false, code: 'proveedor', message: sd.code === 'sin_configurar' ? 'El envío automático del pase aún no está activado.' : 'No pudimos comprobar el stock de pases. Intenta en unos minutos: no se te cobró.' }, 503);
             if(sd.unidades != null && sd.unidades < ps.length) return enviar(res, { ok: false, code: 'sin_stock', message: sd.unidades < 1 ? 'Los pases están agotados por ahora. Intenta más tarde: no se te cobró.' : 'Solo hay ' + sd.unidades + ' pases disponibles ahora. Baja la cantidad: no se te cobró.' }, 409);
+          }
+        }
+      }
+      // Servidor 2 (Hexz): se comprueba stock y que el paquete se pueda enviar ANTES de cobrar
+      {
+        const hzs = lim.filter(x => HZ.esHz(x.clave));
+        if(hzs.length){
+          const rep = await rest('ordenes_saldo?idem=eq.' + encodeURIComponent(idem) + '&select=id&limit=1');
+          if(!(Array.isArray(rep.json) && rep.json.length)){   // un reintento de un pedido ya hecho no se vuelve a validar
+            if(hzs.length !== lim.length) return enviar(res, { ok: false, code: 'solicitud', message: 'Los productos del Servidor 2 se compran aparte de los demás.' });
+            const sk = await HZ.stock(true);
+            if(!sk.ok) return enviar(res, { ok: false, code: 'proveedor', message: sk.code === 'sin_configurar' ? 'El Servidor 2 aún no está activado.' : 'No pudimos comprobar el stock del Servidor 2. Intenta en unos minutos: no se te cobró.' }, 503);
+            const need = {}; hzs.forEach(x => { const sp = HZ.SRV[x.clave]; if(sp){ need[sp[0]] = (need[sp[0]] || 0) + sp[1]; } });
+            for(const t of Object.keys(need)){
+              const r = sk[t];
+              if(!r || !r.ok || !r.disponible) return enviar(res, { ok: false, code: 'sin_stock', message: 'Sin stock en el Servidor 2 por este momento. Prueba con el Servidor 1: no se te cobró.' }, 409);
+              if(r.total != null && r.total < need[t]) return enviar(res, { ok: false, code: 'sin_stock', message: 'Solo hay ' + r.total + ' disponibles en el Servidor 2. Baja la cantidad o usa el Servidor 1: no se te cobró.' }, 409);
+            }
           }
         }
       }
@@ -1113,7 +1183,7 @@ module.exports = async function handler(req, res){
         // Craftland no tiene llave de idempotencia: si un intento anterior se cortó, NO se vuelve a pedir (podría duplicarse): se manda a verificar a mano
         let intentosCl = 1; if(/^(cl|lj)_/.test(String(item.srv || ''))){ const ri2 = await rest('ordenes_saldo_items?id=eq.' + item.id + '&select=intentos'); intentosCl = Number(Array.isArray(ri2.json) && ri2.json[0] ? ri2.json[0].intentos : 1) || 1; }
         const pr = intentosCl > 1 ? { success: false, code: 'PROVIDER_ERROR', error: 'Un intento anterior se cortó: revisa en el panel del proveedor (' + (/^lj_/.test(String(item.srv || '')) ? 'Lojaff' : 'Craftland') + ') si el pedido del ID ' + item.ff_id + ' ya existe antes de repetirlo (reembolsa si no existe)' }
-          : await llamarProveedor({ action: 'comprar', producto: item.srv, player_id: item.ff_id, client_name: p.username, idempotency_key: llave, mensaje: /^lj_/.test(String(item.srv || '')) ? await (async () => { try{ const rm = await rest('ordenes_saldo_items?id=eq.' + item.id + '&select=mensaje'); return Array.isArray(rm.json) && rm.json[0] ? rm.json[0].mensaje || '' : ''; }catch(e){ return ''; } })() : undefined }, req);
+          : await llamarProveedor({ action: 'comprar', producto: item.srv, player_id: item.ff_id, client_name: p.username, idempotency_key: llave, precio_mxn: HZ.esHz(item.srv) ? Number(item.precio) : undefined, mensaje: /^lj_/.test(String(item.srv || '')) ? await (async () => { try{ const rm = await rest('ordenes_saldo_items?id=eq.' + item.id + '&select=mensaje'); return Array.isArray(rm.json) && rm.json[0] ? rm.json[0].mensaje || '' : ''; }catch(e){ return ''; } })() : undefined }, req);
         if(/^lj_/.test(String(item.srv || ''))){   // avisos del proveedor del Pase: llave mala, billetera vacía o saldo bajo
           if(pr && pr.success && pr.respaldo && pr.p1 && (!global.__p2Av || Date.now() - global.__p2Av > 600000)){ global.__p2Av = Date.now(); telegram('🔁 <b>Pase Booyah · entregó el RESPALDO</b>\nEl proveedor principal falló (' + esc(String(pr.p1.error || '').slice(0, 120)) + ') y el pedido OS' + oid + ' salió por el proveedor 2. Revisa el principal.'); }
           if(pr && (pr.http === 401 || pr.http === 402)){ global.__ljAv = global.__ljAv || {}; if(!global.__ljAv[pr.http] || Date.now() - global.__ljAv[pr.http] > 600000){ global.__ljAv[pr.http] = Date.now(); telegram('🚨 <b>LOJAFF · ' + (pr.http === 401 ? 'llave API inválida' : 'SIN SALDO en la billetera') + '</b>\nLos pases se están reembolsando a los clientes. ' + (pr.http === 402 ? 'Recarga tu billetera en lojaff.com.' : 'Revisa LOJAFF_API_KEY en Vercel.') + '\n❗ ' + esc(pr.error || '')); } }
@@ -1155,13 +1225,13 @@ module.exports = async function handler(req, res){
       const oid = Number(b.orden_id); if(!(oid > 0)) return enviar(res, { ok: false, code: 'solicitud', message: 'Pedido inválido' });
       const ro = await rest('ordenes_saldo?id=eq.' + oid + '&user_id=eq.' + encodeURIComponent(uid) + '&select=id'); if(!(Array.isArray(ro.json) && ro.json.length)) return enviar(res, { ok: false, code: 'no_existe', message: 'No encontramos ese pedido' }, 404);
       if(limite('r|' + uid, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
-      const ri = await rest('ordenes_saldo_items?orden_id=eq.' + oid + '&estado=in.(enviada,verificar)&select=id,estado,grupo,proveedor,pedido_id,nombre,ff_id'); const its = Array.isArray(ri.json) ? ri.json : [];
+      const ri = await rest('ordenes_saldo_items?orden_id=eq.' + oid + '&estado=in.(enviada,verificar)&select=id,estado,grupo,proveedor,pedido_id,nombre,ff_id,srv'); const its = Array.isArray(ri.json) ? ri.json : [];
       let consultadas = 0, cambios = 0;
       for(const i of its){
         let oidp = i.proveedor && i.proveedor.order_id;
         if(!oidp && i.estado === 'verificar' && i.grupo !== 'craftland'){
           // Unidad "en verificación" (se cortó la espera): se busca el pedido en el proveedor por su clave
-          const bu = await llamarProveedor({ action: 'buscar', client_name: p.username, idempotency_key: 'cs-os' + oid + '-' + i.id, regalo: true, robux: i.grupo === 'robux' }, req); consultadas++;
+          const bu = await llamarProveedor({ action: 'buscar', producto: HZ.esHz(i.srv) ? i.srv : undefined, client_name: p.username, idempotency_key: 'cs-os' + oid + '-' + i.id, regalo: true, robux: i.grupo === 'robux' }, req); consultadas++;
           if(bu && bu.success && bu.status === 'COMPLETED' && i.grupo === 'robux' && !(Array.isArray(bu.codigos) && bu.codigos.length)){ continue; }
           if(bu && bu.success && bu.status === 'COMPLETED'){ await rpc('checkout_item_resultado', { p_item: i.id, p_estado: 'completada', p_ref: { order_id: bu.order_id || null, reference: bu.reference || null, via: bu.via || null, codigos: (bu.codigos && bu.codigos.length) ? bu.codigos : undefined }, p_error: null }); await pedidoEstado(i.pedido_id, 'completado'); cambios++; }
           else if(bu && bu.success && bu.status === 'PENDING'){ await rpc('checkout_item_resultado', { p_item: i.id, p_estado: 'enviada', p_ref: { order_id: bu.order_id || null, reference: bu.reference || null, via: bu.via || null }, p_error: null }); cambios++; }
