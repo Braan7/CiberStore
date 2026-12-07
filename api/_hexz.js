@@ -46,10 +46,19 @@ async function http(path, opts, ms){
 async function hx(path, opts, ms){
   opts = opts || {}; const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms || 20000);
   try{
-    const h = { Authorization: 'Bearer ' + KEY(), Accept: 'application/json' };
+    const h = { Accept: 'application/json' };
+    const raw = opts.body ? JSON.stringify(opts.body) : '';
+    const m = /^(hxd_(?:live|test)_.+)_([A-Za-z0-9_-]{43})$/.exec(KEY());
+    if(m && !/^bearer$/i.test(String(process.env.HEXZ_AUTH || ''))){
+      // Firma HMAC (el secreto no viaja): sirve tanto si la llave es "solo firmadas" como si no
+      const CR = require('crypto'), ts = String(Math.floor(Date.now() / 1000)), nonce = CR.randomBytes(16).toString('hex');
+      const ruta = new URL(API()).pathname.replace(/\/+$/, '') + path, meth = (opts.method || 'GET').toUpperCase();
+      const base = [ts, nonce, meth, ruta, CR.createHash('sha256').update(raw).digest('hex')].join('\n');
+      Object.assign(h, { 'X-Hexz-Key': m[1], 'X-Hexz-Timestamp': ts, 'X-Hexz-Nonce': nonce, 'X-Hexz-Signature': CR.createHmac('sha256', m[2]).update(base).digest('hex') });
+    } else h.Authorization = 'Bearer ' + KEY();
     if(opts.body) h['Content-Type'] = 'application/json';
     if(opts.idem) h['Idempotency-Key'] = opts.idem;
-    const r = await fetch(API() + path, { method: opts.method || 'GET', signal: ctrl.signal, headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined });
+    const r = await fetch(API() + path, { method: opts.method || 'GET', signal: ctrl.signal, headers: h, body: raw || undefined });
     let j = null; const txt = await r.text(); try{ j = JSON.parse(txt); }catch(e){}
     return { status: r.status, json: j, text: txt.slice(0, 200) };
   }finally{ clearTimeout(t); }
