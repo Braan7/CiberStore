@@ -445,6 +445,51 @@ async function cvCrear(owner, b, admin){
   return { ok: true, id: fila.id, estado: fila.estado };
 }
 
+// ═════════════ RESUMEN DE GANANCIAS POR TELEGRAM (todos los días a las 12:00 am, hora de México) ═════════════
+// Lo dispara un cron externo con GET /api/comprar?resumen_cron=LLAVE (RESUMEN_CRON_KEY, o ESTADO_CRON_KEY si no pones esa). Manda UN mensaje, solo con ganancias:
+//   ganancia del día que acaba de cerrar, de la semana (lun–dom) y del mes en curso; y cuando cierra la semana / el mes / el año, el total final.
+// La ganancia se calcula igual que en el panel de admin (pedidos completados; solo cuentan los productos con costo conocido).
+const addDia = (s, n) => new Date(Date.parse(s + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+const diaSemana = s => new Date(s + 'T12:00:00Z').getUTCDay();   // 0 = domingo
+const lunesDe = s => addDia(s, -((diaSemana(s) + 6) % 7));
+const NOMBRE_DIA = s => new Date(s + 'T12:00:00Z').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const NOMBRE_CORTO = s => new Date(s + 'T12:00:00Z').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', '');
+const NOMBRE_MES = s => new Date(s + 'T12:00:00Z').toLocaleDateString('es-MX', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+// Ganancia por día (hora de México) entre dos días "YYYY-MM-DD" incluidos
+async function gananciaPorDia(desde, hasta){
+  const gte = encodeURIComponent(new Date(Date.parse(addDia(desde, -1) + 'T00:00:00Z')).toISOString()), lt = encodeURIComponent(new Date(Date.parse(addDia(hasta, 2) + 'T00:00:00Z')).toISOString());
+  const out = {}; let leidos = 0;
+  for(let off = 0; off < 100000; off += 1000){
+    const r = await rest('pedidos?estado=eq.completado&created_at=gte.' + gte + '&created_at=lt.' + lt + '&select=producto,precio,created_at&order=created_at.asc&limit=1000&offset=' + off);
+    if(r.status >= 400 || !Array.isArray(r.json)) return { ok: false };
+    for(const p of r.json){
+      const dia = diaMX(p.created_at); if(dia < desde || dia > hasta) continue;
+      const venta = Number(p.precio) || 0; if(!(venta > 0)) continue;
+      const x = out[dia] || (out[dia] = { g: 0, n: 0, sin: 0 }); x.n++;
+      const usd = COSTO_DIAM_USD[diamantesDe(p.producto)];
+      if(usd) x.g += venta - usd * TC_GAN; else x.sin++;
+    }
+    leidos += r.json.length; if(r.json.length < 1000) break;
+  }
+  return { ok: true, dias: out, leidos };
+}
+const sumaDias = (dias, d1, d2) => { let g = 0, sin = 0; for(let d = d1; d <= d2; d = addDia(d, 1)){ const x = dias[d]; if(x){ g += x.g; sin += x.sin; } } return { g: Math.round(g * 100) / 100, sin }; };
+const gTxt = g => (g < 0 ? '🔻 ' : '') + dinero(g);
+async function resumenGanancias(cierre){
+  const hoy = diaMX(new Date().toISOString()), ayer = cierre || addDia(hoy, -1);
+  const iniSemana = lunesDe(ayer), iniMes = ayer.slice(0, 8) + '01', finMes = addDia(addDia(iniMes, 32).slice(0, 8) + '01', -1), iniAnio = ayer.slice(0, 4) + '-01-01';
+  const cierraSemana = diaSemana(ayer) === 0, cierraMes = ayer === finMes, cierraAnio = ayer.slice(5) === '12-31';
+  const desde = [iniSemana, iniMes, cierraAnio ? iniAnio : ayer].sort()[0];
+  const r = await gananciaPorDia(desde, ayer); if(!r.ok) return { ok: false, message: 'No se pudieron leer los pedidos' };
+  const dia = sumaDias(r.dias, ayer, ayer), sem = sumaDias(r.dias, iniSemana, ayer), mes = sumaDias(r.dias, iniMes, ayer);
+  let t = '💰 <b>Ganancias · ' + esc(NOMBRE_DIA(ayer)) + '</b>\n\n📅 Día: <b>' + gTxt(dia.g) + '</b>';
+  t += '\n📆 ' + (cierraSemana ? 'Semana cerrada' : 'Semana en curso') + ' (' + esc(NOMBRE_CORTO(iniSemana)) + ' – ' + esc(NOMBRE_CORTO(ayer)) + '): <b>' + gTxt(sem.g) + '</b>';
+  t += '\n🗓 ' + (cierraMes ? 'Mes cerrado' : 'Mes en curso') + ' (' + esc(NOMBRE_MES(ayer)) + '): <b>' + gTxt(mes.g) + '</b>';
+  if(cierraAnio){ const an = sumaDias(r.dias, iniAnio, ayer); t += '\n🏆 Año ' + ayer.slice(0, 4) + ' cerrado: <b>' + gTxt(an.g) + '</b>'; }
+  if(dia.sin > 0) t += '\n\nℹ️ ' + dia.sin + (dia.sin === 1 ? ' venta del día no cuenta' : ' ventas del día no cuentan') + ' (producto sin costo conocido).';
+  return { ok: true, dia: ayer, texto: t, ganancia_dia: dia.g, ganancia_semana: sem.g, ganancia_mes: mes.g };
+}
+
 module.exports = async function handler(req, res){
   try{
     // API de revendedores: /api/v1/balance · /products · /orders (vercel.json reescribe /api/v1/* a este archivo con ?v1=ruta)
@@ -459,6 +504,20 @@ module.exports = async function handler(req, res){
     // Pulso externo opcional (UptimeRobot / cron-job.org) para que el historial del Estado del Sistema se llene aunque nadie abra el panel.
     // Solo funciona si pones ESTADO_CRON_KEY en Vercel y la llamas con ?estado_cron=ESA_LLAVE. Respeta la frecuencia configurada.
     if(req.method === 'GET'){
+      // Resumen de ganancias por Telegram (cron de medianoche). ?fecha=YYYY-MM-DD cierra ese día (para probar o reenviar).
+      let rk = '', rf = '', rv = ''; try{ const q = new URL(String(req.url || ''), 'http://x').searchParams; rk = q.get('resumen_cron') || ''; rf = q.get('fecha') || ''; rv = q.get('resumen') || ''; }catch(e){}
+      // Vercel Cron manda Authorization: Bearer CRON_SECRET → con ?resumen=1 no hace falta poner la llave en vercel.json
+      const bearer = String((req.headers && (req.headers.authorization || req.headers.Authorization)) || '').replace(/^Bearer\s+/i, '');
+      if(rv && process.env.CRON_SECRET && bearer && iguales(bearer, process.env.CRON_SECRET)) rk = process.env.RESUMEN_CRON_KEY || process.env.ESTADO_CRON_KEY || '';
+      if(rk || rv){
+        const llaveR = process.env.RESUMEN_CRON_KEY || process.env.ESTADO_CRON_KEY, c1 = cfg();
+        if(!rk || !llaveR || !c1.url || !c1.key || !iguales(rk, llaveR) || limite('rc|' + ipDe(req), 10, 60000)) return enviar(res, { ok: false, code: 'metodo' }, 405);
+        if(rf && !/^\d{4}-\d{2}-\d{2}$/.test(rf)) return enviar(res, { ok: false, code: 'fecha' }, 400);
+        const rr = await resumenGanancias(rf || null); if(!rr.ok) return enviar(res, rr, 502);
+        if(!(process.env.TG_BOT_TOKEN || process.env.TG_TOKEN || process.env.BOT_TOKEN) || !(process.env.TG_CHAT_ID || process.env.TG_CHAT || process.env.TG_ID)) return enviar(res, { ok: false, code: 'telegram', message: 'Falta TG_BOT_TOKEN / TG_CHAT_ID en Vercel' });
+        await telegram(rr.texto);
+        return enviar(res, { ok: true, enviado: true, dia: rr.dia, ganancia_dia: rr.ganancia_dia });
+      }
       let k = ''; try{ k = new URL(String(req.url || ''), 'http://x').searchParams.get('estado_cron') || ''; }catch(e){}
       const llave = process.env.ESTADO_CRON_KEY, c0 = cfg();
       if(!llave || !k || !c0.url || !c0.key || !iguales(k, llave) || limite('p|' + ipDe(req), 30, 60000)) return enviar(res, { ok: false, code: 'metodo' }, 405);
@@ -1264,3 +1323,5 @@ module.exports = async function handler(req, res){
     return enviar(res, { ok: false, code: 'error', message: 'Error del servidor. Si se descontó saldo, revisa Mis Compras: nunca se cobra sin dejar tu pedido registrado.' });
   }
 };
+
+module.exports.resumenGanancias = resumenGanancias;
