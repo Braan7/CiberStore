@@ -19299,6 +19299,22 @@ function ckDispTotal(){
   var t = CK.tot[RG2.sel]; if(t === null || t === undefined) return '';
   return '<div class="rg2-tot">Total disponible: <b>' + Number(t).toLocaleString('es-MX') + (RG2.sel === 'caja' ? ' cajas' : ' fragmentos') + '</b></div>';
 }
+/* Total disponible de los 2 servidores juntos (si hay Servidor 2 en el catálogo): suma lo que se sabe de cada uno y muestra el desglose */
+(function(){
+  var _dt = ckDispTotal;
+  ckDispTotal = function(){
+    try{
+      if(RG2.sel && (CK.cat || []).some(ckEsHz)){
+        var t1 = ckSrv1Tot(RG2.sel), r2 = ckHzInfo(RG2.sel), t2 = r2 && r2.total != null ? r2.total : null;
+        if(t1 != null && t2 != null){   /* solo si se conocen los dos: no se inventa una suma parcial */
+          var u = RG2.sel === 'pase' ? ' pases' : (RG2.sel === 'caja' ? ' cajas' : ' fragmentos');
+          return '<div class="rg2-tot">Total disponible: <b>' + ckN2(t1 + t2) + u + '</b><br><small>Servidor 1: <b>' + ckN2(t1) + '</b> · Servidor 2: <b>' + ckN2(t2) + '</b>' + ((RG2.srv || 1) === 2 && ckHzReg(r2) ? '<br>' + ckHzReg(r2) : '') + '</small></div>';
+        }
+      }
+    }catch(e){}
+    return _dt.apply(this, arguments);
+  };
+})();
 function ckPintarLista(){
   var c = ckEl('rg2-lista'); if(!c) return;
   var sec = { pase:'Pase Booyah', caja:'Cajas de Fragmentos Evo', fragmento:'Fragmentos de arma Evo' }, vistos = {}, h = '';
