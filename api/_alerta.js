@@ -91,22 +91,43 @@ async function enviarPrueba(){
 }
 
 // ── Avisos genéricos con memoria: "se cayó algo" (se repite cada cierto tiempo) y "ya volvió" (una sola vez) ──
-// clave: 'proveedor', 'stock', 'volsever'… La memoria vive en la instancia; si Vercel la reinicia, el peor caso es un aviso repetido.
+// clave: 'proveedor', 'stock', 'volsever'… La memoria se guarda en la base (tabla estado_config, clave "aviso:<clave>") para que TODAS las instancias de Vercel
+// compartan el mismo recuerdo (antes cada instancia tenía el suyo y el aviso se repetía cada pocos minutos). Si la base no responde, usa la memoria de la instancia.
 const _fallas = {};
+const SB = () => ({ url: String((process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.VITE_SUPABASE_URL) || '').replace(/\/+$/, ''), key: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE || process.env.SUPABASE_SECRET_KEY || process.env.SERVICE_ROLE_KEY });
+async function sbq(path, opts){
+  const c = SB(); if(!c.url || !c.key) return null;
+  try{ const r = await conTiempo(c.url + '/rest/v1/' + path, Object.assign({}, opts, { headers: Object.assign({ apikey: c.key, Authorization: 'Bearer ' + c.key, 'Content-Type': 'application/json' }, (opts && opts.headers) || {}) }), 4000);
+    let j = null; try{ j = await r.json(); }catch(e){} return { status: r.status, json: j }; }catch(e){ return null; }
+}
+async function leerFalla(clave){
+  const m = _fallas[clave] || { mal: false, t: 0, firma: '' };
+  const r = await sbq('estado_config?clave=eq.' + encodeURIComponent('aviso:' + clave) + '&select=valor');
+  if(r && r.status === 200 && Array.isArray(r.json)){
+    if(!r.json.length) return { mal: false, t: 0, firma: '', db: true };
+    try{ const v = JSON.parse(r.json[0].valor); return { mal: !!v.mal, t: Number(v.t) || 0, firma: String(v.firma || ''), db: true }; }catch(e){}
+  }
+  return Object.assign({}, m, { db: false });
+}
+async function guardarFalla(clave, f){
+  _fallas[clave] = { mal: f.mal, t: f.t, firma: f.firma };
+  await sbq('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ clave: 'aviso:' + clave, valor: JSON.stringify({ mal: f.mal, t: f.t, firma: f.firma }), actualizado: new Date().toISOString() }]) });
+}
+// ¿la lista nueva trae algo que no estaba en la anterior? (solo eso justifica avisar otra vez antes de tiempo; que algo se arregle o "parpadee" no)
+const lineas = t => String(t || '').split('\n').map(x => x.trim()).filter(Boolean);
+const hayNuevo = (viejo, nuevo) => { const v = new Set(lineas(viejo)); return lineas(nuevo).some(x => !v.has(x)); };
 async function avisarFalla(clave, titulo, detalle, cadaMs){
-  const f = _fallas[clave] || (_fallas[clave] = { mal: false, t: 0, firma: '' });
-  const firma = String(detalle || '');
-  const cambio = f.mal && f.firma !== firma;   // si cambia el detalle (otro producto sin stock) se avisa de nuevo
-  f.mal = true;
-  if(!cambio && Date.now() - f.t < (cadaMs || 3 * 3600000)) return { enviado: false, motivo: 'espera' };
-  f.t = Date.now(); f.firma = firma;
+  const f = await leerFalla(clave), firma = String(detalle || '');
+  const nuevo = f.mal && f.firma !== firma && hayNuevo(f.firma, firma) && Date.now() - f.t > 30 * 60000;   // algo nuevo se agotó, y no más de 1 aviso por media hora
+  if(f.mal && !nuevo && Date.now() - f.t < (cadaMs || 3 * 3600000)) return { enviado: false, motivo: 'espera' };
   const r = await enviarAviso(titulo, 'Revisa tu proveedor', detalle || '');
-  if(!r.enviado){ f.t = 0; }
+  if(r.enviado) await guardarFalla(clave, { mal: true, t: Date.now(), firma });
+  else if(!f.mal) await guardarFalla(clave, { mal: true, t: 0, firma });   // que se reintente en la próxima ocasión
   return r;
 }
 async function avisarVolvio(clave, titulo, detalle){
-  const f = _fallas[clave]; if(!f || !f.mal) return { enviado: false };
-  f.mal = false; f.t = 0; f.firma = '';
+  const f = await leerFalla(clave); if(!f.mal) return { enviado: false };
+  await guardarFalla(clave, { mal: false, t: 0, firma: '' });
   return enviarAviso(titulo, 'Todo normal otra vez', detalle || '');
 }
 module.exports = { avisarFalla, avisarVolvio, enviarAviso, umbral, cadaMin, estado, leerSaldo, invalidar, avisarSaldoBajo, avisarRecuperado, despuesDeCompra, enviarPrueba };

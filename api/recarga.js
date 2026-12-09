@@ -85,7 +85,7 @@ async function vigilarProveedor(c, ms){
     if(ms > 4000){ await A.avisarFalla('proveedor', '🟠 EL PROVEEDOR ESTÁ LENTO (Central One)', 'Tardó ' + (ms / 1000).toFixed(1) + ' s en responder el catálogo. Puede haber demoras o fallas en las entregas.', 60 * 60000); return; }
     await A.avisarVolvio('proveedor', '✅ EL PROVEEDOR VOLVIÓ A RESPONDER', 'El catálogo de Central One responde normal (' + ms + ' ms).');
     const st = stockRegalos(c.items), mal = Object.keys(st).filter(k => st[k] !== 'ok');
-    if(mal.length) await A.avisarFalla('stock', '📦 STOCK BAJO O AGOTADO EN EL PROVEEDOR', mal.map(k => '• ' + (NOMBRE_REGALO[k] || k) + ': ' + (st[k] === 'sin_stock' ? 'SIN STOCK' : 'no aparece en el catálogo')).join('\n') + '\n\nEstos productos no se pueden vender por ahora. Reponlos en Central One.', 6 * 3600000);
+    if(mal.length) await A.avisarFalla('stock', '📦 STOCK BAJO O AGOTADO EN EL PROVEEDOR', mal.map(k => '• ' + (NOMBRE_REGALO[k] || k) + ': ' + (st[k] === 'sin_stock' ? 'SIN STOCK' : 'no aparece en el catálogo')).join('\n') + '\n\nEstos productos no se pueden vender por ahora. Reponlos en Central One.', 12 * 3600000);
     else await A.avisarVolvio('stock', '✅ STOCK REPUESTO', 'Todos los regalos (cajas y fragmentos) tienen stock otra vez.');
   }catch(e){}
 }
