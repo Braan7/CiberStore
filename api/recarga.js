@@ -1,5 +1,6 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// api/recarga.js · Recargas AUTOMÁTICAS con Central One (para tus clientes): diamantes, tarjetas y paquetes de nivel
+// api/recarga.js · Recargas AUTOMÁTICAS de Free Fire (para tus clientes): diamantes, tarjetas y paquetes de nivel
+// Proveedor: Central One (por defecto) o Hexz con CO_PROVEEDOR=hexz + HEXZ_API_KEY (ver api/_prov.js)
 //
 // Habla el mismo "idioma" que tu antiguo rapid-handler (acciones validar y comprar), así tu tienda
 // sigue funcionando igual. La llave del proveedor vive SOLO aquí (variable CO_API_KEY de Vercel).
@@ -28,7 +29,8 @@ const A = require('./_alerta.js');
 const BQ = require('./_bloqueo.js');
 const HF = require('./_hexzff.js');   // Free Fire por Hexz (FF_PROV=hexz)
 const HZ = require('./_hexz.js');
-const BASE = (process.env.CO_BASE || 'https://portal.centraloneglobal.com/api/v1').replace(/\/+$/, '');
+const P = require('./_prov.js');   // Central One o Hexz (CO_PROVEEDOR=hexz)
+const BASE = P.base();
 const TOL = Number(process.env.CO_TOLERANCIA || 0.35);
 const LIM_DIA = Number(process.env.CO_LIMITE_DIA_USD || 40);
 const LIM_USER_H = Number(process.env.CO_LIMITE_USUARIO_HORA || 8);
@@ -66,7 +68,7 @@ async function co(path, opts){
   try{
     const r = await fetch(BASE + path, {
       method: opts.method || 'GET',
-      headers: Object.assign({ Authorization: 'Bearer ' + process.env.CO_API_KEY, Accept: 'application/json' }, opts.body ? { 'Content-Type': 'application/json' } : {}, opts.headers || {}),
+      headers: Object.assign({ Authorization: 'Bearer ' + P.llave(), Accept: 'application/json' }, opts.body ? { 'Content-Type': 'application/json' } : {}, opts.headers || {}),
       body: opts.body ? JSON.stringify(opts.body) : undefined, signal: ctrl.signal
     });
     let j = null; try{ j = await r.json(); }catch(e){}
@@ -81,10 +83,10 @@ let cache = { t: 0, items: null };
 const NOMBRE_REGALO = { cj1: 'Caja x1', cj5: 'Caja x5', cj10: 'Caja x10', cj50: 'Caja x50', fa10: 'Fragmentos arma x10', fa50: 'Fragmentos arma x50', fa100: 'Fragmentos arma x100', fa500: 'Fragmentos arma x500' };
 async function vigilarProveedor(c, ms){
   try{
-    if(!c.ok){ await A.avisarFalla('proveedor', '🔴 EL PROVEEDOR NO RESPONDE (Central One)', 'La tienda no pudo leer el catálogo (' + (c.code || 'error') + '). Las recargas automáticas y los regalos no se pueden entregar hasta que vuelva.', 30 * 60000); return; }
-    if(ms > 4000){ await A.avisarFalla('proveedor', '🟠 EL PROVEEDOR ESTÁ LENTO (Central One)', 'Tardó ' + (ms / 1000).toFixed(1) + ' s en responder el catálogo. Puede haber demoras o fallas en las entregas.', 60 * 60000); return; }
-    await A.avisarVolvio('proveedor', '✅ EL PROVEEDOR VOLVIÓ A RESPONDER', 'El catálogo de Central One responde normal (' + ms + ' ms).');
-    const st = stockRegalos(c.items), mal = Object.keys(st).filter(k => st[k] !== 'ok');
+    if(!c.ok){ await A.avisarFalla('proveedor', '🔴 EL PROVEEDOR NO RESPONDE (' + P.nombre() + ')', 'La tienda no pudo leer el catálogo (' + (c.code || 'error') + '). Las recargas automáticas y los regalos no se pueden entregar hasta que vuelva.', 2 * 3600000); return; }
+    if(ms > 4000){ await A.avisarFalla('proveedor', '🟠 EL PROVEEDOR ESTÁ LENTO (' + P.nombre() + ')', 'Tardó ' + (ms / 1000).toFixed(1) + ' s en responder el catálogo. Puede haber demoras o fallas en las entregas.', 3 * 3600000); return; }
+    await A.avisarVolvio('proveedor', '✅ EL PROVEEDOR VOLVIÓ A RESPONDER', 'El catálogo de ' + P.nombre() + ' responde normal (' + ms + ' ms).');
+    const st = stockRegalos(c.items), mal = P.esHexz() ? [] : Object.keys(st).filter(k => st[k] !== 'ok');
     if(mal.length) await A.avisarFalla('stock', '📦 STOCK BAJO O AGOTADO EN EL PROVEEDOR', mal.map(k => '• ' + (NOMBRE_REGALO[k] || k) + ': ' + (st[k] === 'sin_stock' ? 'SIN STOCK' : 'no aparece en el catálogo')).join('\n') + '\n\nEstos productos no se pueden vender por ahora. Reponlos en Central One.', 12 * 3600000);
     else await A.avisarVolvio('stock', '✅ STOCK REPUESTO', 'Todos los regalos (cajas y fragmentos) tienen stock otra vez.');
   }catch(e){}
@@ -94,7 +96,7 @@ async function catalogo(){
   if(cache.items && Date.now() - cache.t < 60000) return { ok: true, items: cache.items };
   const r = await co('/catalog');
   if(r.status !== 200 || !r.json || !Array.isArray(r.json.items)) return { ok: false, http: r.status, code: (r.json && r.json.error && r.json.error.code) || ('http_' + r.status) };
-  cache = { t: Date.now(), items: r.json.items }; return { ok: true, items: cache.items };
+  cache = { t: Date.now(), items: r.json.items.map(P.normalizar) }; return { ok: true, items: cache.items };
 }
 function norm(txt){ return String(txt || '').replace(/(\d)[.,](?=\d{3}(?!\d))/g, '$1'); }
 function tieneNum(txt, n){ return new RegExp('(?<![0-9])' + n + '(?![0-9])').test(norm(txt)); }
@@ -189,9 +191,14 @@ const REGIONES = {
   id:   { nombre: 'Indonesia',                       flag: '🇮🇩', cod: 'ID' },
   my:   { nombre: 'Sudeste asiático (SG/MY/PH/KH)',  flag: '🇲🇾', cod: 'MY' },
   tw:   { nombre: 'Taiwán',                          flag: '🇹🇼', cod: 'TW' },
-  mena: { nombre: 'Medio Oriente',                   flag: '🇦🇪', cod: 'MENA' }
+  mena: { nombre: 'Medio Oriente',                   flag: '🇦🇪', cod: 'MENA' },
+  us:   { nombre: 'Estados Unidos',                  flag: '🇺🇸', cod: 'US' },
+  na:   { nombre: 'Norteamérica',                    flag: '🇨🇦', cod: 'NA' },
+  tr:   { nombre: 'Turquía',                         flag: '🇹🇷', cod: 'TR' },
+  ph:   { nombre: 'Filipinas',                       flag: '🇵🇭', cod: 'PH' },
+  vn:   { nombre: 'Vietnam',                         flag: '🇻🇳', cod: 'VN' }
 };
-const DR_RX = /^dr(br|gl|eu|cis|id|my|tw|mena)_(\d{1,6})$/;
+const DR_RX = /^dr(br|gl|eu|cis|id|my|tw|mena|us|na|tr|ph|vn)_(\d{1,6})$/;
 const DR_EXCL = /pin\b|acceso|evo|caja|fragment|pase|pass|tarjeta|card|nivel|level|semanal|mensual|weekly|monthly|upgrade/i;
 const numEnv = (k, d) => { const v = process.env[k]; return (v !== undefined && v !== '' && isFinite(Number(v))) ? Number(v) : d; };
 function mkDe(n){
@@ -358,21 +365,21 @@ function mapearOrden(o, esRegalo){
   const ls0 = (o.items || []).map(i => String(i.status || '').toLowerCase()).filter(Boolean), stO = String(o.status || '').toLowerCase();
   const devuelto = ls0.some(x => /^(refunded|reversed|voided)$/.test(x)) || /^(refunded|reversed|voided)$/.test(stO) || (stO === 'completed' && ls0.some(x => /^(failed|cancelled|canceled|rejected)$/.test(x)));
   if(devuelto){
-    if(ls0.some(x => /^(completed|delivered|fulfilled|succeeded|success)$/.test(x))) return Object.assign(DUDOSO('El pedido tiene líneas entregadas y líneas devueltas: verifícalo en Central One (' + ref + ')'), { reference: ref, order_id: o.id });
+    if(ls0.some(x => /^(completed|delivered|fulfilled|succeeded|success)$/.test(x))) return Object.assign(DUDOSO('El pedido tiene líneas entregadas y líneas devueltas: verifícalo en ' + P.nombre() + ' (' + ref + ')'), { reference: ref, order_id: o.id });
     return Object.assign(NO_HECHO('El proveedor no completó la entrega y devolvió el saldo' + (ref ? ' ' + ref : '')), { reference: ref, order_id: o.id, devuelto: true });
   }
-  if(o.status === 'completed') return { success: true, status: 'COMPLETED', via: 'Central One ' + ref, reference: ref, order_id: o.id };
+  if(o.status === 'completed') return { success: true, status: 'COMPLETED', via: P.nombre() + ' ' + ref, reference: ref, order_id: o.id };
   if(o.status === 'failed' || o.status === 'cancelled'){
     // Cajas y fragmentos: el proveedor suele marcar "failed" un momento y luego la entrega sí se completa. En los primeros 15 min NO se da por fallida: queda pendiente y se vuelve a consultar.
     const edad = Date.now() - Date.parse(o.created_at || '');
     if((esRegalo || /fragment|caja|crate|box/i.test(JSON.stringify(o.items || []))) && edad >= 0 && edad < 15 * 60000)
-      return { success: true, status: 'PENDING', via: 'Central One ' + ref + ' (verificando)', reference: ref, order_id: o.id };
+      return { success: true, status: 'PENDING', via: P.nombre() + ' ' + ref + ' (verificando)', reference: ref, order_id: o.id };
     const f = o.failure || {}, ls = (o.items || []).map(i => String(i.status || '')).filter(Boolean);
     // Si el pedido dice "failed" pero alguna línea figura como entregada, NO se da por fallido (evita reembolsar algo que sí llegó): se manda a verificar a mano
-    if(ls.some(s => /^(completed|delivered|fulfilled|succeeded|success)$/i.test(s))) return Object.assign(DUDOSO('El pedido figura fallido pero una línea aparece entregada: verifícalo en Central One (' + ref + ')'), { reference: ref, order_id: o.id });
+    if(ls.some(s => /^(completed|delivered|fulfilled|succeeded|success)$/i.test(s))) return Object.assign(DUDOSO('El pedido figura fallido pero una línea aparece entregada: verifícalo en ' + P.nombre() + ' (' + ref + ')'), { reference: ref, order_id: o.id });
     return Object.assign(NO_HECHO((f.message_es || 'El proveedor no pudo completar la recarga') + (ls.length ? ' [líneas: ' + ls.join(',') + ']' : '') + (ref ? ' ' + ref : '')), { reference: ref, order_id: o.id });
   }
-  return { success: true, status: 'PENDING', via: 'Central One ' + ref + ' (pendiente)', reference: ref, order_id: o.id };
+  return { success: true, status: 'PENDING', via: P.nombre() + ' ' + ref + ' (pendiente)', reference: ref, order_id: o.id };
 }
 
 // ── Fusibles: gasto de las últimas 24 h y recargas del usuario en la última hora, leídos del proveedor ──
@@ -410,11 +417,36 @@ async function usuarioValido(nombre){
   }catch(e){ return { ok: false, motivo: 'No se pudo verificar al usuario' }; }
 }
 
+// ── Verificar un ID con el proveedor y leer la ficha de la cuenta (nombre, foto, nivel, región, clan) ──
+// "checking" = la comprobación sigue en curso: se espera lo que pide el proveedor (máx. 4 s) y se pregunta UNA vez más.
+async function validarCuenta(item, pid){
+  const tg = armarTarget(item, pid); if(!tg) return null;
+  const pedir = () => co('/player/validate', { method: 'POST', body: { product_id: item.product_id, target_payload: tg } });
+  let r = await pedir();
+  if(r.status === 200 && r.json && r.json.status === 'unverified' && r.json.reason === 'checking'){ await dormir(Math.min(4, Math.max(1, Number(r.json.retry_after) || 2)) * 1000); r = await pedir(); }
+  if(r.status !== 200 || !r.json) return null;
+  const f = P.ficha(r.json);
+  if(r.json.status === 'valid') return Object.assign({ valido: true }, f);
+  if(r.json.status === 'invalid' && r.json.reason === 'wrong_region') return Object.assign({ valido: false, motivo: 'region' }, f);   // la cuenta existe, pero es de otra región
+  if(r.json.status === 'invalid') return { valido: false };
+  return null;   // unverified: no se pudo comprobar (no es un "no existe")
+}
+function respuestaValidar(v){
+  if(!v) return { success: false, error: 'No se pudo verificar' };
+  if(v.valido) return { success: true, valido: true, nombre: v.nombre || '', foto: v.foto, nivel: v.nivel, region: v.region, region_txt: v.region_txt, clan: v.clan };
+  return v.motivo === 'region' ? { success: true, valido: false, motivo: 'region', nombre: v.nombre || '', region: v.region, region_txt: v.region_txt } : { success: true, valido: false };
+}
+// Producto de referencia para leer la ficha de cualquier ID (100 diamantes LATAM; si no, cualquier recarga de Free Fire LATAM que pida el ID)
+function itemFicha(items){
+  const d = detectar(items, 110); if(d.item) return d.item;
+  return (items || []).find(it => esFFLatam(it) && !EXCLUIR.test((it.name || '') + ' ' + (it.sku || '')) && it.requires_target !== false && Array.isArray(it.target_fields)) || null;
+}
+
 module.exports = async function handler(req, res){
   let _cc = null;   // para poder recuperar el pedido si se corta la conexión
   try{
     if(req.method !== 'POST') return enviar(res, NO_HECHO('Método no permitido', 'ENDPOINT_DISABLED'));
-    if(!process.env.CO_API_KEY && !HF.activo()) return enviar(res, NO_HECHO('Recargas automáticas no configuradas', 'ENDPOINT_DISABLED'));
+    if(!P.llave() && !HF.activo()) return enviar(res, NO_HECHO('Recargas automáticas no configuradas', 'ENDPOINT_DISABLED'));
     const b = (req.body && typeof req.body === 'object') ? req.body : {};
     const ip = ipDe(req);
     const apagado = /^(0|false|off|no)$/i.test(String(process.env.CO_AUTO_ACTIVO || '1'));
@@ -463,7 +495,18 @@ module.exports = async function handler(req, res){
       const cant = {}, tot = { caja: 0, fragmento: 0 }, comp = { caja: true, fragmento: true };
       Object.keys(REGALOS).forEach(k => { const it = buscarRegalo(c.items, k), g = k.indexOf('cj') === 0 ? 'caja' : 'fragmento', n = it ? cantidadDe(it) : null; cant[k] = n; if(n === null){ comp[g] = false; } else tot[g] += n * REGALOS[k][1]; });
       const sr = stockRobux(c.items), cr = {}; Object.keys(ROBUX).forEach(k => { const it = buscarRobux(c.items, k); cr[k] = it ? cantidadDe(it) : null; });
-      return enviar(res, { ok: true, robux: sr, robux_cantidad: cr, stock: stockRegalos(c.items), cantidad: cant, total: { caja: comp.caja ? tot.caja : null, fragmento: comp.fragmento ? tot.fragmento : null } });
+      const stR = stockRegalos(c.items), srv1 = Object.keys(stR).some(k => stR[k] !== 'no_disponible');   // srv1=false: el proveedor principal no tiene cajas ni fragmentos (p. ej. con Hexz): la tienda deja solo el Servidor 2
+      return enviar(res, { ok: true, robux: sr, robux_cantidad: cr, stock: stR, srv1, cantidad: cant, total: { caja: comp.caja ? tot.caja : null, fragmento: comp.fragmento ? tot.fragmento : null } });
+    }
+    // ── ficha de la cuenta de Free Fire (para la tarjeta "Cuenta verificada": foto, nombre, ID, nivel y región) ──
+    if(b.action === 'ficha_ff'){
+      if(limite(ip, 'f', 30)) return enviar(res, { ok: false, error: 'Demasiadas consultas, espera un momento' });
+      const pf = String(b.player_id || '').trim(); if(!/^\d{5,15}$/.test(pf)) return enviar(res, { ok: true, valido: false });
+      if(!P.llave()) return enviar(res, { ok: false });
+      const c = await catalogo(); if(!c.ok) return enviar(res, { ok: false });
+      const it = itemFicha(c.items); if(!it) return enviar(res, { ok: false });
+      const v = await validarCuenta(it, pf).catch(() => null); if(!v) return enviar(res, { ok: false });
+      return enviar(res, Object.assign({ ok: true }, respuestaValidar(v), { existe: !!(v.valido || v.motivo === 'region') }));
     }
     if(apagado) return enviar(res, NO_HECHO('Las recargas automáticas están desactivadas por ahora', 'ENDPOINT_DISABLED'));
 
@@ -530,12 +573,7 @@ module.exports = async function handler(req, res){
       if(!/^\d{5,15}$/.test(pid)) return enviar(res, { success: true, valido: false });
       const c = await catalogo(); if(!c.ok) return enviar(res, { success: false, error: 'No se pudo verificar' });
       const d = elegir(c.items); if(d.error) return enviar(res, { success: false, error: 'No se pudo verificar' });
-      const tg = armarTarget(d.item, pid); if(!tg) return enviar(res, { success: false, error: 'No se pudo verificar' });
-      const r = await co('/player/validate', { method: 'POST', body: { product_id: d.item.product_id, target_payload: tg } });
-      if(r.status !== 200 || !r.json) return enviar(res, { success: false, error: 'No se pudo verificar' });
-      if(r.json.status === 'valid') return enviar(res, { success: true, valido: true, nombre: (r.json.player && r.json.player.name) || '' });
-      if(r.json.status === 'invalid') return enviar(res, { success: true, valido: false });
-      return enviar(res, { success: false, error: 'No se pudo verificar' });
+      return enviar(res, respuestaValidar(await validarCuenta(d.item, pid).catch(() => null)));
     }
 
     if(b.action !== 'comprar') return enviar(res, NO_HECHO('Acción desconocida', 'ENDPOINT_DISABLED'));

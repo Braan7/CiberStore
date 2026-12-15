@@ -14,7 +14,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 'use strict';
 
-const BASE = (process.env.CO_BASE || 'https://portal.centraloneglobal.com/api/v1').replace(/\/+$/, '');
+const P = require('./_prov.js');   // Central One o Hexz (CO_PROVEEDOR=hexz)
+const BASE = P.base();
 const ALERTA_URL_DEFECTO = 'https://pnotsqsudqpwqzssevig.supabase.co/functions/v1/bright-task';
 
 function umbral(){ const v = process.env.CO_SALDO_MINIMO_USD; if(v === undefined || String(v).trim() === '') return 5; const n = Number(v); return (isFinite(n) && n >= 0) ? n : 5; }
@@ -32,7 +33,7 @@ function invalidar(){ cache = { t: 0, saldo: null }; }
 async function leerSaldo(){
   if(cache.saldo !== null && Date.now() - cache.t < 15000) return cache.saldo;
   try{
-    const r = await conTiempo(BASE + '/balance', { headers: { Authorization: 'Bearer ' + process.env.CO_API_KEY, Accept: 'application/json' } }, 6000);
+    const r = await conTiempo(BASE + '/balance', { headers: { Authorization: 'Bearer ' + P.llave(), Accept: 'application/json' } }, 6000);
     if(r.status !== 200) return null;
     const j = await r.json(), n = parseFloat(j && j.available_balance);
     if(!isFinite(n)) return null;
@@ -71,7 +72,7 @@ async function avisarSaldoBajo(saldo, motivo){
   if(Date.now() - ultimaAlerta < cadaMin() * 60000) return { enviado: false, motivo: 'espera' };
   ultimaAlerta = Date.now();
   const r = await enviarAviso('⚠️ SALDO BAJO CON EL PROVEEDOR', 'Saldo disponible: ' + usd(saldo) + ' · mínimo: ' + usd(umbral()),
-    'Mete saldo en Central One. Las recargas automáticas quedaron EN PAUSA y la tienda no deja comprar hasta que lo repongas.' + (motivo === 'no_alcanza' ? ' (Un cliente intentó un pedido que el saldo no cubre.)' : ''));
+    'Mete saldo en ' + P.nombre() + '. Las recargas automáticas quedaron EN PAUSA y la tienda no deja comprar hasta que lo repongas.' + (motivo === 'no_alcanza' ? ' (Un cliente intentó un pedido que el saldo no cubre.)' : ''));
   if(!r.enviado) ultimaAlerta = 0;   // si no salió, que se reintente en la próxima ocasión
   return r;
 }
@@ -102,10 +103,11 @@ async function sbq(path, opts){
 }
 async function leerFalla(clave){
   const m = _fallas[clave] || { mal: false, t: 0, firma: '' };
-  const r = await sbq('estado_config?clave=eq.' + encodeURIComponent('aviso:' + clave) + '&select=valor');
+  const r = await sbq('estado_config?clave=eq.' + encodeURIComponent('aviso:' + clave) + '&select=clave,valor');
   if(r && r.status === 200 && Array.isArray(r.json)){
-    if(!r.json.length) return { mal: false, t: 0, firma: '', db: true };
-    try{ const v = JSON.parse(r.json[0].valor); return { mal: !!v.mal, t: Number(v.t) || 0, firma: String(v.firma || ''), db: true }; }catch(e){}
+    const fila = r.json.filter(x => x && x.clave === 'aviso:' + clave)[0] || (r.json.length === 1 && r.json[0] && r.json[0].clave === undefined ? r.json[0] : null);
+    if(!fila) return r.json.every(x => x && x.clave !== undefined) ? { mal: false, t: 0, firma: '', db: true } : Object.assign({}, m, { db: false });
+    try{ const v = JSON.parse(fila.valor); return { mal: !!v.mal, t: Number(v.t) || 0, firma: String(v.firma || ''), db: true }; }catch(e){}
   }
   return Object.assign({}, m, { db: false });
 }
@@ -125,9 +127,11 @@ async function avisarFalla(clave, titulo, detalle, cadaMs){
   else if(!f.mal) await guardarFalla(clave, { mal: true, t: 0, firma });   // que se reintente en la próxima ocasión
   return r;
 }
+// reinicia el recuerdo de una falla SIN mandar mensaje (p. ej. cuando se reabre un producto)
+async function limpiarFalla(clave){ const f = await leerFalla(clave); if(f.mal) await guardarFalla(clave, { mal: false, t: 0, firma: '' }); }
 async function avisarVolvio(clave, titulo, detalle){
   const f = await leerFalla(clave); if(!f.mal) return { enviado: false };
   await guardarFalla(clave, { mal: false, t: 0, firma: '' });
   return enviarAviso(titulo, 'Todo normal otra vez', detalle || '');
 }
-module.exports = { avisarFalla, avisarVolvio, enviarAviso, umbral, cadaMin, estado, leerSaldo, invalidar, avisarSaldoBajo, avisarRecuperado, despuesDeCompra, enviarPrueba };
+module.exports = { limpiarFalla, avisarFalla, avisarVolvio, enviarAviso, umbral, cadaMin, estado, leerSaldo, invalidar, avisarSaldoBajo, avisarRecuperado, despuesDeCompra, enviarPrueba };

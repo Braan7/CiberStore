@@ -14,7 +14,8 @@
 const A = require('./_alerta.js');
 let RECARGA = null; try{ RECARGA = require('./recarga.js'); }catch(e){ RECARGA = null; }
 
-const BASE_CO = (process.env.CO_BASE || 'https://portal.centraloneglobal.com/api/v1').replace(/\/+$/, '');
+const P = require('./_prov.js');   // Central One o Hexz (CO_PROVEEDOR=hexz)
+const BASE_CO = P.base();
 const INTERVALOS = [120, 300, 600, 900, 1800, 3600];
 const INTERVALO_DEF = 300;
 const LENTO_MS = Number(process.env.EST_LENTO_MS || 4000);
@@ -78,13 +79,13 @@ async function sondearUrl(k, url, etiqueta){
   return bien(k, r.ms, r.status, 'Servidor responde (solo se comprueba que esté en línea)');
 }
 async function sondearCO(){
-  if(!process.env.CO_API_KEY) return { res: desconocido('diamantes', 'Falta CO_API_KEY en Vercel'), inv: null, saldo: null };
-  const h = { Authorization: 'Bearer ' + process.env.CO_API_KEY, Accept: 'application/json' };
+  if(!P.llave()) return { res: desconocido('diamantes', P.esHexz() ? 'Falta HEXZ_API_KEY en Vercel' : 'Falta CO_API_KEY en Vercel'), inv: null, saldo: null };
+  const h = { Authorization: 'Bearer ' + P.llave(), Accept: 'application/json' };
   const r = await ping(BASE_CO + '/catalog', { headers: h }, 9000);
-  if(r.error) return { res: falla('diamantes', 'conexion', r.ms, null, r.error === 'timeout' ? 'Central One no respondió en 9 s' : 'No se pudo conectar con Central One'), inv: null, saldo: null };
-  if(r.status === 401 || r.status === 403) return { res: falla('diamantes', 'api', r.ms, r.status, 'Central One rechazó la llave (CO_API_KEY): ' + r.status), inv: null, saldo: null };
+  if(r.error) return { res: falla('diamantes', 'conexion', r.ms, null, r.error === 'timeout' ? P.nombre() + ' no respondió en 9 s' : 'No se pudo conectar con ' + P.nombre()), inv: null, saldo: null };
+  if(r.status === 401 || r.status === 403) return { res: falla('diamantes', 'api', r.ms, r.status, P.nombre() + ' rechazó la llave (' + (P.esHexz() ? 'HEXZ_API_KEY' : 'CO_API_KEY') + '): ' + r.status), inv: null, saldo: null };
   if(r.status !== 200 || !r.json || !Array.isArray(r.json.items)) return { res: falla('diamantes', 'api', r.ms, r.status, 'Catálogo no disponible (HTTP ' + r.status + ')'), inv: null, saldo: null };
-  const inv = RECARGA && RECARGA.inventario ? RECARGA.inventario(r.json.items) : null;
+  const inv = RECARGA && RECARGA.inventario ? RECARGA.inventario(r.json.items.map(P.normalizar)) : null;
   let saldo = null; try{ A.invalidar(); const e = await A.estado(0); if(e.verificado) saldo = { disponible: e.saldo, umbral: e.umbral, pausa: !!e.pausa }; }catch(e){}
   const avisos = [];
   if(r.ms > LENTO_MS) avisos.push('lento');
@@ -158,7 +159,7 @@ async function sondear(ctx, cfg){
   for(const x of filas){
     if(SIN_AVISO_TG[x.k]) continue;
     try{
-      if(x.n === 'error') await A.avisarFalla('est_' + x.k, '🔴 ' + NOMBRE[x.k] + ' CON FALLA', x.d || '', 30 * 60000);
+      if(x.n === 'error') await A.avisarFalla('est_' + x.k, '🔴 ' + NOMBRE[x.k] + ' CON FALLA', x.d || '', 3 * 3600000);
       else await A.avisarVolvio('est_' + x.k, '✅ ' + NOMBRE[x.k] + ' VOLVIÓ A FUNCIONAR', x.d || '');
     }catch(e){}
   }
