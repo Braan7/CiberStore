@@ -23144,6 +23144,7 @@ function _csfCss(){
 }
 function csFichaMostrar(f, id){
   if(!f || Date.now() - _csFichaSilencio < 4000) return;
+  var dz = document.getElementById('diam-ficha'); if(dz && dz.offsetParent !== null){ _csfCss(); dz.innerHTML = csFichaHTML(f, id); dz.style.display = ''; return; }
   _csfCss(); var p = document.getElementById('csf-pop');
   if(!p){ p = document.createElement('div'); p.id = 'csf-pop'; document.body.appendChild(p); }
   p.innerHTML = csFichaHTML(f, id) + '<button type="button" class="x" aria-label="Cerrar" onclick="this.parentNode.classList.remove(\'on\')">&times;</button>';
@@ -23193,3 +23194,51 @@ function csFichaMostrar(f, id){
   ckSrvBar = function(g){ return solo2(g) ? '' : _bar.apply(this, arguments); };
   ckPintarLista = function(){ try{ if(typeof RG2 !== 'undefined' && RG2.sel && solo2(RG2.sel)){ RG2.srv = 2; RG2.usr = true; } }catch(e){} return _pl.apply(this, arguments); };
 })();
+
+/* ═══ Compra de diamantes: botón "Verificar cuenta" junto al ID. Si es válido, la tarjeta CUENTA VERIFICADA sale ahí mismo;
+   si no se puede confirmar, sale el aviso de "ID NO VERIFICADO" (el cliente decide si continúa bajo su responsabilidad). ═══ */
+var _dvBusy = false;
+function _dvCss(){
+  if(document.getElementById('dv-css')) return; var s = document.createElement('style'); s.id = 'dv-css';
+  s.textContent = '.dv-row{display:flex;gap:.5rem;margin:-.2rem 0 .75rem}.dv-btn{flex:1;padding:.7rem;border-radius:11px;border:1px solid rgba(62,224,143,.45);background:rgba(62,224,143,.1);color:#3ee08f;font-family:Barlow,sans-serif;font-weight:700;font-size:.86rem;cursor:pointer}.dv-btn[disabled]{opacity:.6;cursor:wait}'
+    + '#diam-ficha{margin:0 0 .85rem}#diam-ficha .dv-err{background:rgba(255,60,60,.08);border:1px solid rgba(255,60,60,.3);border-radius:12px;padding:.7rem .9rem;font-size:.8rem;color:#ff8a8a;line-height:1.5}';
+  document.head.appendChild(s);
+}
+function _dvPonerEn(inp){
+  if(!inp || inp.getAttribute('data-dv')) return; inp.setAttribute('data-dv', '1'); _dvCss(); _csfCss();
+  var row = document.createElement('div'); row.className = 'dv-row';
+  row.innerHTML = '<button type="button" class="dv-btn" id="dv-btn" onclick="dvVerificar()">&#10003; Verificar cuenta</button>';
+  var box = document.createElement('div'); box.id = 'diam-ficha'; box.style.display = 'none';
+  inp.parentNode.insertBefore(row, inp.nextSibling); row.parentNode.insertBefore(box, row.nextSibling);
+  inp.addEventListener('input', function(){ box.innerHTML = ''; box.style.display = 'none'; });
+  inp.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); dvVerificar(); } });
+}
+function dvVerificar(){
+  if(_dvBusy) return;
+  var inp = document.getElementById('diam-ffid'), box = document.getElementById('diam-ficha'), bt = document.getElementById('dv-btn');
+  var id = String((inp && inp.value) || '').replace(/\D/g, ''); if(inp && inp.value !== id) inp.value = id;
+  if(!/^\d{5,15}$/.test(id)){ if(typeof showToast === 'function') showToast('Escribe tu ID de Free Fire (solo números)'); if(inp) inp.focus(); return; }
+  var p = (typeof _diamSeleccionado !== 'undefined' && _diamSeleccionado) ? _diamSeleccionado : {};
+  _dvBusy = true; if(bt){ bt.disabled = true; bt.textContent = 'Verificando…'; }
+  var fallo = function(){
+    if(box){ box.innerHTML = ''; box.style.display = 'none'; }
+    if(typeof _mostrarConfirmacionIdNoVerificado === 'function' && p.tipo === 'auto' && p.package_id) _mostrarConfirmacionIdNoVerificado(p, id, document.getElementById('diam-btn'), document.getElementById('diam-msg'));
+    else if(box){ box.innerHTML = '<div class="dv-err">&#9888;&#65039; No pudimos confirmar este ID. Revísalo bien antes de continuar.</div>'; box.style.display = ''; }
+  };
+  var h = {'Content-Type':'application/json'}; if(typeof CS_BUILD !== 'undefined') h['X-CS-Build'] = CS_BUILD;
+  fetch(RECARGA_AUTO_URL || '/api/recarga', { method:'POST', headers:h, body: JSON.stringify({ action:'validar', package_id: p.package_id || 351, service_user_id: id }) })
+    .then(function(r){ return r.json(); }).then(function(j){
+      _dvBusy = false; if(bt){ bt.disabled = false; bt.innerHTML = '&#10003; Verificar cuenta'; }
+      if(j && j.success && j.valido){
+        var f = csFichaDe(j); CS_FICHA[id] = { t: Date.now(), f: f };
+        if(box){ box.innerHTML = csFichaHTML(f, id); box.style.display = ''; }
+        return;
+      }
+      if(j && j.success && j.motivo === 'region'){
+        if(box){ box.innerHTML = '<div class="dv-err">&#9888;&#65039; Esta cuenta' + (j.nombre ? ' (<b>' + _csfEsc(j.nombre) + '</b>)' : '') + ' es de la región <b>' + _csfEsc(j.region_txt || j.region || 'otra') + '</b>. Estos diamantes son solo para Latinoamérica: elige los de su región arriba.</div>'; box.style.display = ''; }
+        return;
+      }
+      fallo();
+    }).catch(function(){ _dvBusy = false; if(bt){ bt.disabled = false; bt.innerHTML = '&#10003; Verificar cuenta'; } fallo(); });
+}
+setInterval(function(){ var i = document.getElementById('diam-ffid'); if(i && i.offsetParent !== null) _dvPonerEn(i); }, 400);
