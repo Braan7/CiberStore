@@ -27,6 +27,13 @@ const SRV = {
   hz_pase: ['pase', 1]
 };
 const esHz = s => /^hz_/.test(String(s || ''));
+// Compras con cantidad libre (1 a 500): srv = hz_caja_37 · hz_frag_120 · hz_pase_2 → [tipo, cantidad]
+const TIPO_SRV = { caja: 'caja', frag: 'fragmento', pase: 'pase' };
+function spDe(clave){
+  const k = String(clave || ''); if(SRV[k]) return SRV[k];
+  const m = /^hz_(caja|frag|pase)_(\d{1,3})$/.exec(k); if(!m) return null;
+  const q = Number(m[2]); return q >= 1 && q <= 500 ? [TIPO_SRV[m[1]], q] : null;
+}
 // cómo se reconoce cada producto en el catálogo del puente (nombre exacto de Hexz, región LATAM)
 const RX = { caja: /caja\s*evo/i, fragmento: /token\s*evo/i, pase: /^pase\s*booyah(?!.*(premium|plus))/i };
 const ENV_ID = { caja: 'HEXZ_ID_CAJA', fragmento: 'HEXZ_ID_FRAG', pase: 'HEXZ_ID_PASE' };
@@ -69,8 +76,9 @@ async function validar(productId, playerId){
   if(!DIRECTO()) return null;
   const r = await hx('/player/validate', { method: 'POST', body: { product_id: productId, target_payload: { player_id: String(playerId) } } }, 15000).catch(() => null);
   const j = r && r.json; if(!r || r.status !== 200 || !j) return null;
-  if(j.status === 'valid') return { valido: true, nombre: (j.player && j.player.name) || '' };
-  if(j.status === 'invalid') return { valido: false, motivo: j.reason };
+  const pl = j.player || {}, reg = { region: pl.region || null, region_prod: j.region_product_region || null, region_stock: j.region_available_stock != null ? Number(j.region_available_stock) : null, region_en_stock: j.region_in_stock };
+  if(j.status === 'valid') return Object.assign({ valido: true, nombre: pl.name || '' }, reg);
+  if(j.status === 'invalid') return Object.assign({ valido: false, motivo: j.reason, nombre: pl.name || '' }, reg);
   return null;
 }
 async function proxyDirecto(b){
@@ -92,7 +100,7 @@ async function proxyDirecto(b){
       const st = MAPD[o.status] || 'PENDING';
       return { success: true, status: st, order_id: 'HZ-' + o.id, reference: o.reference_code || o.id, via: 'Servidor 2', error: st === 'FAILED' ? 'El servidor 2 canceló la entrega' : undefined };
     }
-    const sp = b.hz_item ? ['ff', Math.max(1, Number(b.hz_q) || 1)] : SRV[String(b.producto || '')]; if(!sp) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
+    const sp = b.hz_item ? ['ff', Math.max(1, Number(b.hz_q) || 1)] : spDe(b.producto); if(!sp) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
     const rf = ref(b.idempotency_key); if(rf.length < 8) return { success: false, code: 'PURCHASE_FAILED', error: 'Referencia inválida' };
     const c = await catalogo(); if(!c.ok) return { success: false, code: c.code === 'llave' ? 'ENDPOINT_DISABLED' : 'PURCHASE_FAILED', sin_stock: true, error: 'Servidor 2 no disponible (' + (c.code || 'error') + ')' };
     const it = b.hz_item ? (c.items.find(i => i.id === b.hz_item) || null) : buscar(c.items, sp[0]); if(!it) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
@@ -190,7 +198,7 @@ async function proxy(b){
       return { success: true, status: st, order_id: orden(r0), reference: r0, via: 'Servidor 2', error: st === 'FAILED' ? 'El servidor 2 canceló la entrega' : undefined };
     }
     // comprar
-    const sp = b.hz_item ? ['ff', Math.max(1, Number(b.hz_q) || 1)] : SRV[String(b.producto || '')]; if(!sp) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
+    const sp = b.hz_item ? ['ff', Math.max(1, Number(b.hz_q) || 1)] : spDe(b.producto); if(!sp) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
     const rf = ref(b.idempotency_key); if(rf.length < 6) return { success: false, code: 'PURCHASE_FAILED', error: 'Referencia inválida' };
     const c = await catalogo(); if(!c.ok) return { success: false, code: c.code === 'llave' ? 'ENDPOINT_DISABLED' : 'PURCHASE_FAILED', sin_stock: true, error: 'Servidor 2 no disponible (' + (c.code || 'error') + ')' };
     const it = b.hz_item ? (c.items.find(i => i.id === b.hz_item) || null) : buscar(c.items, sp[0]); if(!it) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
@@ -219,4 +227,4 @@ async function proxy(b){
   }
 }
 
-module.exports = { validar, directo: DIRECTO, configurado, catalogo, buscar, stock, stockDe, precioMxn, proxy, esHz, SRV, TC };
+module.exports = { spDe, validar, directo: DIRECTO, configurado, catalogo, buscar, stock, stockDe, precioMxn, proxy, esHz, SRV, TC };

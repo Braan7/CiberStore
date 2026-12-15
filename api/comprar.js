@@ -269,8 +269,22 @@ const COLS_CAT = 'clave,nombre,grupo,precio,mayoreo_min,mayoreo_precio,max_cant,
 // ── Servidor 2 (Hexz): configuración de precios (+% sobre el precio de distribuidor) y sincronización con la tabla catalogo_checkout ──
 //    Se guarda en estado_config (clave "hexz_cfg"): { markup: 10, auto: true, t: última sincronización }
 async function hzCfg(){
-  try{ const r = await rest('estado_config?clave=eq.hexz_cfg&select=valor'); const v = Array.isArray(r.json) && r.json[0] ? JSON.parse(r.json[0].valor) : {}; return { markup: isFinite(Number(v.markup)) && v.markup !== null ? Number(v.markup) : 10, auto: v.auto !== false, t: Number(v.t) || 0 }; }
-  catch(e){ return { markup: 10, auto: true, t: 0 }; }
+  try{ const r = await rest('estado_config?clave=eq.hexz_cfg&select=valor'); const v = Array.isArray(r.json) && r.json[0] ? JSON.parse(r.json[0].valor) : {}; return { markup: isFinite(Number(v.markup)) && v.markup !== null ? Number(v.markup) : 10, auto: v.auto !== false, t: Number(v.t) || 0, precios: hzPreciosDe(v.precios) }; }
+  catch(e){ return { markup: 10, auto: true, t: 0, precios: hzPreciosDe(null) }; }
+}
+// Precio de venta POR UNIDAD (USD) de lo que se compra con cantidad libre en el Servidor 2. null = costo del proveedor + markup %.
+const HZ_PRECIO_BASE = { caja: 0.305, fragmento: 0.09, pase: null };
+function hzPreciosDe(v){ const o = {}; Object.keys(HZ_PRECIO_BASE).forEach(k => { const n = v && v[k] !== undefined ? (v[k] === null ? null : Number(v[k])) : HZ_PRECIO_BASE[k]; o[k] = n != null && isFinite(n) && n > 0 ? Math.round(n * 10000) / 10000 : null; }); return o; }
+const HZ_NOMBRE = { caja: 'Caja EVO', fragmento: 'Token EVO (fragmentos)', pase: 'Pase Booyah' }, HZ_IMG = { caja: 'img/caja-fragmentos.png', fragmento: 'img/fragmento-universal.png', pase: 'img/pase-booyah.png' }, HZ_COD = { caja: 'caja', fragmento: 'frag', pase: 'pase' };
+// Lo que ve el cliente de cada producto del Servidor 2: precio por unidad (USD y MXN), mínimo/máximo y stock SUR / US
+function hzPublico(sk, cfg){
+  const out = {};
+  ['caja', 'fragmento', 'pase'].forEach(t => {
+    const r = sk && sk[t]; if(!r || !r.ok){ out[t] = { ok: false }; return; }
+    const usd = cfg.precios[t] != null ? cfg.precios[t] : Math.ceil(Number(r.precio_usd) * (1 + cfg.markup / 100) * 10000 - 1e-6) / 10000;
+    out[t] = { ok: true, nombre: HZ_NOMBRE[t], img: HZ_IMG[t], usd, mxn: Math.round(usd * HZ.TC() * 10000) / 10000, tc: HZ.TC(), min: Math.max(1, r.min || 1), max: Math.min(500, Math.max(1, r.max || 1)), sac: r.sac, us: r.us, total: r.total, disponible: !!r.disponible };
+  });
+  return out;
 }
 async function hzCfgGuardar(c){ return rest('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J([{ clave: 'hexz_cfg', valor: J(c), actualizada: new Date().toISOString() }]) }); }
 const hzPub = r => (r && r.ok) ? { ok: true, total: r.total, sac: r.sac, us: r.us, disponible: !!r.disponible, max: r.max } : { ok: false };
@@ -535,6 +549,14 @@ module.exports = async function handler(req, res){
     const lkPrecioPub = async () => { try{ const k = await leerCatalogo(); const x = (k.productos || []).find(y => y.clave === 'likes_auto'); return x ? Number(x.precio) : null; }catch(e){ return null; } };
     const clPrecioPub = async () => { try{ const k = await leerCatalogo(); const x = (k.productos || []).find(y => y.clave === 'cl_nick'); return x ? Number(x.precio) : null; }catch(e){ return null; } };
     // ── Stock visible (público): likes y Craftland. Con sesión de admin devuelve además el detalle del proveedor ──
+    // ── Servidor 2 (público): precio por unidad, mínimo/máximo y stock SUR / US de Caja EVO, Token EVO y Pase Booyah ──
+    if(a === 'hz_info'){
+      if(limite('hzi|' + ip, 40, 60000)) return enviar(res, { ok: false, code: 'limite' }, 429);
+      if(!HZ.configurado()) return enviar(res, { ok: false, code: 'sin_configurar' });
+      const sk = await HZ.stock(false).catch(() => ({ ok: false }));
+      if(!sk.ok) return enviar(res, { ok: false, code: 'proveedor' });
+      return enviar(res, { ok: true, productos: hzPublico(sk, await hzCfg()) });
+    }
     // ── Compras en vivo (público): últimas compras entregadas. Solo producto, ID del jugador CENSURADO y hora; nunca usuario, precio ni proveedor ──
     if(a === 'en_vivo'){
       if(limite('viv|' + ip, 30, 60000)) return enviar(res, { ok: false, code: 'limite' }, 429);
@@ -635,13 +657,17 @@ module.exports = async function handler(req, res){
         if(acc === 'guardar'){
           const mk = Number(b.markup); if(!(isFinite(mk) && mk >= 0 && mk <= 300)) return enviar(res, { ok: false, code: 'solicitud', message: 'El porcentaje debe estar entre 0 y 300' });
           cfg.markup = Math.round(mk * 100) / 100; if(b.auto !== undefined) cfg.auto = b.auto === true || b.auto === 'true';
+          if(b.precios && typeof b.precios === 'object'){
+            for(const k of Object.keys(HZ_PRECIO_BASE)){ if(b.precios[k] === undefined) continue; const v = b.precios[k] === '' || b.precios[k] === null ? null : Number(b.precios[k]);
+              if(v !== null && !(isFinite(v) && v > 0 && v < 1000)) return enviar(res, { ok: false, code: 'solicitud', message: 'Precio inválido para ' + HZ_NOMBRE[k] }); cfg.precios[k] = v === null ? null : Math.round(v * 10000) / 10000; }
+          }
           await hzCfgGuardar(cfg);
         }
         if(acc === 'sincronizar' || (acc === 'guardar' && cfg.auto)) sync = await hzSync();
         cfg = await hzCfg();
         const sk = HZ.configurado() ? await HZ.stock(true).catch(() => ({ ok: false })) : { ok: false, code: 'sin_configurar' };
         const rr = await rest('catalogo_checkout?clave=like.hz_*&order=orden.asc&select=clave,nombre,precio,activo');
-        return enviar(res, { ok: true, configurado: HZ.configurado(), modo: HZ.directo() ? 'directo' : 'puente', cfg, tc: HZ.TC(), stock: sk, sync, productos: Array.isArray(rr.json) ? rr.json.map(x => ({ clave: x.clave, nombre: x.nombre, precio: Number(x.precio), activo: x.activo })) : [] });
+        return enviar(res, { ok: true, configurado: HZ.configurado(), modo: HZ.directo() ? 'directo' : 'puente', cfg, tc: HZ.TC(), stock: sk, venta: sk && sk.ok ? hzPublico(sk, cfg) : null, sync, productos: Array.isArray(rr.json) ? rr.json.map(x => ({ clave: x.clave, nombre: x.nombre, precio: Number(x.precio), activo: x.activo })) : [] });
       }
       if(a === 'admin_agotado_reabrir'){
         const srv = String(b.srv || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); if(!srv) return enviar(res, { ok: false, code: 'solicitud', message: 'Producto inválido' });
@@ -869,7 +895,7 @@ module.exports = async function handler(req, res){
     if(!p || !p.password_hash || !iguales(h, p.password_hash)) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión' }, 401);
     const uid = String(p.id);
     // Modo "solo admin": mientras esté activo (bloqueo_saldo.sql) nadie más gasta saldo
-    if((a === 'pagar' || a === 'likes_enviar' || a === 'lc_enviar') && await BQ.bloqueado(p.username)) return enviar(res, { ok: false, code: 'mantenimiento', message: BQ.MSG });
+    if((a === 'pagar' || a === 'hz_pagar' || a === 'likes_enviar' || a === 'lc_enviar') && await BQ.bloqueado(p.username)) return enviar(res, { ok: false, code: 'mantenimiento', message: BQ.MSG });
 
     // ── Venta de cuentas: acciones del cliente (sus propias cuentas) ──
     if(a.slice(0, 8) === 'cuentas_'){
@@ -1131,6 +1157,55 @@ module.exports = async function handler(req, res){
     }
 
     // ───────── pagar ─────────
+    // ── Servidor 2: Caja EVO / Token EVO / Pase Booyah con cantidad libre (1 a 500) = UN solo pedido al proveedor ──
+    if(a === 'hz_pagar'){
+      const t = String(b.tipo || ''), q = Math.floor(Number(b.cantidad)), ff = String(b.ff_id || '').replace(/\D/g, ''), idem = String(b.idem || '');
+      if(!HZ_NOMBRE[t]) return enviar(res, { ok: false, code: 'solicitud', message: 'Producto inválido' });
+      if(!/^\d{5,15}$/.test(ff)) return enviar(res, { ok: false, code: 'id', message: 'Escribe tu ID de Free Fire (solo números, de 5 a 15 dígitos).' });
+      if(!/^[A-Za-z0-9_-]{8,100}$/.test(idem)) return enviar(res, { ok: false, code: 'solicitud', message: 'Solicitud inválida. Recarga la página.' });
+      if(p.banned) return enviar(res, { ok: false, code: 'suspendida', message: 'Tu cuenta está suspendida. Contacta a soporte.' });
+      const rep0 = await rest('ordenes_saldo?idem=eq.' + encodeURIComponent(idem) + '&select=id&limit=1'), repetida = Array.isArray(rep0.json) && rep0.json.length;
+      const cfg = await hzCfg(), sk = await HZ.stock(true).catch(() => ({ ok: false }));
+      if(!sk.ok) return enviar(res, { ok: false, code: 'proveedor', message: 'No pudimos comprobar el stock. Intenta en unos minutos: no se te cobró.' }, 503);
+      const info = hzPublico(sk, cfg)[t];
+      if(!info.ok) return enviar(res, { ok: false, code: 'producto', message: 'Este producto no está disponible por ahora.' });
+      if(!(q >= info.min && q <= info.max)) return enviar(res, { ok: false, code: 'cantidad', message: 'La cantidad debe ser de ' + info.min + ' a ' + info.max + '.' });
+      if(!repetida){
+        if(limite('hzp|' + uid, 20, 3600000)) return enviar(res, { ok: false, code: 'limite', message: 'Hiciste muchas compras seguidas. Espera un poco.' }, 429);
+        const costo = Number(sk[t].precio_usd);
+        if(costo > 0 && costo > info.usd + 1e-9) return enviar(res, { ok: false, code: 'precio', message: 'Precio en actualización: intenta en unos minutos. No se te cobró.' }, 409);
+        if(!info.disponible) return enviar(res, { ok: false, code: 'sin_stock', message: 'Sin stock por este momento. No se te cobró.' }, 409);
+        // ID y región de la cuenta (el pedido va solo a su región: SUR o US). Se cobra solo si su región tiene stock para esa cantidad.
+        const v = await HZ.validar(sk[t].id, ff).catch(() => null);
+        if(v && v.valido === false){
+          if(v.motivo === 'wrong_region') return enviar(res, { ok: false, code: 'region', message: 'Esa cuenta' + (v.nombre ? ' (' + v.nombre + ')' : '') + ' es de la región ' + (v.region || 'otra') + ': este producto solo llega a cuentas de SUR (Latinoamérica) o US. No se te cobró.' });
+          if(v.motivo === 'player_not_found') return enviar(res, { ok: false, code: 'id', message: 'Ese ID de Free Fire no existe. Revísalo: no se te cobró.' });
+          if(v.motivo === 'invalid_format') return enviar(res, { ok: false, code: 'id', message: 'Revisa tu ID de Free Fire (solo números).' });
+        }
+        const enReg = v && v.region_stock != null ? v.region_stock : null, regTxt = v && v.region_prod === 'US' ? 'US' : 'SUR';
+        const disp = enReg != null ? enReg : (info.total != null ? info.total : null);
+        if(disp != null && disp < q) return enviar(res, { ok: false, code: 'sin_stock', message: disp < 1 ? 'No hay stock en ' + (enReg != null ? regTxt : 'el servidor') + ' por ahora. No se te cobró.' : 'Solo hay ' + disp + ' disponibles' + (enReg != null ? ' en ' + regTxt : '') + '. Baja la cantidad: no se te cobró.' }, 409);
+      }
+      const total = Math.ceil(info.usd * q * HZ.TC() * 100 - 1e-9) / 100, nombre = HZ_NOMBRE[t] + (q > 1 ? ' x' + q : '');
+      const r = await rpc('hz_pagar', { p_user: uid, p_idem: idem, p_clave: 'hz_' + HZ_COD[t], p_nombre: nombre, p_grupo: t, p_srv: 'hz_' + HZ_COD[t] + '_' + q, p_img: HZ_IMG[t], p_total: total, p_ff: ff });
+      if(r.status >= 400 || !r.json || !r.json.ok){
+        const e = errorSql(msgErr(r)); if(e) return enviar(res, Object.assign({ ok: false }, e));
+        if(/hz_pagar|does not exist|schema cache/.test(msgErr(r))) return enviar(res, { ok: false, code: 'db', message: 'Falta activar esta compra (servidor2_cantidad.sql). No se te cobró.' });
+        return enviar(res, { ok: false, code: 'db', message: 'No se pudo procesar el pago. No se te cobró. Intenta de nuevo.' });
+      }
+      const oid = r.json.orden_id;
+      if(!r.json.repetida){
+        try{
+          const ri = await rest('ordenes_saldo_items?orden_id=eq.' + oid + '&select=id&limit=1'), it0 = Array.isArray(ri.json) ? ri.json[0] : null;
+          const rp = await rest('pedidos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: J({ username: p.username, producto: nombre + ' (AUTO · SALDO · OS' + oid + ')', cantidad: String(q), tipo: 'otro', ff_id: ff, precio: total, progreso_total: 0, estado: 'pendiente' }) });
+          const ped = Array.isArray(rp.json) ? rp.json[0] : null;
+          if(ped && ped.id != null && it0) await rest('ordenes_saldo_items?id=eq.' + it0.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ pedido_id: String(ped.id) }) });
+        }catch(e){}
+        telegram('🛒 <b>COMPRA CON SALDO · OS' + oid + '</b>\n👤 ' + esc(p.username) + '\n🎁 ' + esc(nombre) + ' → ID ' + esc(ff) + ' (automática)\n💳 Método: saldo CiberStore\n💰 Total: ' + dinero(total) + '\n🏦 Saldo restante: ' + dinero(r.json.saldo));
+        aviso(uid, 'Compra realizada', 'Pedido OS' + oid + ' por ' + dinero(total) + ' pagado con tu saldo.');
+      }
+      return enviar(res, { ok: true, repetida: !!r.json.repetida, saldo: Number(r.json.saldo), orden: await snapshot(oid) });
+    }
     if(a === 'pagar'){
       if(p.banned) return enviar(res, { ok: false, code: 'suspendida', message: 'Tu cuenta está suspendida. Contacta a soporte.' });
       const items = Array.isArray(b.items) ? b.items : [];
