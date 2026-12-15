@@ -64,12 +64,14 @@ function limite(ip, clave, max){ const k = clave + ip, t = Date.now(), l = (hits
 
 async function co(path, opts){
   opts = opts || {};
-  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 9000);
+  const ms = opts.ms || (P.esHexz() && /^\/catalog/.test(path) ? 20000 : 9000);   // el catálogo de Hexz es grande
+  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms);
   try{
+    const raw = opts.body ? JSON.stringify(opts.body) : '', met = opts.method || 'GET';
     const r = await fetch(BASE + path, {
-      method: opts.method || 'GET',
-      headers: Object.assign({ Authorization: 'Bearer ' + P.llave(), Accept: 'application/json' }, opts.body ? { 'Content-Type': 'application/json' } : {}, opts.headers || {}),
-      body: opts.body ? JSON.stringify(opts.body) : undefined, signal: ctrl.signal
+      method: met,
+      headers: Object.assign({ Accept: 'application/json' }, P.auth(met, BASE + path, raw), opts.body ? { 'Content-Type': 'application/json' } : {}, opts.headers || {}),
+      body: raw || undefined, signal: ctrl.signal
     });
     let j = null; try{ j = await r.json(); }catch(e){}
     return { status: r.status, json: j, retry: r.headers.get('retry-after') };

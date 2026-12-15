@@ -33,7 +33,7 @@ function invalidar(){ cache = { t: 0, saldo: null }; }
 async function leerSaldo(){
   if(cache.saldo !== null && Date.now() - cache.t < 15000) return cache.saldo;
   try{
-    const r = await conTiempo(BASE + '/balance', { headers: { Authorization: 'Bearer ' + P.llave(), Accept: 'application/json' } }, 6000);
+    const r = await conTiempo(BASE + '/balance', { headers: Object.assign({ Accept: 'application/json' }, P.auth('GET', BASE + '/balance', ''))  }, 6000);
     if(r.status !== 200) return null;
     const j = await r.json(), n = parseFloat(j && j.available_balance);
     if(!isFinite(n)) return null;

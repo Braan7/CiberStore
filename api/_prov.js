@@ -7,8 +7,8 @@
 //
 // Central One y Hexz hablan la misma API (catálogo, /player/validate, /orders, /balance); la única
 // diferencia es cómo nombran el precio y el juego en el catálogo, y eso se iguala aquí (normalizar).
-// La llave se manda como "Authorization: Bearer" (la forma simple de la documentación de Hexz).
-// Si en el portal de Hexz marcaste la llave como «solo firmadas», desmárcalo para esta llave.
+// Con Hexz cada petición va FIRMADA (HMAC-SHA256, el secreto no viaja): sirve aunque la llave sea «solo firmadas».
+// HEXZ_AUTH=bearer manda la llave completa en su lugar (solo si la llave NO es «solo firmadas»).
 // ═══════════════════════════════════════════════════════════════════════════
 'use strict';
 
@@ -41,4 +41,15 @@ function ficha(j){
   return { nombre: p.name || p.username || '', foto, nivel, region: p.region || null, region_txt: regionTxt(p.region), clan: p.clan || null };
 }
 
-module.exports = { esHexz, base, llave, nombre, normalizar, ficha, regionTxt };
+// Cabeceras de autenticación para una petición a la URL completa "url" con el cuerpo crudo "raw" ('' si no hay)
+function auth(method, url, raw){
+  const k = llave();
+  if(!esHexz()) return { Authorization: 'Bearer ' + k };
+  const m = /^(hxd_(?:live|test)_.+)_([A-Za-z0-9_-]{43})$/.exec(k);
+  if(!m || /^bearer$/i.test(String(process.env.HEXZ_AUTH || ''))) return { Authorization: 'Bearer ' + k };
+  const CR = require('crypto'), u = new URL(url), ts = String(Math.floor(Date.now() / 1000)), nonce = CR.randomBytes(16).toString('hex');
+  const base = [ts, nonce, String(method || 'GET').toUpperCase(), u.pathname + u.search, CR.createHash('sha256').update(raw || '').digest('hex')].join('\n');
+  return { 'X-Hexz-Key': m[1], 'X-Hexz-Timestamp': ts, 'X-Hexz-Nonce': nonce, 'X-Hexz-Signature': CR.createHmac('sha256', m[2]).update(base).digest('hex') };
+}
+
+module.exports = { auth, esHexz, base, llave, nombre, normalizar, ficha, regionTxt };
