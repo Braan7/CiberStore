@@ -23258,10 +23258,17 @@ function _ipvCss(){
     + '.ipv-t{width:100%;border-collapse:collapse;font-size:12px;color:#e8eff8}.ipv-t th{text-align:left;font-size:9.5px;letter-spacing:1.3px;text-transform:uppercase;color:#7f91a6;font-weight:800;padding:11px 14px;background:#0b1119;border-bottom:1px solid rgba(154,183,216,.12)}'
     + '.ipv-t td{padding:10px 14px;border-bottom:1px solid rgba(154,183,216,.07);vertical-align:middle}.ipv-t tr:last-child td{border-bottom:0}.ipv-p{display:flex;align-items:center;gap:10px;min-width:0}.ipv-i{width:32px;height:32px;flex:none;border-radius:9px;display:grid;place-items:center;background:#153652;border:1px solid #258cff40;font-size:15px}'
     + '.ipv-n{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:330px}.ipv-id{font-family:ui-monospace,Menlo,monospace;color:#9fc6ee;letter-spacing:.5px;white-space:nowrap}.ipv-h{color:#8b9caf;white-space:nowrap;text-align:right}.ipv-t th:last-child{text-align:right}'
-    + '.ipv-new td{animation:ipvIn 1.6s ease}@keyframes ipvIn{from{background:rgba(49,214,154,.16)}to{background:transparent}}.ipv-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#31d69a;box-shadow:0 0 0 0 #31d69a88;animation:ipvP 1.8s infinite;margin-right:6px;vertical-align:1px}@keyframes ipvP{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}'
+    + '.ipv-ok{background:rgba(49,214,154,.14)!important;border-color:rgba(49,214,154,.45)!important;color:#31d69a;font-weight:900;font-size:14px}.ipv-new td{animation:ipvIn 1.6s ease}@keyframes ipvIn{from{background:rgba(49,214,154,.16)}to{background:transparent}}.ipv-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#31d69a;box-shadow:0 0 0 0 #31d69a88;animation:ipvP 1.8s infinite;margin-right:6px;vertical-align:1px}@keyframes ipvP{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}'
     + '.ipv-v{padding:26px 14px;text-align:center;color:#8b9caf;font-size:12px}.ip-livebox{margin:22px 0}.ip-lvh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}.ip-lvh b{font-size:16px;color:#f4f7fb}.ip-lvh small{color:#8b9caf;font-size:11px}'
     + '.ipv-hm{display:none}@media(max-width:600px){.ipv-t{font-size:11px;table-layout:fixed}.ipv-t th,.ipv-t td{padding:9px 9px}.ipv-t th:nth-child(2),.ipv-t td:nth-child(2){width:96px}.ipv-t th:last-child,.ipv-h{display:none}.ipv-hm{display:block;font-weight:500;color:#8b9caf;font-size:10px;margin-top:2px}.ipv-n{max-width:none;white-space:normal}.ipv-i{width:28px;height:28px;font-size:13px}}';
   document.head.appendChild(s);
+}
+/* "100 Diamantes + 10 Bono" → "110 Diamantes" (suma el bono) */
+function ipvNombre(n){
+  var m = /(\d[\d.,]*)\s*diamantes?\s*\+\s*(\d[\d.,]*)\s*(?:bono|bonus)/i.exec(String(n || ''));
+  if(!m) return String(n || '');
+  var a = Number(m[1].replace(/[.,]/g, '')), b = Number(m[2].replace(/[.,]/g, ''));
+  return (a + b).toLocaleString('es-MX') + ' Diamantes';
 }
 function ipvPintar(){
   _ipvCss();
@@ -23269,9 +23276,9 @@ function ipvPintar(){
   var l = IPV.l, h;
   if(l === null) h = '<div class="ipv-v">Cargando compras…</div>';
   else if(!l.length) h = '<div class="ipv-v">Aún no hay compras recientes. ¡Sé el primero!</div>';
-  else h = '<table class="ipv-t"><thead><tr><th><span class="ipv-dot"></span>Producto</th><th>ID jugador</th><th>Cuándo</th></tr></thead><tbody>'
-    + l.map(function(x){ var k = (x.t || '') + '|' + x.producto + '|' + x.id, nuevo = IPV.t && !IPV.vistos[k];
-        return '<tr' + (nuevo ? ' class="ipv-new"' : '') + '><td><div class="ipv-p"><span class="ipv-i">' + (IPV_IC[x.tipo] || '🛒') + '</span><span class="ipv-n" title="' + _ipvEsc(x.producto) + '">' + _ipvEsc(x.producto) + (x.cantidad ? ' ×' + _ipvEsc(x.cantidad) : '') + '<small class="ipv-hm">' + _ipvEsc(ipvHace(x.t)) + '</small></span></div></td><td class="ipv-id">' + _ipvEsc(x.id || '—') + '</td><td class="ipv-h">' + _ipvEsc(ipvHace(x.t)) + '</td></tr>'; }).join('')
+  else h = '<table class="ipv-t"><thead><tr><th><span class="ipv-dot"></span>Últimas 5 compras</th><th>ID jugador</th><th>Cuándo</th></tr></thead><tbody>'
+    + l.slice(0, 5).map(function(x){ var k = (x.t || '') + '|' + x.producto + '|' + x.id, nuevo = IPV.t && !IPV.vistos[k];
+        return '<tr' + (nuevo ? ' class="ipv-new"' : '') + '><td><div class="ipv-p"><span class="ipv-i ipv-ok">✓</span><span class="ipv-n" title="' + _ipvEsc(ipvNombre(x.producto)) + '">' + _ipvEsc(ipvNombre(x.producto)) + (x.cantidad ? ' ×' + _ipvEsc(x.cantidad) : '') + '<small class="ipv-hm">' + _ipvEsc(ipvHace(x.t)) + '</small></span></div></td><td class="ipv-id">' + _ipvEsc(x.id || '—') + '</td><td class="ipv-h">' + _ipvEsc(ipvHace(x.t)) + '</td></tr>'; }).join('')
     + '</tbody></table>';
   Array.prototype.forEach.call(cajas, function(c){ c.innerHTML = h; });
   if(l) l.forEach(function(x){ IPV.vistos[(x.t || '') + '|' + x.producto + '|' + x.id] = 1; });
