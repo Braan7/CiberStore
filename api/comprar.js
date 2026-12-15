@@ -535,6 +535,23 @@ module.exports = async function handler(req, res){
     const lkPrecioPub = async () => { try{ const k = await leerCatalogo(); const x = (k.productos || []).find(y => y.clave === 'likes_auto'); return x ? Number(x.precio) : null; }catch(e){ return null; } };
     const clPrecioPub = async () => { try{ const k = await leerCatalogo(); const x = (k.productos || []).find(y => y.clave === 'cl_nick'); return x ? Number(x.precio) : null; }catch(e){ return null; } };
     // ── Stock visible (público): likes y Craftland. Con sesión de admin devuelve además el detalle del proveedor ──
+    // ── Compras en vivo (público): últimas compras entregadas. Solo producto, ID del jugador CENSURADO y hora; nunca usuario, precio ni proveedor ──
+    if(a === 'en_vivo'){
+      if(limite('viv|' + ip, 30, 60000)) return enviar(res, { ok: false, code: 'limite' }, 429);
+      if(!global.__viv || Date.now() - global.__viv.t > 20000){
+        const tapa = id => { const d = String(id || '').replace(/\D/g, ''); return d.length >= 6 ? d.slice(0, 3) + '•'.repeat(d.length - 5) + d.slice(-2) : (d ? '•••' : ''); };
+        const tipoDe = t => { t = String(t || '').toLowerCase(); return /diamant/.test(t) ? 'diamantes' : /fragment|token/.test(t) ? 'fragmentos' : /caja/.test(t) ? 'cajas' : /booyah|pase/.test(t) ? 'pases' : /like/.test(t) ? 'likes' : /tarjeta|semanal|mensual/.test(t) ? 'tarjetas' : /nivel/.test(t) ? 'niveles' : /robux|roblox/.test(t) ? 'robux' : 'otros'; };
+        const limpio = t => String(t || '').replace(/\s*\((?:[^)]*\d{5,}[^)]*)\)/g, '').replace(/\b\d{7,}\b/g, '').replace(/\s+/g, ' ').trim().slice(0, 70);
+        const out = [];
+        try{ const r = await rest('pedidos?estado=eq.completado&select=producto,cantidad,ff_id,created_at&order=created_at.desc&limit=25');
+          (Array.isArray(r.json) ? r.json : []).forEach(x => { const n = limpio(x.producto); if(n) out.push({ producto: n, cantidad: Number(x.cantidad) > 1 ? Number(x.cantidad) : null, tipo: tipoDe(n), id: tapa(x.ff_id), t: x.created_at }); }); }catch(e){}
+        try{ const r = await rest('ordenes_saldo_items?estado=eq.completada&select=nombre,grupo,ff_id,actualizada&order=actualizada.desc&limit=25');
+          (Array.isArray(r.json) ? r.json : []).forEach(x => { const n = limpio(x.nombre); if(n) out.push({ producto: n, cantidad: null, tipo: tipoDe(n + ' ' + (x.grupo || '')), id: tapa(x.ff_id), t: x.actualizada }); }); }catch(e){}
+        out.sort((m, n) => Date.parse(n.t || 0) - Date.parse(m.t || 0));
+        global.__viv = { t: Date.now(), l: out.filter(x => x.t).slice(0, 20) };
+      }
+      return enviar(res, { ok: true, compras: global.__viv.l });
+    }
     if(a === 'stock_servicios' || a === 'admin_stock'){
       const adm = a === 'admin_stock';
       if(adm && !S.verificar(b.token)) return enviar(res, { ok: false, code: 'sesion_invalida', message: 'Tu sesión del panel venció. Entra de nuevo.' }, 401);
