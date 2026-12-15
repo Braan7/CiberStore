@@ -22167,7 +22167,8 @@ var CTA_G = { pase:'Pase Booyah', caja:'Cajas de fragmentos', fragmento:'Fragmen
 function ctaCargar(){
   var s = document.getElementById('adms-productos'); if(!s) return;
   if(!document.getElementById('cta-body')) s.innerHTML = '<div class="adm-card-title">Productos y precios</div><div class="cta-nota">Cambia el precio de cualquier producto de la tienda con saldo. Aplica a las compras nuevas; los pedidos anteriores conservan su precio. Los diamantes normales se editan en la pestaña “Precios de diamantes”.</div><div id="cta-body" class="cta-v">Cargando…</div>';
-  /* Hexz retirado: la tarjeta de Servidor 2 ya no se muestra */
+  /* Servidor 2: precios por unidad (Caja EVO, Token EVO, Pase Booyah) y stock SUR / US */
+  try{ hzaCargar(); }catch(e){}
   ctaApi('admin_catalogo').then(function(r){
     var b = document.getElementById('cta-body'); if(!b) return;
     if(!r || !r.ok){ b.innerHTML = '<div class="cta-err">' + ctaE((r && r.message) || 'No se pudo cargar') + '</div>'; return; }
@@ -23295,3 +23296,157 @@ function ipvCargar(){
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
   setInterval(tick, 5000);
 })();
+
+/* ═══ Servidor 2 · Caja EVO, Token EVO (fragmentos) y Pase Booyah: tarjetas con stock SUR / US y compra con cantidad libre (1 a 500) en UN solo pedido ═══ */
+var HZ2 = { t: 0, p: null, busy: false, tipo: null, q: 1, id: '', err: '', base: '' };
+var HZ2_SUB = { caja: 'EVO', fragmento: 'EVO', pase: 'Pase' };
+function hz2Css(){
+  if(document.getElementById('hz2-css')) return; var s = document.createElement('style'); s.id = 'hz2-css';
+  s.textContent = '.hz2-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.8rem;margin:0 0 1rem}'
+    + '.hz2-c{position:relative;text-align:left;cursor:pointer;padding:1rem 1rem .9rem;border:1px solid #243650;border-radius:4px;background:linear-gradient(160deg,#121c2c,#0d1522);color:#e9f0fa;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%);transition:border-color .2s,transform .2s;font-family:inherit}'
+    + '.hz2-c:hover{border-color:#3d86e8;transform:translateY(-2px)}.hz2-c.ag{opacity:.55}.hz2-tag{font-size:.68rem;letter-spacing:.14em;color:#8ea2bd;font-weight:700}.hz2-st{position:absolute;right:.9rem;top:.75rem;color:#6f86a6;font-size:1rem}'
+    + '.hz2-c b{display:block;font-size:1.02rem;margin:.55rem 0 .15rem}.hz2-c small{display:block;color:#8ea2bd;font-size:.78rem}.hz2-ch{display:flex;gap:.4rem;margin:.7rem 0 .75rem;flex-wrap:wrap}'
+    + '.hz2-ch span{font-size:.72rem;font-weight:700;letter-spacing:.04em;padding:.22rem .5rem;border:1px solid #2a3b55;color:#7f93ae;border-radius:2px}.hz2-ch span.on{border-color:#3d86e8;color:#d6e7ff;background:rgba(61,134,232,.14)}.hz2-ch span i{font-style:normal;color:#fff;margin-left:.25rem}'
+    + '.hz2-pr{border-top:1px dashed #22324a;padding-top:.7rem;display:flex;align-items:baseline;justify-content:space-between;gap:.5rem}.hz2-pr strong{color:#f5c542;font-size:1.12rem}.hz2-pr em{font-style:normal;color:#8ea2bd;font-size:.74rem}'
+    + '.hz2-m{max-width:430px;margin:0 auto;padding:1.1rem;border:1px solid #243650;background:#0f1828;color:#e9f0fa;border-radius:6px;position:relative;font-family:inherit}.hz2-h{display:flex;gap:.7rem;align-items:center}.hz2-h img{width:46px;height:46px;border-radius:10px;object-fit:cover}.hz2-h b{display:block}.hz2-h small{color:#8ea2bd}'
+    + '.hz2-t{font-weight:800;font-size:1.05rem;margin:.9rem 0 .7rem}.hz2-av{border-left:3px solid #3d86e8;background:#13233a;padding:.7rem .85rem;font-size:.84rem;color:#c9d7ea;line-height:1.5;margin-bottom:.9rem}'
+    + '.hz2-l{font-weight:700;font-size:.86rem;margin:.9rem 0 .4rem}.hz2-in{width:100%;box-sizing:border-box;background:#0a1220;border:1px solid #2a3b55;color:#fff;padding:.8rem;font-size:1rem;border-radius:3px;font-family:inherit}.hz2-in:focus{outline:none;border-color:#3d86e8}'
+    + '.hz2-hint{font-size:.76rem;color:#8ea2bd;margin-top:.35rem;line-height:1.45}.hz2-vb{margin-top:.5rem;width:100%;padding:.6rem;border:1px solid rgba(62,224,143,.45);background:rgba(62,224,143,.1);color:#3ee08f;font-weight:700;border-radius:3px;cursor:pointer;font-family:inherit}.hz2-vb[disabled]{opacity:.6}'
+    + '.hz2-q{display:grid;grid-template-columns:48px 1fr 48px;gap:.45rem}.hz2-q button{background:#0a1220;border:1px solid #2a3b55;color:#fff;font-size:1.3rem;cursor:pointer;border-radius:3px}.hz2-q input{text-align:center;font-weight:800}'
+    + '.hz2-qs{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.55rem}.hz2-qs button{min-width:52px;padding:.5rem .7rem;background:#0a1220;border:1px solid #2a3b55;color:#dfe9f7;font-weight:700;cursor:pointer;transform:skewX(-8deg);font-family:inherit}.hz2-qs button.on{background:#2f7be6;border-color:#2f7be6;color:#fff}'
+    + '.hz2-ex{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.4rem}.hz2-tot{margin-top:1rem;padding:.8rem .9rem;border:1px solid #243650;background:#0b1424;display:flex;justify-content:space-between;align-items:baseline;gap:.5rem}.hz2-tot strong{font-size:1.25rem;color:#f5c542}.hz2-tot small{color:#8ea2bd}'
+    + '.hz2-buy{margin-top:.85rem;width:100%;padding:.9rem;border:0;background:linear-gradient(100deg,#3198ff,#176bd5);color:#fff;font-weight:800;font-size:.98rem;border-radius:4px;cursor:pointer;font-family:inherit}.hz2-buy[disabled]{opacity:.6;cursor:wait}'
+    + '.hz2-err{margin-top:.75rem;padding:.65rem .8rem;border:1px solid rgba(255,90,90,.4);background:rgba(255,60,60,.08);color:#ff9a9a;font-size:.84rem;line-height:1.45}.hz2-x{position:absolute;right:.6rem;top:.5rem;background:none;border:0;color:#8ea2bd;font-size:1.5rem;cursor:pointer}#hz2-ficha{margin-top:.6rem}';
+  document.head.appendChild(s);
+}
+function hz2Num(n, d){ n = Number(n); return isFinite(n) ? n.toFixed(d == null ? 4 : d) : '—'; }
+function hz2Cargar(cb, forzar){
+  if(!forzar && HZ2.p && Date.now() - HZ2.t < 60000){ if(cb) cb(); return; }
+  fetch(CK_API, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'hz_info' }) }).then(function(r){ return r.json(); })
+    .then(function(j){ if(j && j.ok && j.productos){ HZ2.p = j.productos; HZ2.t = Date.now(); } if(cb) cb(); }).catch(function(){ if(cb) cb(); });
+}
+function hz2Chips(x){ var s = x.sac, u = x.us; return '<span class="' + (s > 0 ? 'on' : '') + '">SUR ·<i>' + (s == null ? '—' : s) + '</i></span><span class="' + (u > 0 ? 'on' : '') + '">US ·<i>' + (u == null ? '—' : u) + '</i></span>'; }
+function hz2Tarjetas(grupos){
+  if(!HZ2.p) return '';
+  var h = ''; grupos.forEach(function(t){ var x = HZ2.p[t]; if(!x || !x.ok) return; var ag = !x.disponible;
+    h += '<button type="button" class="hz2-c' + (ag ? ' ag' : '') + '" onclick="hz2Abrir(\'' + t + '\')"><span class="hz2-tag">' + HZ2_SUB[t] + '</span><span class="hz2-st">☆</span><b>' + ckEsc(x.nombre) + '</b><small>' + (t === 'pase' ? 'Pase Booyah' : 'EVO') + ' · SUR y US</small><div class="hz2-ch">' + hz2Chips(x) + '</div>'
+      + '<div class="hz2-pr"><strong>' + hz2Num(x.usd) + ' US$</strong><em>' + (ag ? 'Sin stock' : '≈ ' + ckFmt(x.mxn) + ' c/u') + '</em></div></button>'; });
+  return h ? '<div class="hz2-grid">' + h + '</div>' : '';
+}
+/* En Regalos: las tarjetas van arriba y reemplazan a los paquetes fijos viejos del Servidor 2 */
+(function(){
+  if(typeof ckPintarLista !== 'function') return;
+  var _pl = ckPintarLista;
+  ckPintarLista = function(){
+    var r = _pl.apply(this, arguments);
+    try{
+      hz2Css(); var c = ckEl('rg2-lista'); if(!c) return r;
+      var grupos = RG2.sel ? [RG2.sel] : ['caja', 'fragmento', 'pase']; grupos = grupos.filter(function(g){ return g === 'caja' || g === 'fragmento' || g === 'pase'; });
+      if(!grupos.length) return r;
+      if(!HZ2.p){ if(!HZ2.busy){ HZ2.busy = true; hz2Cargar(function(){ HZ2.busy = false; if(HZ2.p) ckPintarLista(); }); } return r; }
+      Array.prototype.forEach.call(c.querySelectorAll('.rg2-card'), function(el){ var b = el.querySelector('button[onclick*="ckAbrir(\'hz_"]'); if(b) el.parentNode.removeChild(el); });
+      var g = document.createElement('div'); g.innerHTML = hz2Tarjetas(grupos);
+      if(g.firstChild){ var bar = c.querySelector('.ck-srv, .rg2-srv'); c.insertBefore(g.firstChild, bar ? bar.nextSibling : c.firstChild); var vac = c.querySelector(':scope > .ck-note'); if(vac && /No hay productos/.test(vac.textContent)) vac.parentNode.removeChild(vac); }
+    }catch(e){}
+    return r;
+  };
+})();
+function hz2Abrir(t){
+  if(typeof authSession === 'undefined' || !authSession){ ckToast('Inicia sesión para comprar'); if(typeof showAuthModal === 'function') setTimeout(showAuthModal, 500); return; }
+  var x = HZ2.p && HZ2.p[t]; if(!x || !x.ok) return;
+  HZ2.tipo = t; HZ2.q = Math.max(x.min, 1); HZ2.err = ''; HZ2.busy = false; HZ2.base = (typeof ckUUID === 'function' ? ckUUID() : String(Date.now()));
+  hz2Css(); var ov = ckOverlay(); ov.classList.add('on'); try{ ckPosicion(); }catch(e){} document.documentElement.classList.add('cs-sin-nav', 'ck-abierto');
+  hz2Render(); hz2Cargar(function(){ if(HZ2.tipo === t && ckEl('hz2-m')) hz2Render(true); }, true);
+}
+function hz2Render(soloDatos){
+  var t = HZ2.tipo, x = HZ2.p && HZ2.p[t], ov = ckEl('ck-ov'); if(!x || !ov) return;
+  if(soloDatos && ckEl('hz2-m')){ var ex = ckEl('hz2-ex'); if(ex) ex.innerHTML = hz2Chips(x); hz2Total(); return; }
+  var qs = [1, 10, 25, 50, 100].filter(function(n){ return n >= x.min && n <= x.max; });
+  var h = '<div class="ck-wrap"><div class="hz2-m" id="hz2-m"><button type="button" class="hz2-x" onclick="ckCerrar()" aria-label="Cerrar">&times;</button>'
+    + '<div class="hz2-h"><img src="img/freefire-hero.png" alt="" onerror="this.style.display=\'none\'"><div><b>Free Fire</b><small>' + (t === 'pase' ? 'Pase' : 'EVO') + ' · SUR y US</small></div></div>'
+    + '<div class="hz2-t">Free Fire ' + ckEsc(x.nombre) + '</div>'
+    + '<div class="hz2-av">Solo para cuentas de SUR o US. Revisa el ID antes de comprar: una recarga entregada no se devuelve.</div>'
+    + '<div class="hz2-l">ID de jugador</div><input class="hz2-in" id="hz2-id" inputmode="numeric" maxlength="15" placeholder="Tu ID de Free Fire" value="' + ckEsc(HZ2.id) + '" oninput="HZ2.id=this.value.replace(/\\D/g,\'\');this.value=HZ2.id;var f=ckEl(\'hz2-ficha\');if(f)f.innerHTML=\'\'">'
+    + '<div class="hz2-hint">Solo números, de 6 a 14 cifras.</div><button type="button" class="hz2-vb" id="hz2-vb" onclick="hz2Verificar()">&#10003; Verificar cuenta</button><div id="hz2-ficha"></div>'
+    + '<div class="hz2-l">Cantidad</div><div class="hz2-q"><button type="button" onclick="hz2Q(HZ2.q-1)">&minus;</button><input class="hz2-in" id="hz2-q" inputmode="numeric" value="' + HZ2.q + '" oninput="hz2Q(this.value,true)"><button type="button" onclick="hz2Q(HZ2.q+1)">+</button></div>'
+    + '<div class="hz2-qs" id="hz2-qs">' + qs.map(function(n){ return '<button type="button" data-q="' + n + '" onclick="hz2Q(' + n + ')">' + n + '</button>'; }).join('') + (x.max > 1 ? '<button type="button" data-q="' + x.max + '" onclick="hz2Q(' + x.max + ')">Máx. ' + x.max + '</button>' : '') + '</div>'
+    + '<div class="hz2-hint">Hasta ' + x.max + ' por compra.' + (t === 'caja' ? ' Las cantidades grandes salen por tandas de 100: cada tanda, cuando la anterior quedó entregada.' : '') + '</div>'
+    + '<div class="hz2-l">Existencias</div><div class="hz2-ch hz2-ex" id="hz2-ex">' + hz2Chips(x) + '</div><div class="hz2-hint">El pedido va solo a la región de tu cuenta (SUR o US).</div>'
+    + '<div class="hz2-tot"><div><small>Precio: ' + hz2Num(x.usd) + ' US$ c/u</small><br><small id="hz2-tu"></small></div><strong id="hz2-tt"></strong></div>'
+    + '<div id="hz2-er"></div><button type="button" class="hz2-buy" id="hz2-buy" onclick="hz2Comprar()">Comprar con saldo</button></div></div>';
+  ov.innerHTML = h; hz2Total();
+}
+function hz2Q(n, tecleo){
+  var x = HZ2.p && HZ2.p[HZ2.tipo]; if(!x) return;
+  n = Math.floor(Number(String(n).replace(/\D/g, ''))) || 0;
+  if(!tecleo || n > x.max) n = Math.min(x.max, Math.max(x.min, n));
+  HZ2.q = n; var i = ckEl('hz2-q'); if(i && (!tecleo || String(i.value) !== String(n))) i.value = n || '';
+  hz2Total();
+}
+function hz2Total(){
+  var x = HZ2.p && HZ2.p[HZ2.tipo]; if(!x) return; var q = HZ2.q;
+  var usd = Math.round(x.usd * q * 10000) / 10000, mxn = Math.ceil(x.usd * q * x.tc * 100 - 1e-9) / 100;
+  var tt = ckEl('hz2-tt'), tu = ckEl('hz2-tu'); if(tt) tt.textContent = q >= x.min ? ckFmt(mxn) : '—'; if(tu) tu.textContent = q >= x.min ? q + ' × = ' + hz2Num(usd) + ' US$' : 'Mínimo ' + x.min;
+  Array.prototype.forEach.call(document.querySelectorAll('#hz2-qs button'), function(b){ b.classList.toggle('on', Number(b.getAttribute('data-q')) === q); });
+  var bt = ckEl('hz2-buy'); if(bt && !HZ2.busy){ bt.disabled = !(q >= x.min && q <= x.max) || !x.disponible; bt.textContent = x.disponible ? 'Comprar con saldo · ' + (q >= x.min ? ckFmt(mxn) : '') : 'Sin stock por ahora'; }
+}
+function hz2Verificar(){
+  var id = HZ2.id, box = ckEl('hz2-ficha'), bt = ckEl('hz2-vb'); if(!box) return;
+  if(!/^\d{5,15}$/.test(id)){ box.innerHTML = '<div class="hz2-err">Escribe tu ID de Free Fire (solo números).</div>'; return; }
+  if(bt){ bt.disabled = true; bt.textContent = 'Verificando…'; }
+  csFicha(id).then(function(f){
+    if(bt){ bt.disabled = false; bt.innerHTML = '&#10003; Verificar cuenta'; }
+    if(f && f.valido){ _csfCss(); box.innerHTML = csFichaHTML(f, id); }
+    else if(f) box.innerHTML = '<div class="hz2-err">Esta cuenta (' + _csfEsc(f.nombre || '') + ') es de la región <b>' + _csfEsc(f.region_txt || f.region || 'otra') + '</b>. Este producto solo llega a cuentas de SUR o US.</div>';
+    else box.innerHTML = '<div class="hz2-err">No pudimos confirmar este ID. Revísalo bien antes de comprar.</div>';
+  });
+}
+function hz2Comprar(){
+  var x = HZ2.p && HZ2.p[HZ2.tipo], er = ckEl('hz2-er'), bt = ckEl('hz2-buy'); if(!x || HZ2.busy) return;
+  var sErr = function(m){ if(er) er.innerHTML = '<div class="hz2-err">' + m + '</div>'; };
+  if(!/^\d{5,15}$/.test(HZ2.id)){ sErr('Escribe tu ID de Free Fire (solo números, de 5 a 15 dígitos).'); var i = ckEl('hz2-id'); if(i) i.focus(); return; }
+  if(!(HZ2.q >= x.min && HZ2.q <= x.max)){ sErr('La cantidad debe ser de ' + x.min + ' a ' + x.max + '.'); return; }
+  if(er) er.innerHTML = ''; HZ2.busy = true; if(bt){ bt.disabled = true; bt.textContent = 'Procesando…'; }
+  var idem = 'hz' + HZ2.base.replace(/[^A-Za-z0-9]/g, '').slice(0, 24) + (typeof ckHash32 === 'function' ? ckHash32(HZ2.tipo + '|' + HZ2.q + '|' + HZ2.id) : String(HZ2.q) + HZ2.id);
+  ckApi('hz_pagar', { tipo: HZ2.tipo, cantidad: HZ2.q, ff_id: HZ2.id, idem: idem }, true).then(function(j){
+    HZ2.busy = false;
+    if(!j || !j.ok){
+      if(j && j.code === 'saldo_insuficiente') sErr((j.message || 'Saldo insuficiente.') + ' <a href="#" onclick="ckCerrar();goPage(\'saldo\');return false" style="color:#6db3ff">Recargar saldo</a>');
+      else sErr(ckEsc((j && j.message) || 'No se pudo completar la compra. No se te cobró.'));
+      HZ2.base = (typeof ckUUID === 'function' ? ckUUID() : String(Date.now())); hz2Total(); return;
+    }
+    CK.saldo = Number(j.saldo); if(typeof ckSyncSaldo === 'function') ckSyncSaldo(CK.saldo);
+    CK.orden = j.orden; CK.fase = 'ok'; HZ2.base = (typeof ckUUID === 'function' ? ckUUID() : String(Date.now()));
+    if(typeof refreshUserBalance === 'function'){ try{ refreshUserBalance(); }catch(e){} }
+    if(j.orden){ ckRenderOk(); if(j.orden.por_entregar > 0) ckEntregar(j.orden.id); }
+    HZ2.t = 0; if(typeof mc2Refrescar === 'function'){ try{ mc2Refrescar(); }catch(e){} }
+  }).catch(function(){
+    HZ2.busy = false; sErr('Sin conexión con el servidor. Si se descontó saldo, aparecerá en Mis Compras. Puedes volver a pulsar Comprar: no se cobra dos veces el mismo pedido.'); hz2Total();
+  });
+}
+
+/* Admin · Servidor 2: precio de venta POR UNIDAD (USD) de lo que se compra con cantidad libre; vacío = costo + % */
+hzaPintar = function(){
+  var c = document.getElementById('hz-adm'); if(!c) return; var r = HZA.r;
+  if(!r || !r.ok){ c.innerHTML = '<div class="cta-err">Servidor 2: ' + ctaE((r && r.message) || 'no se pudo cargar') + '</div>'; return; }
+  var sk = r.stock || {}, vt = r.venta || {}, pr = (r.cfg && r.cfg.precios) || {}, tc = Number(r.tc) || 0;
+  var h = '<div class="cta-top"><div><b>Servidor 2 · Cajas, Fragmentos y Pase</b><small>Precio por unidad en US$ · el cliente elige de 1 a 500 · tipo de cambio $' + tc.toFixed(2) + ' MXN</small></div></div>';
+  if(!r.configurado) h += '<div class="cta-err">Falta HEXZ_API_KEY en Vercel.</div>';
+  else if(!sk.ok) h += '<div class="cta-err">No se pudo leer el catálogo del proveedor (' + ctaE(sk.code || 'error') + (sk.http ? ' · HTTP ' + ctaE(sk.http) : '') + ').</div>';
+  [['caja','Caja EVO'],['fragmento','Token EVO (fragmentos)'],['pase','Pase Booyah']].forEach(function(x){
+    var i = sk[x[0]] || {}, v = vt[x[0]] || {}, val = pr[x[0]];
+    h += '<div class="cta-gr" style="align-items:end;margin-top:.55rem"><label>' + x[1] + ' · venta US$ c/u<input id="hza-p-' + x[0] + '" type="number" inputmode="decimal" step="0.0001" min="0" placeholder="auto (costo + %)" value="' + (val != null ? Number(val).toFixed(4) : '') + '"></label>'
+      + '<div style="font-size:.74rem;line-height:1.55;color:#9aa3b5">' + (i.ok ? 'Costo US$ ' + Number(i.precio_usd).toFixed(4) + ' · SUR <b>' + (i.sac == null ? '?' : i.sac) + '</b> · US <b>' + (i.us == null ? '?' : i.us) + '</b>' + (v.ok ? '<br>Cliente paga: <b style="color:#9af0bb">US$ ' + Number(v.usd).toFixed(4) + ' ≈ $' + Number(v.mxn).toFixed(2) + ' MXN</b> c/u' + (Number(i.precio_usd) > Number(v.usd) ? ' <b style="color:#ff8a8a">· ¡debajo del costo! no se vende</b>' : '') : '') : '<b style="color:#f5b43a">no encontrado</b>') + '</div></div>';
+  });
+  h += '<div class="cta-gr" style="margin-top:.7rem"><label>% sobre el costo (para los que dejes en “auto”)<input id="hza-mk" type="number" inputmode="decimal" step="0.5" min="0" max="300" value="' + Number(r.cfg.markup) + '"></label></div>'
+    + '<div class="cta-ft"><button type="button" class="cta-go" onclick="hzaGuardar()">Guardar precios</button></div><div id="hza-msg" class="cta-msg"></div>';
+  c.innerHTML = h;
+};
+hzaGuardar = function(){
+  if(HZA.busy) return; var mk = Number((document.getElementById('hza-mk') || {}).value), m = document.getElementById('hza-msg'), precios = {}, mal = '';
+  ['caja','fragmento','pase'].forEach(function(k){ var e = document.getElementById('hza-p-' + k); if(!e) return; var v = String(e.value).trim(); if(v === ''){ precios[k] = null; return; } var n = Number(v); if(!(n > 0)) mal = k; precios[k] = n; });
+  if(mal){ if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ Revisa el precio (debe ser mayor a 0, o déjalo vacío).'; } return; }
+  if(!(mk >= 0 && mk <= 300)){ if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ El porcentaje debe estar entre 0 y 300.'; } return; }
+  HZA.busy = true; if(m){ m.className = 'cta-msg'; m.textContent = 'Guardando…'; }
+  ctaApi('admin_hexz', { accion:'guardar', markup:mk, precios:precios, auto:false }).then(function(r){ HZA.busy = false; if(r && r.ok){ HZA.r = r; hzaPintar(); var m2 = document.getElementById('hza-msg'); if(m2){ m2.className = 'cta-msg ok'; m2.textContent = '✓ Precios guardados'; } if(typeof HZ2 !== 'undefined') HZ2.t = 0; } else if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); } });
+};
