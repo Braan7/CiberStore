@@ -8287,6 +8287,12 @@ function _procesarRecargaAutomatica(p, ffId){
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ action:'validar', product_id:p.package_id, service_user_id:ffId })
   }).then(function(r){ return r.json(); }).then(function(val){
+    if(val && val.success && val.motivo === 'region'){
+      if(btn){ btn.disabled=false; btn.className='ddet-btn on'; btn.innerHTML='Recargar con saldo &#8594;'; }
+      if(msg){ msg.className='ddet-msg'; msg.innerHTML = _rcEstadoHTML('err', 'CUENTA DE OTRA REGIÓN', 'Ese ID es de la región <b style="color:#fff">'+String(val.region_txt||val.region||'')+'</b>. Estos diamantes son para cuentas de Latinoamérica: elige los de su región en Free Fire. No se te cobró.'); }
+      _comprandoDiam = false;
+      return;
+    }
     if(!val.success || !val.valido){
       // ID NO VERIFICADO: no bloquear. Mostrar advertencia clara y pedir confirmacion explicita.
       if(btn){ btn.disabled=false; }
@@ -8345,7 +8351,7 @@ function _ejecutarRecargaVerificada(p, ffId, nombre, verificationStatus, btn, ms
       registrarPedido(p.nombre+' (AUTO'+(esVerificado?'':' - ID NO VERIFICADO')+')', p.diamantes, 'diamantes', ffId, p.precio, 0, {res:res, ord:ord, diamantes:p.diamantes});
       if(typeof tgNotifyPurchase==='function'){
         var infoJugador = esVerificado ? ('\uD83D\uDC64 Nombre IG: '+nombre) : '\u26A0\uFE0F ID SIN VERIFICAR - cliente confirmo bajo su responsabilidad';
-        var infoVia = res.via ? ('\n\uD83D\uDD17 Via: '+(res.via==='catalog'?'Catalogo Unificado':(res.via&&String(res.via).indexOf('Central One')===0?res.via:'API pines'))) : '';
+        var infoVia = res.via ? ('\n\uD83D\uDD17 Via: '+(res.via==='catalog'?'Catalogo Unificado':(res.via&&(String(res.via).indexOf('Central One')===0||String(res.via).indexOf('Hexz')===0)?res.via:'API pines'))) : '';
         tgNotifyPurchase(authSession.username, '\u26A1 Recarga AUTO\n\uD83D\uDCA0 Paquete: '+p.nombre+'\n\uD83C\uDFAE ID: '+ffId+'\n'+infoJugador+infoVia+(typeof csGananciaTxt==='function'?csGananciaTxt(p.precio,p.precioUSD,res.costo_usd,res.status):''), p.precio, ord);
       }
       // Puntos de ranking: SOLO cuando el proveedor confirma COMPLETED de verdad.
@@ -18924,7 +18930,7 @@ function ckHzAg(p){
 function ckAgP(p){ return !!(CK.ag && CK.ag[p.clave]) || ckBloq(p) || ckPaseAgotado(p) || ckHzAg(p); }
 function ckProv(p){ return ckEsHz(p) ? 2 : 1; }
 function ckN2(n){ return Number(n).toLocaleString('es-MX'); }
-function ckHzReg(r){ return (r && (r.sac != null || r.us != null)) ? 'SAC: <b>' + ckN2(r.sac || 0) + '</b> · US: <b>' + ckN2(r.us || 0) + '</b>' : ''; }
+function ckHzReg(r){ return (r && (r.sac != null || r.us != null)) ? 'SUR (LATAM): <b>' + ckN2(r.sac || 0) + '</b> · US: <b>' + ckN2(r.us || 0) + '</b>' : ''; }
 /* total del Servidor 1 de un grupo (pase: billetera del proveedor; cajas/fragmentos: catálogo del proveedor) */
 function ckSrv1Tot(g){
   if(g === 'pase') return ckPaseVis();
@@ -19241,7 +19247,7 @@ function ckRenderOk(){
 function ckStockCargar(cb){
   if(Date.now() - CK.stockT < 60000){ ckPaseStock(cb); return; }
   fetch((typeof RECARGA_AUTO_URL !== 'undefined' ? RECARGA_AUTO_URL : '/api/recarga'), { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'stock_regalos' }) }).then(function(r){ return r.json(); }).then(function(j){
-    if(j && j.ok && j.stock){ CK.stockT = Date.now(); CK.cant = j.cantidad || {}; CK.tot = j.total || {}; CK.rbxStock = j.robux || {}; (CK.cat || []).forEach(function(p){ if(p.grupo === 'robux') var v = CK.rbxStock[p.clave.replace('rbx_', 'rbx')]; CK.ag[p.clave] = !!v && v !== 'ok'; }); (CK.cat || []).forEach(function(p){ if(p.entrega === 'auto' && p.grupo !== 'robux') CK.ag[p.clave] = j.stock[p.clave.replace(/^c/, 'cj').replace(/^f/, 'fa')] === 'sin_stock'; }); }
+    if(j && j.ok && j.stock){ CK.stockT = Date.now(); CK.srv1 = j.srv1; CK.cant = j.cantidad || {}; CK.tot = j.total || {}; CK.rbxStock = j.robux || {}; (CK.cat || []).forEach(function(p){ if(p.grupo === 'robux') var v = CK.rbxStock[p.clave.replace('rbx_', 'rbx')]; CK.ag[p.clave] = !!v && v !== 'ok'; }); (CK.cat || []).forEach(function(p){ if(p.entrega === 'auto' && p.grupo !== 'robux') CK.ag[p.clave] = j.stock[p.clave.replace(/^c/, 'cj').replace(/^f/, 'fa')] === 'sin_stock'; }); }
     ckPaseStock(cb);
   }).catch(function(){ ckPaseStock(cb); });
 }
@@ -23098,4 +23104,92 @@ var CS_PAUSA_NOM = { pase:'Los Pases Booyah', caja:'Las Cajas de Fragmentos', fr
     });
   }
   poner(); var n = 0, iv = setInterval(function(){ poner(); if(++n > 20) clearInterval(iv); }, 500);
+})();
+
+/* ═══ Ficha de la cuenta de Free Fire al verificar el ID: foto, nombre, ID, nivel y región (la da el proveedor; nunca se inventa) ═══
+   Funciona en todas las compras de Free Fire: cuando un ID se verifica, sale la tarjeta "CUENTA VERIFICADA". Si la respuesta
+   no trae la foto/nivel/región, se piden a /api/recarga (acción ficha_ff). Nunca se nombra al proveedor. */
+var CS_FICHA = {}, _csFichaSilencio = 0;
+function _csfEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function _csfFoto(u){ return (typeof u === 'string' && /^https:\/\/[^\s"'<>]{4,600}$/i.test(u)) ? u : ''; }
+function csFichaDe(j){ return { nombre: j.nombre || '', foto: _csfFoto(j.foto), nivel: (j.nivel != null && isFinite(Number(j.nivel))) ? Number(j.nivel) : null, region: j.region || null, region_txt: j.region_txt || j.region || null, clan: j.clan || null }; }
+function csFicha(id){
+  id = String(id || '').replace(/\D/g, ''); if(!/^\d{5,15}$/.test(id)) return Promise.resolve(null);
+  var c = CS_FICHA[id]; if(c && Date.now() - c.t < 600000) return Promise.resolve(c.f);
+  return fetch(RECARGA_AUTO_URL || '/api/recarga', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'ficha_ff', player_id:id }) })
+    .then(function(r){ return r.json(); }).then(function(j){
+      if(!j || !j.ok || !(j.valido || j.existe)) return null;
+      var f = csFichaDe(j); f.valido = !!j.valido; CS_FICHA[id] = { t: Date.now(), f: f }; return f;
+    }).catch(function(){ return null; });
+}
+function csFichaHTML(f, id){
+  var ini = _csfEsc(String(f.nombre || '?').trim().charAt(0).toUpperCase() || '?');
+  var av = f.foto ? '<img src="' + _csfEsc(f.foto) + '" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML=\'<b>' + ini + '</b>\'">' : '<b>' + ini + '</b>';
+  var ch = [];
+  if(f.nivel != null) ch.push('<i class="lv">Nivel ' + _csfEsc(f.nivel) + '</i>');
+  if(f.region_txt) ch.push('<i class="rg">Región ' + _csfEsc(f.region_txt) + '</i>');
+  if(f.clan) ch.push('<i class="cl">Clan ' + _csfEsc(f.clan) + '</i>');
+  return '<div class="csf"><div class="csf-av">' + av + '</div><div class="csf-d"><div class="csf-ok">&#10003; CUENTA VERIFICADA</div><div class="csf-n">' + _csfEsc(f.nombre || 'Jugador') + '</div>'
+    + '<div class="csf-id"><span>ID</span> ' + _csfEsc(id) + '</div>' + (ch.length ? '<div class="csf-ch">' + ch.join('') + '</div>' : '') + '</div></div>';
+}
+function _csfCss(){
+  if(document.getElementById('csf-css')) return;
+  var s = document.createElement('style'); s.id = 'csf-css';
+  s.textContent = '.csf{display:flex;gap:14px;align-items:center;padding:14px;border:1px solid rgba(27,135,245,.45);border-radius:16px;background:linear-gradient(135deg,#0d1b30,#0a1222);box-shadow:0 12px 34px rgba(0,0,0,.45),inset 0 0 30px rgba(27,135,245,.08);color:#fff;text-align:left}'
+    + '.csf-av{width:72px;height:72px;flex:none;border-radius:16px;overflow:hidden;border:2px solid rgba(27,135,245,.7);background:linear-gradient(145deg,#1b87f5,#0b3f7a);display:grid;place-items:center}.csf-av img{width:100%;height:100%;object-fit:cover;display:block}.csf-av b{font-size:32px;font-weight:900;color:#fff}'
+    + '.csf-d{min-width:0}.csf-ok{color:#3ee08f;font-size:11.5px;font-weight:800;letter-spacing:.08em}.csf-n{font-size:18px;font-weight:800;margin:3px 0;overflow-wrap:anywhere}.csf-id{font-size:13px;color:#cfe2ff;font-family:monospace}.csf-id span{display:inline-block;background:#13243d;color:#8fb2df;border-radius:6px;padding:1px 7px;margin-right:6px;font-family:inherit;font-weight:800;font-size:11px}'
+    + '.csf-ch{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}.csf-ch i{font-style:normal;font-size:11.5px;font-weight:800;padding:3px 10px;border-radius:99px;border:1px solid}.csf-ch .lv{color:#ffc94d;border-color:#7a5a1a;background:#2a210c}.csf-ch .rg{color:#9fd0ff;border-color:#1f4f85;background:#0d2440}.csf-ch .cl{color:#d9c2ff;border-color:#4d3585;background:#1d1238}'
+    + '#csf-pop{position:fixed;left:50%;top:14px;transform:translate(-50%,-140%);transition:transform .35s ease;z-index:100000;width:min(420px,calc(100vw - 24px))}#csf-pop.on{transform:translate(-50%,0)}#csf-pop .x{position:absolute;right:8px;top:6px;background:none;border:0;color:#8fb2df;font-size:20px;cursor:pointer;line-height:1}';
+  document.head.appendChild(s);
+}
+function csFichaMostrar(f, id){
+  if(!f || Date.now() - _csFichaSilencio < 4000) return;
+  _csfCss(); var p = document.getElementById('csf-pop');
+  if(!p){ p = document.createElement('div'); p.id = 'csf-pop'; document.body.appendChild(p); }
+  p.innerHTML = csFichaHTML(f, id) + '<button type="button" class="x" aria-label="Cerrar" onclick="this.parentNode.classList.remove(\'on\')">&times;</button>';
+  void p.offsetWidth; p.classList.add('on');
+  clearTimeout(p._t); p._t = setTimeout(function(){ p.classList.remove('on'); }, 8000);
+  /* la tarjeta del Pase (si está abierta) también toma la foto y la región */
+  try{ var pa = document.getElementById('pase-avatar'); if(pa && f.foto){ pa.innerHTML = '<img src="' + _csfEsc(f.foto) + '" alt="" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">'; }
+       var pr = document.getElementById('pase-region'); if(pr && f.region_txt) pr.textContent = f.region_txt; }catch(e){}
+}
+/* Escucha TODAS las verificaciones de ID (diamantes, tarjetas, niveles, regiones, pase, regalos): no cambia lo que responden */
+(function(){
+  if(window._csFichaFetch) return; window._csFichaFetch = true;
+  var F = window.fetch; if(typeof F !== 'function') return;
+  window.fetch = function(url, opts){
+    var pr = F.apply(this, arguments), b = null;
+    try{ if(opts && typeof opts.body === 'string' && opts.body.indexOf('"validar"') >= 0){ b = JSON.parse(opts.body); if(b.action !== 'validar') b = null; } }catch(e){ b = null; }
+    if(!b) return pr;
+    var id = String(b.service_user_id != null ? b.service_user_id : (b.player_id != null ? b.player_id : '')).replace(/\D/g, '');
+    pr.then(function(r){ return r.clone().json(); }).then(function(j){
+      if(!j || !j.success) return;
+      if(j.valido){
+        if(j.foto || j.nivel != null || j.region){ var f = csFichaDe(j); CS_FICHA[id] = { t: Date.now(), f: f }; csFichaMostrar(f, id); }
+        else csFicha(id).then(function(f){ if(f) csFichaMostrar(f, id); });
+      } else if(j.motivo === 'region' && typeof showToast === 'function'){
+        showToast('Esa cuenta es de la región ' + (j.region_txt || j.region || 'otra') + '. Elige los diamantes de su región en Free Fire.', 5000);
+      }
+    }).catch(function(){});
+    return pr;
+  };
+})();
+/* Checkout de regalos: si el verificador completo no respondió, la tarjeta se arma con la ficha del proveedor */
+(function(){
+  if(typeof ckVerificarCO !== 'function') return;
+  var _v = ckVerificarCO;
+  ckVerificarCO = function(id){
+    csFicha(id).then(function(f){
+      if(f && f.valido && typeof CK !== 'undefined'){ CK.perfil = { nick: f.nombre || 'Jugador', avatar: f.foto || '', nivel: f.nivel, region: f.region_txt, clan: f.clan }; CK.nick = CK.perfil.nick; CK.nickId = id; CK.err = ''; if(typeof ckRender === 'function') ckRender(); return; }
+      _csFichaSilencio = Date.now(); _v(id);
+    });
+  };
+})();
+/* Cajas y fragmentos: si el proveedor principal no los tiene (srv1=false), solo se muestra el Servidor 2 con su stock por región */
+(function(){
+  if(typeof ckSrvBar !== 'function' || typeof ckPintarLista !== 'function') return;
+  var _bar = ckSrvBar, _pl = ckPintarLista;
+  function solo2(g){ return typeof CK !== 'undefined' && CK.srv1 === false && (g === 'caja' || g === 'fragmento') && (CK.cat || []).some(function(p){ return ckEsHz(p) && p.grupo === g; }); }
+  ckSrvBar = function(g){ return solo2(g) ? '' : _bar.apply(this, arguments); };
+  ckPintarLista = function(){ try{ if(typeof RG2 !== 'undefined' && RG2.sel && solo2(RG2.sel)){ RG2.srv = 2; RG2.usr = true; } }catch(e){} return _pl.apply(this, arguments); };
 })();
