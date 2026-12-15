@@ -23341,7 +23341,7 @@ function hz2Tarjetas(grupos){
     var r = _pl.apply(this, arguments);
     try{
       hz2Css(); var c = ckEl('rg2-lista'); if(!c) return r;
-      var grupos = RG2.sel ? [RG2.sel] : ['caja', 'fragmento', 'pase']; grupos = grupos.filter(function(g){ return g === 'caja' || g === 'fragmento' || g === 'pase'; });
+      var grupos = (RG2.sel && RG2.sel !== 'evo') ? [RG2.sel] : ['pase', 'caja', 'fragmento']; if(RG2.sel === 'evo') Array.prototype.forEach.call(c.querySelectorAll('.hz-srv, .rg2-tot'), function(e){ e.parentNode.removeChild(e); }); grupos = grupos.filter(function(g){ return g === 'caja' || g === 'fragmento' || g === 'pase'; });
       if(!grupos.length) return r;
       if(!HZ2.p){ if(!HZ2.busy){ HZ2.busy = true; hz2Cargar(function(){ HZ2.busy = false; if(HZ2.p) ckPintarLista(); }); } return r; }
       Array.prototype.forEach.call(c.querySelectorAll('.rg2-card'), function(el){ var b = el.querySelector('button[onclick*="ckAbrir(\'hz_"]'); if(b) el.parentNode.removeChild(el); });
@@ -23450,3 +23450,24 @@ hzaGuardar = function(){
   HZA.busy = true; if(m){ m.className = 'cta-msg'; m.textContent = 'Guardando…'; }
   ctaApi('admin_hexz', { accion:'guardar', markup:mk, precios:precios, auto:false }).then(function(r){ HZA.busy = false; if(r && r.ok){ HZA.r = r; hzaPintar(); var m2 = document.getElementById('hza-msg'); if(m2){ m2.className = 'cta-msg ok'; m2.textContent = '✓ Precios guardados'; } if(typeof HZ2 !== 'undefined') HZ2.t = 0; } else if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); } });
 };
+
+/* Regalos: Pase Booyah, Cajas y Fragmentos juntos en UNA sola entrada y una sola lista */
+(function(){
+  if(typeof rg2Cats !== 'function' || typeof rg2Abrir !== 'function') return;
+  var _c = rg2Cats;
+  rg2Cats = function(){
+    var r = _c.apply(this, arguments);
+    try{
+      var c = ckEl('rg2-cats'); if(!c || RG2.sel) return r;
+      var sub = c.querySelector('.rg2-sub'); if(sub) sub.parentNode.removeChild(sub);
+      var fila = rg2Fila({ k:'evo', n:'Pases, Cajas y Fragmentos', d:'Pase Booyah, Caja EVO y Token EVO · stock SUR y US', img:'img/caja-fragmentos.png' });
+      var m = c.querySelector('.rg2-menu'); if(m) m.outerHTML = fila; else if(!c.querySelector('[onclick*="rg2Abrir(\'evo\')"]')) c.insertAdjacentHTML('afterbegin', fila);
+    }catch(e){}
+    return r;
+  };
+  var _a = rg2Abrir;
+  rg2Abrir = function(k){
+    if(k !== 'evo') return _a.apply(this, arguments);
+    RG2.sel = 'evo'; RG2.srv = 1; RG2.usr = false; rg2Cats(); ckListaCargar(); try{ window.scrollTo(0, 0); }catch(e){}
+  };
+})();
