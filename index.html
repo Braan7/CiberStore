@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="cs-build" content="b0fa74a0d6">
-<script>var CS_BUILD="b0fa74a0d6";</script>
+<meta name="cs-build" content="f9c668f342">
+<script>var CS_BUILD="f9c668f342";</script>
 <meta charset="UTF-8"/>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4423,54 +4423,74 @@ select.ap-inp{flex:0 1 auto}
 <div class="page active" id="page-home">
 <!-- INICIO PARA VISITANTES (sin sesión). Con sesión iniciada se muestra el panel de siempre. -->
 <div id="ld-root" class="ld">
-<div class="ld-bar"><div class="ld-links"><a href="#" onclick="ldIr('ld-servicios');return false">Servicios</a><a href="#" onclick="ldIr('ld-productos');return false">Más productos</a><a href="#" onclick="ldIr('ld-ventajas');return false">¿Por qué CIBERSTORE?</a></div>
-<div class="ld-acc"><button type="button" class="ld-login" onclick="ldCuenta('login')">Iniciar sesión</button><button type="button" class="ld-signup" onclick="ldCuenta('register')">Crear cuenta</button></div></div>
-<section class="ld-hero">
-<div>
-<div class="ld-eyebrow"><span class="ld-dot"></span> TU TIENDA DE SERVICIOS DIGITALES</div>
-<h1>Todo lo que buscas,<br><span>en un solo lugar.</span></h1>
-<p class="ld-lead">Potencia tu experiencia en Free Fire y descubre más productos digitales. Encuentra likes, diamantes, fragmentos, cajas, pases y mucho más, en una tienda hecha para ti.</p>
-<div class="ld-actions"><button type="button" class="ld-cta" onclick="ldIr('ld-servicios')">Explorar servicios&nbsp; →</button><button type="button" class="ld-sec" onclick="ldIr('ld-productos')">Ver productos</button></div>
-<div class="ld-trust"><span>✦ <b>Catálogo digital</b></span><span>◉ <b>Atención por WhatsApp</b></span><span>✓ <b>Pedidos desde tu cuenta</b></span></div>
+<style>
+#ld-root{max-width:1240px;padding:0 18px 10px;color:#f4f7fb}
+#ld-root .ip{--line:rgba(154,183,216,.12);--muted:#8999ac;color:#f4f7fb;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+#ld-root .ip a{color:inherit;text-decoration:none;cursor:pointer}#ld-root .ip button{font:inherit;cursor:pointer}
+#ld-root .ip-ann{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 13px;margin:18px 0 20px;border:1px solid #258cff2b;border-radius:10px;background:linear-gradient(90deg,#10243a,#0c1926);font-size:11px;color:#a9c7e4}#ld-root .ip-ann strong{color:#8bcaff}#ld-root .ip-ann a{color:#66b5ff!important;font-weight:800;white-space:nowrap}
+#ld-root .ip-hero{position:relative;isolation:isolate;overflow:hidden;min-height:300px;border:1px solid #318ee53a;border-radius:22px;background:linear-gradient(108deg,#101e2e 0%,#0c1927 47%,#0a2630 100%);display:grid;grid-template-columns:1.1fr .9fr;align-items:center;padding:40px 48px;margin-bottom:34px}
+#ld-root .ip-hero:before{content:"";position:absolute;z-index:-1;width:430px;height:430px;right:8%;top:-235px;border:1px solid #58c9ff24;border-radius:50%;box-shadow:0 0 0 35px #58c9ff08,0 0 0 75px #58c9ff06,0 0 90px #1685d322}
+#ld-root .ip-hero:after{content:"";position:absolute;z-index:-1;width:330px;height:330px;right:8%;bottom:-260px;border:1px solid #4de2c526;border-radius:50%;box-shadow:0 0 0 35px #4de2c508}
+#ld-root .ip-copy{max-width:560px}#ld-root .ip-eyebrow{display:inline-flex;align-items:center;gap:8px;color:#80c7ff;font-size:10px;letter-spacing:1.8px;text-transform:uppercase;font-weight:900}#ld-root .ip-eyebrow:before{content:"";height:1px;width:22px;background:#4eb2ff}
+#ld-root .ip-hero h1{font-size:clamp(32px,4vw,49px);line-height:1.06!important;letter-spacing:-2.1px;margin:15px 0 12px!important;font-weight:900;color:#f4f7fb}#ld-root .ip-hero h1 span{color:#54b4ff}#ld-root .ip-copy p{font-size:13px;line-height:1.7;color:#9bacbf;max-width:445px;margin:0}
+#ld-root .ip-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:24px}#ld-root .ip-cta,#ld-root .ip-sec{height:44px;padding:0 17px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:850;border:0}#ld-root .ip-cta{background:linear-gradient(100deg,#3198ff,#176bd5);color:#fff;box-shadow:0 8px 25px #1678e83b}#ld-root .ip-sec{border:1px solid #ffffff24;background:#ffffff08;color:#d4e2f0}
+#ld-root .ip-art{height:220px;position:relative;display:grid;place-items:center}#ld-root .ip-orb{position:absolute;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#39bfff30,#1673b815 48%,transparent 70%);filter:blur(3px)}#ld-root .ip-gem{font-size:122px;position:relative;z-index:1;filter:drop-shadow(0 15px 25px #168aff73);transform:rotate(-9deg)}#ld-root .ip-chip{position:absolute;z-index:2;padding:9px 12px;border:1px solid #8ccaff3d;background:#0b1b2cdd;border-radius:10px;color:#c9e7ff;font-size:9px;font-weight:800;box-shadow:0 12px 25px #0005}#ld-root .ip-ca{top:21px;right:12px}#ld-root .ip-cb{bottom:19px;left:0;color:#78e7b8;border-color:#35d69a44}
+#ld-root .ip-trust{display:grid;grid-template-columns:repeat(4,1fr);margin:-7px 0 34px;padding:17px 0;border-bottom:1px solid var(--line);border-top:1px solid var(--line)}#ld-root .ip-ti{display:flex;align-items:center;justify-content:center;gap:10px;border-right:1px solid var(--line)}#ld-root .ip-ti:last-child{border:0}#ld-root .ip-ti>span:first-child{color:#66baff;font-size:17px}#ld-root .ip-ti strong{display:block;font-size:11px}#ld-root .ip-ti small{display:block;font-size:10px;color:#8495a8;margin-top:3px}
+#ld-root .ip-sec2{margin-top:36px}#ld-root .ip-head{display:flex;align-items:flex-end;justify-content:space-between;gap:15px;margin-bottom:17px}#ld-root .ip-title{display:flex;align-items:center;gap:11px}#ld-root .ip-mark{height:28px;width:3px;border-radius:9px;background:linear-gradient(#54c7ff,#176cda)}#ld-root .ip-head h2{font-size:19px;letter-spacing:-.55px;margin:0;color:#f4f7fb}#ld-root .ip-head p{font-size:11px;color:var(--muted);margin:5px 0 0}#ld-root .ip-all{color:#72bdff!important;font-size:10px;font-weight:800;white-space:nowrap}
+#ld-root .ip-cats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}#ld-root .ip-cat{min-height:132px;position:relative;overflow:hidden;padding:17px;border:1px solid var(--line);border-radius:15px;background:linear-gradient(145deg,#111d2a,#0d151f);transition:.22s;display:block}#ld-root .ip-cat:before{content:"";position:absolute;width:125px;height:125px;border-radius:50%;right:-57px;top:-67px;background:#258cff0b}#ld-root .ip-cat:hover{transform:translateY(-4px);border-color:#348fe877;background:linear-gradient(145deg,#15283a,#101b28)}#ld-root .ip-ct{display:flex;align-items:center;justify-content:space-between}#ld-root .ip-ci{width:43px;height:43px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(145deg,#174b72,#102c45);border:1px solid #319bfa50;color:#8bd0ff;font-size:20px;overflow:hidden}#ld-root .ip-ci img{width:34px;height:34px;object-fit:contain}#ld-root .ip-ca2{color:#8194a8;font-size:17px}#ld-root .ip-cat strong{display:block;font-size:13px;margin-top:13px}#ld-root .ip-cat small{display:block;font-size:10px;color:#8c9daf;margin-top:4px}
+#ld-root .ip-games{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}#ld-root .ip-game{min-height:160px;position:relative;overflow:hidden;border:1px solid #29435d;border-radius:16px;padding:20px;background:linear-gradient(110deg,#151f2c,#101a26);transition:.22s;display:block}#ld-root .ip-game:hover{transform:translateY(-3px);border-color:#3999ed88}#ld-root .ip-game:after{content:"";position:absolute;width:220px;height:220px;right:-60px;top:-90px;border-radius:50%;background:radial-gradient(circle,#258cff22,transparent 68%)}#ld-root .ip-gt{display:flex;align-items:center;gap:10px;position:relative;z-index:1}#ld-root .ip-gl{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#1c3852;font-size:22px;overflow:hidden}#ld-root .ip-gl img{width:100%;height:100%;object-fit:cover}#ld-root .ip-gt strong{font-size:14px}#ld-root .ip-gt small{display:block;color:#8799ad;font-size:9px;margin-top:4px}#ld-root .ip-game p{font-size:11px;color:#98a9bb;margin:17px 0 0;position:relative;z-index:1}#ld-root .ip-gk{position:absolute;right:19px;bottom:17px;color:#7cc3ff;font-size:10px;font-weight:900;z-index:1}
+#ld-root .ip-help{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}#ld-root .ip-hc{min-height:79px;display:flex;align-items:center;gap:12px;padding:13px;border:1px solid var(--line);border-radius:13px;background:#0f1822;transition:.2s}#ld-root .ip-hc:hover{border-color:#348fe866;background:#142333}#ld-root .ip-hi{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:11px;background:#153652;border:1px solid #258cff45;color:#82c9ff;font-size:18px}#ld-root .ip-hc strong{display:block;font-size:12px}#ld-root .ip-hc small{display:block;color:#8b9caf;font-size:10px;margin-top:4px}
+#ld-root .ip-promo{margin-top:36px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:21px 24px;border:1px solid #2785e33a;border-radius:16px;background:linear-gradient(100deg,#102b43,#101c2a 68%,#102a32)}#ld-root .ip-pi{display:flex;align-items:center;gap:13px;position:relative;z-index:1}#ld-root .ip-pic{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:#268cff21;font-size:22px}#ld-root .ip-pi strong{display:block;font-size:13px}#ld-root .ip-pi small{display:block;color:#9aadc0;font-size:11px;margin-top:5px}#ld-root .ip-promo a.ip-pb{position:relative;z-index:1;height:38px;padding:0 14px;border:1px solid #318de9;background:#1a4c7a;color:#d9efff!important;border-radius:9px;font-size:11px;font-weight:850;display:inline-flex;align-items:center;white-space:nowrap}
+#ld-root .ip-foot{margin-top:45px;border-top:1px solid var(--line);padding:22px 0;display:flex;justify-content:space-between;gap:15px;color:#718195;font-size:10px}#ld-root .ip-fl{display:flex;gap:17px}
+@media(max-width:900px){#ld-root .ip-hero{padding:32px 30px}#ld-root .ip-art{height:190px}#ld-root .ip-cats{grid-template-columns:repeat(2,minmax(0,1fr))}#ld-root .ip-help{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){#ld-root{padding:0 12px 6px}#ld-root .ip-hero{min-height:0;grid-template-columns:1fr;padding:25px 21px 17px;border-radius:17px;margin-bottom:25px}#ld-root .ip-hero h1{font-size:34px;letter-spacing:-1.5px}#ld-root .ip-copy p{font-size:12px}#ld-root .ip-cta,#ld-root .ip-sec{height:40px;padding:0 13px;font-size:11px}#ld-root .ip-art{height:145px;margin-top:4px}#ld-root .ip-gem{font-size:90px}#ld-root .ip-orb{width:160px;height:160px}#ld-root .ip-ca{top:7px;right:7px}#ld-root .ip-cb{bottom:6px;left:10px}#ld-root .ip-trust{grid-template-columns:repeat(2,1fr);row-gap:15px;padding:15px 0;margin-bottom:25px}#ld-root .ip-ti{justify-content:flex-start;padding-left:10px;border-right:0}#ld-root .ip-cats{gap:9px}#ld-root .ip-cat{min-height:116px;padding:13px;border-radius:13px}#ld-root .ip-games{grid-template-columns:1fr;gap:9px}#ld-root .ip-game{min-height:137px;padding:16px}#ld-root .ip-help{grid-template-columns:1fr;gap:8px}#ld-root .ip-promo{padding:15px;align-items:flex-start;flex-direction:column}#ld-root .ip-foot{flex-direction:column;margin-top:30px}}
+</style>
+<div class="ip">
+ <div class="ip-ann"><span>✦ <strong>Bienvenido a CIBERSTORE</strong> — Recargas digitales para tus juegos favoritos.</span><a onclick="ldIr('ip-categorias')">Explorar tienda →</a></div>
+ <section class="ip-hero">
+  <div class="ip-copy"><div class="ip-eyebrow">Tu tienda digital</div><h1>Recarga. Juega.<br><span>Disfruta más.</span></h1><p>Encuentra diamantes, pases y productos digitales para tus juegos favoritos. Compra de forma sencilla desde un solo lugar.</p>
+   <div class="ip-actions"><button type="button" class="ip-cta" onclick="ldCuenta('register')">Crear cuenta gratis&nbsp; →</button><button type="button" class="ip-sec" onclick="ldCuenta('login')">Iniciar sesión</button><button type="button" class="ip-sec" onclick="ldIr('ip-categorias')">Ver catálogo</button></div></div>
+  <div class="ip-art"><div class="ip-orb"></div><span class="ip-gem">💎</span><span class="ip-chip ip-ca">✦ RECARGAS DIGITALES</span><span class="ip-chip ip-cb">✓ EXPERIENCIA CIBERSTORE</span></div>
+ </section>
+ <section class="ip-trust">
+  <div class="ip-ti"><span>⚡</span><span><strong>Proceso sencillo</strong><small>Compra en pocos pasos</small></span></div>
+  <div class="ip-ti"><span>◈</span><span><strong>Saldo CIBERSTORE</strong><small>Consulta tu billetera</small></span></div>
+  <div class="ip-ti"><span>♧</span><span><strong>Atención al cliente</strong><small>Estamos para ayudarte</small></span></div>
+  <div class="ip-ti"><span>▣</span><span><strong>Tu cuenta, tus pedidos</strong><small>Accede a tus compras</small></span></div>
+ </section>
+ <section class="ip-sec2"><div class="ip-head"><div class="ip-title"><i class="ip-mark"></i><div><h2>Compras en vivo</h2><p>Lo que la comunidad está comprando ahora mismo.</p></div></div></div><div class="ip-live" data-ip-live></div></section>
+ <section class="ip-sec2" id="ip-categorias">
+  <div class="ip-head"><div class="ip-title"><i class="ip-mark"></i><div><h2>¿Qué estás buscando?</h2><p>Explora nuestras categorías principales.</p></div></div><a class="ip-all" onclick="ldGo('ffhub')">VER TODO&nbsp; →</a></div>
+  <div class="ip-cats">
+   <a class="ip-cat" onclick="ldGo('diamantes')"><div class="ip-ct"><span class="ip-ci"><img src="img/diam-520.png" alt="" loading="lazy" onerror="this.outerHTML='◇'"></span><span class="ip-ca2">↗</span></div><strong>Diamantes</strong><small>Recargas Free Fire</small></a>
+   <a class="ip-cat" onclick="ldGo('regalos','fragmento')"><div class="ip-ct"><span class="ip-ci"><img src="img/fragmento-universal.png" alt="" loading="lazy" onerror="this.outerHTML='✧'"></span><span class="ip-ca2">↗</span></div><strong>Fragmentos</strong><small>Para tu cuenta</small></a>
+   <a class="ip-cat" onclick="ldGo('regalos','caja')"><div class="ip-ct"><span class="ip-ci"><img src="img/caja-fragmentos.png" alt="" loading="lazy" onerror="this.outerHTML='▣'"></span><span class="ip-ca2">↗</span></div><strong>Cajas</strong><small>Objetos y recompensas</small></a>
+   <a class="ip-cat" onclick="ldGo('regalos','pase')"><div class="ip-ct"><span class="ip-ci"><img src="img/pase-booyah.png" alt="" loading="lazy" onerror="this.outerHTML='♜'"></span><span class="ip-ca2">↗</span></div><strong>Pases</strong><small>Pases y membresías</small></a>
+  </div>
+ </section>
+ <section class="ip-sec2">
+  <div class="ip-head"><div class="ip-title"><i class="ip-mark"></i><div><h2>Explora por juego</h2><p>Selecciona un juego para consultar sus productos.</p></div></div></div>
+  <div class="ip-games">
+   <a class="ip-game" onclick="ldGo('ffhub')"><div class="ip-gt"><span class="ip-gl"><img src="img/freefire-hero.png" alt="" loading="lazy" onerror="this.outerHTML='🔥'"></span><span><strong>Free Fire</strong><small>GARENA · RECARGAS</small></span></div><p>Diamantes, pases, membresías y más.</p><span class="ip-gk">IR A RECARGAS&nbsp; →</span></a>
+   <a class="ip-game" onclick="ldGo('craftland')"><div class="ip-gt"><span class="ip-gl">🎨</span><span><strong>Craftland</strong><small>PERSONALIZACIÓN</small></span></div><p>Nick colorido · Entrega estimada de 2 a 3 días.</p><span class="ip-gk">VER PRODUCTOS&nbsp; →</span></a>
+  </div>
+ </section>
+ <section class="ip-sec2">
+  <div class="ip-head"><div class="ip-title"><i class="ip-mark"></i><div><h2>Estamos para ayudarte</h2><p>¿Tienes dudas sobre una compra? Cuenta con nosotros.</p></div></div></div>
+  <div class="ip-help">
+   <a class="ip-hc" data-cs-wa href="https://wa.me/573158844459" target="_blank" rel="noopener"><span class="ip-hi">☎</span><span><strong>Atención por WhatsApp</strong><small>Habla con nuestro equipo</small></span></a>
+   <a class="ip-hc" onclick="ldGo('miscompras')"><span class="ip-hi">◉</span><span><strong>Mis compras</strong><small>Consulta tus pedidos</small></span></a>
+   <a class="ip-hc" onclick="goPage('faq')"><span class="ip-hi">?</span><span><strong>Preguntas frecuentes</strong><small>Resuelve tus dudas</small></span></a>
+   <a class="ip-hc" href="https://discord.gg/KdRwcD82v" target="_blank" rel="noopener"><span class="ip-hi">▣</span><span><strong>Comunidad en Discord</strong><small>Únete a nuestro servidor</small></span></a>
+   <a class="ip-hc" onclick="ldGo('soporte')"><span class="ip-hi">♧</span><span><strong>Centro de soporte</strong><small>Chat directo desde tu cuenta</small></span></a>
+   <a class="ip-hc" onclick="ldGo('saldo')"><span class="ip-hi">▤</span><span><strong>Billetera</strong><small>Depositar saldo</small></span></a>
+  </div>
+ </section>
+ <section class="ip-promo"><div class="ip-pi"><span class="ip-pic">💎</span><span><strong>¿Tienes alguna duda antes de comprar?</strong><small>Visita nuestro centro de ayuda o contacta directamente con soporte.</small></span></div><a class="ip-pb" data-cs-wa href="https://wa.me/573158844459" target="_blank" rel="noopener">CONTACTAR SOPORTE&nbsp; →</a></section>
+ <footer class="ip-foot"><span>© 2026 CIBERSTORE · Todos los derechos reservados.</span><span class="ip-fl"><a onclick="goPage('terminos')">Términos</a><a onclick="goPage('faq')">Preguntas</a><a data-cs-wa href="https://wa.me/573158844459" target="_blank" rel="noopener">Soporte</a></span></footer>
 </div>
-<div class="ld-visual"><div class="ld-glow"></div>
-<div class="ld-showcase">
-<div class="ld-showtop"><span>✦ CIBERSTORE / CATÁLOGO</span><span class="ld-live">● DISPONIBLE</span></div>
-<div class="ld-featured"><div class="ld-fbg"><img src="img/freefire-hero.png" alt="" loading="lazy" onerror="this.remove()"></div><div class="ld-ftxt"><div class="ld-mini">SERVICIO DESTACADO</div><h2>LIKES 220</h2><p>Servicio de likes para tu perfil de Free Fire</p></div></div>
-<div class="ld-mockstats"><div><strong>220</strong><small>LIKES</small></div><div><strong>2K</strong><small>LIKES PREMIUM</small></div><div><strong>FF</strong><small>FREE FIRE</small></div></div>
-<div class="ld-minirow"><div class="ld-miniitem"><span class="ld-mi"><img src="img/diam-310.png" alt="" loading="lazy" onerror="this.remove()"></span><span>Diamantes<b>Recargas</b></span></div><div class="ld-miniitem"><span class="ld-mi"><img src="img/caja-fragmentos.png" alt="" loading="lazy" onerror="this.remove()"></span><span>Pases y cajas<b>Productos FF</b></span></div></div>
 </div>
-<div class="ld-floating ld-one">⚡ <strong>LIKES 2000</strong><br>Servicio premium</div><div class="ld-floating ld-two">💎 <strong>FREE FIRE</strong><br>Diamantes y más</div>
-</div>
-</section>
-<section class="ld-section" id="ld-servicios">
-<div class="ld-head"><div><div class="ld-kicker">NUESTROS SERVICIOS</div><h2>Lo que puedes encontrar</h2></div><p>Servicios para Free Fire y productos digitales. Elige una categoría y descubre las opciones disponibles.</p></div>
-<div class="ld-services">
-<article class="ld-service" onclick="ldGo('likes2k')"><span class="ld-pill">POPULAR</span><div class="ld-sicon"><span>♡</span></div><h3>Likes 220</h3><p>Servicio de likes para tu perfil de Free Fire.</p><a href="#" onclick="return false">Ver servicio&nbsp; →</a></article>
-<article class="ld-service" onclick="ldGo('likescred')"><span class="ld-pill">PREMIUM</span><div class="ld-sicon"><span>✧</span></div><h3>Likes 2000</h3><p>Una opción premium para quienes buscan más likes.</p><a href="#" onclick="return false">Ver servicio&nbsp; →</a></article>
-<article class="ld-service" onclick="ldGo('diamantes')"><div class="ld-sicon"><span>💎</span><img src="img/diam-520.png" alt="Diamantes" loading="lazy" onerror="this.remove()"></div><h3>Diamantes</h3><p>Consulta las recargas y paquetes de diamantes disponibles.</p><a href="#" onclick="return false">Ver diamantes&nbsp; →</a></article>
-<article class="ld-service" onclick="ldGo('regalos','fragmento')"><div class="ld-sicon"><span>🧩</span><img src="img/fragmento-universal.png" alt="Fragmentos" loading="lazy" onerror="this.remove()"></div><h3>Fragmentos</h3><p>Encuentra fragmentos y artículos para tu cuenta.</p><a href="#" onclick="return false">Ver productos&nbsp; →</a></article>
-<article class="ld-service" onclick="ldGo('regalos','caja')"><div class="ld-sicon"><span>🎁</span><img src="img/caja-fragmentos.png" alt="Cajas" loading="lazy" onerror="this.remove()"></div><h3>Cajas</h3><p>Productos y cajas para complementar tu experiencia.</p><a href="#" onclick="return false">Ver cajas&nbsp; →</a></article>
-<article class="ld-service" onclick="ldGo('regalos','pase')"><div class="ld-sicon"><span>🎟️</span><img src="img/pase-booyah.png" alt="Pases" loading="lazy" onerror="this.remove()"></div><h3>Pases</h3><p>Consulta los pases disponibles y sus opciones.</p><a href="#" onclick="return false">Ver pases&nbsp; →</a></article>
-</div></section>
-<section class="ld-section" id="ld-productos">
-<div class="ld-head"><div><div class="ld-kicker">DESCUBRE MÁS</div><h2>Más productos digitales</h2></div><p>Además de Free Fire, explora otras categorías que iremos incorporando a CIBERSTORE.</p></div>
-<div class="ld-cats">
-<article class="ld-prod" onclick="ldGo('giftcards')"><div class="ld-art ld-cover"><span>🟩</span><img src="img/roblox.jpg" alt="Roblox" loading="lazy" onerror="this.remove()"></div><h3>Roblox</h3><p>Robux y tarjetas de regalo.</p><span class="ld-more">EXPLORAR →</span></article>
-<article class="ld-prod" onclick="ldGo('giftcards')"><div class="ld-art ld-cover"><span>🎮</span><img src="img/juegos/fortnite.webp" alt="Gift Cards" loading="lazy" onerror="this.remove()"></div><h3>Gift Cards</h3><p>Tarjetas digitales y saldo.</p><span class="ld-more">EXPLORAR →</span></article>
-<article class="ld-prod" onclick="ldGo('giftcards')"><div class="ld-art ld-cover"><span>🎬</span><img src="img/juegos/discord.webp" alt="Entretenimiento" loading="lazy" onerror="this.remove()"></div><h3>Entretenimiento</h3><p>Productos y membresías digitales.</p><span class="ld-more">EXPLORAR →</span></article>
-<article class="ld-prod" onclick="ldGo('soporte')"><div class="ld-art"><span>✨</span></div><h3>Otros productos</h3><p>Nuevos servicios y novedades.</p><span class="ld-more">EXPLORAR →</span></article>
-</div></section>
-<section class="ld-section" id="ld-ventajas">
-<div class="ld-head"><div><div class="ld-kicker">COMPRA CON CONFIANZA</div><h2>Una tienda simple y directa</h2></div></div>
-<div class="ld-why">
-<article><div class="ld-ico">▦</div><b>Todo organizado</b><p>Encuentra los servicios por categoría sin perder tiempo.</p></article>
-<article><div class="ld-ico">◉</div><b>Atención cercana</b><p>Consulta tus dudas y recibe ayuda mediante WhatsApp.</p></article>
-<article><div class="ld-ico">↗</div><b>Tu cuenta, tus pedidos</b><p>Accede a tu espacio para revisar compras y servicios.</p></article>
-</div></section>
-<section class="ld-banner"><div><h2>¿Listo para comenzar?</h2><p>Entra a tu cuenta o crea una nueva para explorar CIBERSTORE.</p></div><div class="ld-actions"><button type="button" class="ld-cta" onclick="ldCuenta('login')">Iniciar sesión</button><button type="button" class="ld-sec" onclick="ldCuenta('register')">Crear cuenta</button></div></section>
-<footer class="ld-foot"><span><strong>CIBERSTORE</strong> · Tu tienda de servicios digitales.</span><span>© 2026 CIBERSTORE · <a href="https://discord.gg/KdRwcD82v" target="_blank" rel="noopener">Discord</a> · <a data-cs-wa href="https://wa.me/573158844459" target="_blank" rel="noopener">Atención por WhatsApp</a></span></footer>
-</div>
+
 
   <div class="hn-wrap">
     <div class="hn-welcome">
@@ -4555,7 +4575,8 @@ select.ap-inp{flex:0 1 auto}
   <div style="display:none" aria-hidden="true">
     <span id="home-diam"></span><div id="svc-proximamente-wrap"></div><div id="svc-digital"></div>
     <span id="home-st-pedidos"></span><span id="home-st-likes"></span><span id="home-st-gasto"></span>
-    <div id="section-resenas"><div id="resenas-grid"></div></div><span id="total-orders-badge"></span>
+    <section class="ip-livebox"><div class="ip-lvh"><b>🟢 Compras en vivo</b><small>Lo que la comunidad está comprando ahora mismo</small></div><div class="ip-live" data-ip-live></div></section>
+<div id="section-resenas"><div id="resenas-grid"></div></div><span id="total-orders-badge"></span>
   </div>
 </div>
 
@@ -11183,9 +11204,9 @@ body.cs-visita{padding-bottom:0!important}
  .page-wrap{min-width:0}
 }
 </style>
-<script src="supabase.js?v=b0fa74a0d6"></script>
-<script src="supabase_integration.js?v=b0fa74a0d6"></script>
-<script src="script.js?v=b0fa74a0d6"></script>
+<script src="supabase.js?v=f9c668f342"></script>
+<script src="supabase_integration.js?v=f9c668f342"></script>
+<script src="script.js?v=f9c668f342"></script>
 
 <!-- BARRA DE NAVEGACION INFERIOR -->
 

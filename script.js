@@ -23242,3 +23242,49 @@ function dvVerificar(){
     }).catch(function(){ _dvBusy = false; if(bt){ bt.disabled = false; bt.innerHTML = '&#10003; Verificar cuenta'; } fallo(); });
 }
 setInterval(function(){ var i = document.getElementById('diam-ffid'); if(i && i.offsetParent !== null) _dvPonerEn(i); }, 400);
+
+/* ═══ Compras en vivo (Inicio): últimas compras entregadas con el ID del jugador censurado. Se actualiza cada 20 s mientras el Inicio está visible. ═══ */
+var IPV = { t: 0, l: null, busy: false, vistos: {} };
+var IPV_IC = { diamantes:'💎', fragmentos:'🧩', cajas:'🎁', pases:'🎟️', likes:'👍', tarjetas:'💳', niveles:'⬆️', robux:'🟩', otros:'🛒' };
+function _ipvEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function ipvHace(t){
+  var s = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 1000)); if(!isFinite(s)) return '';
+  if(s < 60) return 'hace un momento'; var m = Math.round(s / 60); if(m < 60) return 'hace ' + m + ' min';
+  var h = Math.round(m / 60); if(h < 24) return 'hace ' + h + ' h'; var d = Math.round(h / 24); return 'hace ' + d + (d === 1 ? ' día' : ' días');
+}
+function _ipvCss(){
+  if(document.getElementById('ipv-css')) return; var s = document.createElement('style'); s.id = 'ipv-css';
+  s.textContent = '.ip-live{border:1px solid rgba(154,183,216,.14);border-radius:15px;overflow:hidden;background:linear-gradient(145deg,#0f1925,#0b131c);font-family:Inter,system-ui,sans-serif}'
+    + '.ipv-t{width:100%;border-collapse:collapse;font-size:12px;color:#e8eff8}.ipv-t th{text-align:left;font-size:9.5px;letter-spacing:1.3px;text-transform:uppercase;color:#7f91a6;font-weight:800;padding:11px 14px;background:#0b1119;border-bottom:1px solid rgba(154,183,216,.12)}'
+    + '.ipv-t td{padding:10px 14px;border-bottom:1px solid rgba(154,183,216,.07);vertical-align:middle}.ipv-t tr:last-child td{border-bottom:0}.ipv-p{display:flex;align-items:center;gap:10px;min-width:0}.ipv-i{width:32px;height:32px;flex:none;border-radius:9px;display:grid;place-items:center;background:#153652;border:1px solid #258cff40;font-size:15px}'
+    + '.ipv-n{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:330px}.ipv-id{font-family:ui-monospace,Menlo,monospace;color:#9fc6ee;letter-spacing:.5px;white-space:nowrap}.ipv-h{color:#8b9caf;white-space:nowrap;text-align:right}.ipv-t th:last-child{text-align:right}'
+    + '.ipv-new td{animation:ipvIn 1.6s ease}@keyframes ipvIn{from{background:rgba(49,214,154,.16)}to{background:transparent}}.ipv-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#31d69a;box-shadow:0 0 0 0 #31d69a88;animation:ipvP 1.8s infinite;margin-right:6px;vertical-align:1px}@keyframes ipvP{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}'
+    + '.ipv-v{padding:26px 14px;text-align:center;color:#8b9caf;font-size:12px}.ip-livebox{margin:22px 0}.ip-lvh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}.ip-lvh b{font-size:16px;color:#f4f7fb}.ip-lvh small{color:#8b9caf;font-size:11px}'
+    + '.ipv-hm{display:none}@media(max-width:600px){.ipv-t{font-size:11px;table-layout:fixed}.ipv-t th,.ipv-t td{padding:9px 9px}.ipv-t th:nth-child(2),.ipv-t td:nth-child(2){width:96px}.ipv-t th:last-child,.ipv-h{display:none}.ipv-hm{display:block;font-weight:500;color:#8b9caf;font-size:10px;margin-top:2px}.ipv-n{max-width:none;white-space:normal}.ipv-i{width:28px;height:28px;font-size:13px}}';
+  document.head.appendChild(s);
+}
+function ipvPintar(){
+  _ipvCss();
+  var cajas = document.querySelectorAll('[data-ip-live]'); if(!cajas.length) return;
+  var l = IPV.l, h;
+  if(l === null) h = '<div class="ipv-v">Cargando compras…</div>';
+  else if(!l.length) h = '<div class="ipv-v">Aún no hay compras recientes. ¡Sé el primero!</div>';
+  else h = '<table class="ipv-t"><thead><tr><th><span class="ipv-dot"></span>Producto</th><th>ID jugador</th><th>Cuándo</th></tr></thead><tbody>'
+    + l.map(function(x){ var k = (x.t || '') + '|' + x.producto + '|' + x.id, nuevo = IPV.t && !IPV.vistos[k];
+        return '<tr' + (nuevo ? ' class="ipv-new"' : '') + '><td><div class="ipv-p"><span class="ipv-i">' + (IPV_IC[x.tipo] || '🛒') + '</span><span class="ipv-n" title="' + _ipvEsc(x.producto) + '">' + _ipvEsc(x.producto) + (x.cantidad ? ' ×' + _ipvEsc(x.cantidad) : '') + '<small class="ipv-hm">' + _ipvEsc(ipvHace(x.t)) + '</small></span></div></td><td class="ipv-id">' + _ipvEsc(x.id || '—') + '</td><td class="ipv-h">' + _ipvEsc(ipvHace(x.t)) + '</td></tr>'; }).join('')
+    + '</tbody></table>';
+  Array.prototype.forEach.call(cajas, function(c){ c.innerHTML = h; });
+  if(l) l.forEach(function(x){ IPV.vistos[(x.t || '') + '|' + x.producto + '|' + x.id] = 1; });
+}
+function ipvCargar(){
+  if(IPV.busy) return; IPV.busy = true;
+  fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'en_vivo' }) })
+    .then(function(r){ return r.json(); }).then(function(j){ IPV.busy = false; if(j && j.ok && Array.isArray(j.compras)){ IPV.l = j.compras; ipvPintar(); IPV.t = Date.now(); } else if(IPV.l === null){ IPV.l = []; ipvPintar(); } })
+    .catch(function(){ IPV.busy = false; if(IPV.l === null){ IPV.l = []; ipvPintar(); } });
+}
+(function(){
+  function visible(){ var h = document.getElementById('page-home'); return !!h && h.classList.contains('active') && document.visibilityState === 'visible'; }
+  function tick(){ if(visible()){ if(!document.querySelector('[data-ip-live] .ipv-t, [data-ip-live] .ipv-v')) ipvPintar(); if(Date.now() - IPV.t > 20000) ipvCargar(); else ipvPintar(); } }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
+  setInterval(tick, 5000);
+})();
