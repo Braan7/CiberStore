@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="cs-build" content="993fff36bc">
-<script>var CS_BUILD="993fff36bc";</script>
+<meta name="cs-build" content="a3af7faa4c">
+<script>var CS_BUILD="a3af7faa4c";</script>
 <meta charset="UTF-8"/>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -7131,6 +7131,12 @@ print(d.get("order", {}).get("status") or d["code"])</pre>
   </div>
 </div>
 
+<style>
+/* Regalos: sin la barra de búsqueda de arriba; en PC las 3 tarjetas (Pase, Caja, Fragmentos) en una fila */
+body:has(#page-regalos.active) #search-wrap{display:none!important}
+#page-regalos .hz2-grid{grid-column:1/-1;width:100%}
+@media(min-width:760px){#page-regalos .rg-wrap{max-width:1000px!important}#page-regalos .hz2-grid{grid-column:1/-1;width:100%;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:1rem!important}}
+</style>
 <div class="page" id="page-regalos">
   <div class="rg-wrap">
     <div class="rg-head">
@@ -11191,9 +11197,9 @@ body.cs-visita{padding-bottom:0!important}
  .page-wrap{min-width:0}
 }
 </style>
-<script src="supabase.js?v=993fff36bc"></script>
-<script src="supabase_integration.js?v=993fff36bc"></script>
-<script src="script.js?v=993fff36bc"></script>
+<script src="supabase.js?v=a3af7faa4c"></script>
+<script src="supabase_integration.js?v=a3af7faa4c"></script>
+<script src="script.js?v=a3af7faa4c"></script>
 
 <!-- BARRA DE NAVEGACION INFERIOR -->
 
