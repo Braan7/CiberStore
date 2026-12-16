@@ -31,6 +31,9 @@
   "functions": {
     "api/comprar.js": {
       "maxDuration": 60
+    },
+    "api/recarga.js": {
+      "maxDuration": 60
     }
   },
   "rewrites": [

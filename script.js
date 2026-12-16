@@ -7825,7 +7825,7 @@ var RECARGAS_AUTO = [
   { package_id:347, catalog_id:8,  sku:'FFCH1060Z', nombre:'1.060 Diamantes + 106 Bono',   diamantes:1166,  costoUSD:6.3089, precioUSD:5.9162, precioMXN:109.45, precio:109.45,  img:'img/diam-1060.png' },
   { package_id:346, catalog_id:9,  sku:'FFCH2180Z', nombre:'2.180 Diamantes + 218 Bono',   diamantes:2398,  costoUSD:12.5203, precioUSD:11.739, precioMXN:217.17, precio:217.17,  img:'img/diam-2180.png' },
   { package_id:349, catalog_id:10, sku:'FFCH5600Z', nombre:'5.600 Diamantes + 560 Bono',   diamantes:6160,  costoUSD:31.8640, precioUSD:29.885, precioMXN:552.87, precio:552.87,  img:'img/diam-5600.png' },
-  { package_id:null, catalog_id:null, nombre:'11.200 Diamantes + 1.120 Bono', diamantes:12320, costoUSD:66.32, precio:1300, manual:true }
+  { package_id:8012320, catalog_id:null, nombre:'11.200 Diamantes + 1.120 Bono', diamantes:12320, costoUSD:66.32, precio:1300, combo:12320, img:'img/diam-5600.png' }
 ];
 // Precios de los diamantes: en USD (precioUSD) y en MXN (precioMXN) son FIJOS y salen de tu lista de precios.
 // Las demas monedas se convierten desde el precio en USD con el tipo de cambio del dia (al abrir y cada 6 horas).
@@ -7865,9 +7865,9 @@ function _getDiamProductos(tipo){
     // Ilimitado = recargas automáticas (Recargas América, directo al ID)
     return RECARGAS_AUTO.map(function(r){
       return {
-        key:(r.manual?'man_':'auto_')+(r.package_id||r.diamantes),
+        key:(r.combo?'combo_':(r.manual?'man_':'auto_'))+(r.combo?r.diamantes:(r.package_id||r.diamantes)),
         nombre:r.nombre, diamantes:r.diamantes, precio:r.precio, precioUSD:r.precioUSD,
-        tipo:(r.manual?'manual':'auto'), package_id:r.package_id, catalog_id:r.catalog_id,
+        tipo:(r.manual?'manual':'auto'), package_id:r.package_id, catalog_id:r.catalog_id, combo:r.combo||null,
         badge:(r.manual?'MANUAL':'AUTO'),
         esPase:!!r.esPase,
         img:r.img || _imgPorDiamantes(r.diamantes)
@@ -8345,7 +8345,7 @@ function _ejecutarRecargaVerificada(p, ffId, nombre, verificationStatus, btn, ms
   // Paso 3: hacer la recarga automática — SIEMPRE con el ffId exacto que escribio el usuario
   fetchRecargaAuto(COMPRAR_RECARGA_URL, {
     method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ action:'comprar', package_id:p.package_id, catalog_id:p.catalog_id, sku:p.sku, player_id:ffId, client_name:authSession.username, idempotency_key:idempotencyKey })
+    body: JSON.stringify({ action:'comprar', package_id:(p.combo?351:p.package_id), catalog_id:p.catalog_id, sku:p.sku, player_id:ffId, client_name:authSession.username, idempotency_key:idempotencyKey, combo:(p.combo||undefined), precio_mxn:(p.combo?p.precio:undefined) })
   }).then(function(r){ return r.json(); }).then(function(res){
     if(res.success && (res.status==='COMPLETED' || res.status==='PENDING')){
       registrarPedido(p.nombre+' (AUTO'+(esVerificado?'':' - ID NO VERIFICADO')+')', p.diamantes, 'diamantes', ffId, p.precio, 0, {res:res, ord:ord, diamantes:p.diamantes});
@@ -23227,7 +23227,7 @@ function dvVerificar(){
     else if(box){ box.innerHTML = '<div class="dv-err">&#9888;&#65039; No pudimos confirmar este ID. Revísalo bien antes de continuar.</div>'; box.style.display = ''; }
   };
   var h = {'Content-Type':'application/json'}; if(typeof CS_BUILD !== 'undefined') h['X-CS-Build'] = CS_BUILD;
-  fetch(RECARGA_AUTO_URL || '/api/recarga', { method:'POST', headers:h, body: JSON.stringify({ action:'validar', package_id: p.package_id || 351, service_user_id: id }) })
+  fetch(RECARGA_AUTO_URL || '/api/recarga', { method:'POST', headers:h, body: JSON.stringify({ action:'validar', package_id: (p.combo || !p.package_id || p.package_id >= 8000000) ? 351 : p.package_id, service_user_id: id }) })
     .then(function(r){ return r.json(); }).then(function(j){
       _dvBusy = false; if(bt){ bt.disabled = false; bt.innerHTML = '&#10003; Verificar cuenta'; }
       if(j && j.success && j.valido){
@@ -23469,5 +23469,94 @@ hzaGuardar = function(){
   rg2Abrir = function(k){
     if(k !== 'evo') return _a.apply(this, arguments);
     RG2.sel = 'evo'; RG2.srv = 1; RG2.usr = false; rg2Cats(); ckListaCargar(); try{ window.scrollTo(0, 0); }catch(e){}
+  };
+})();
+
+/* ═══ Diamantes · COMBOS ILIMITADOS: cada combo se entrega automático con varias recargas LATAM al mismo ID (el servidor las arma) ═══ */
+var COMBOS_DIAM = [
+  [220,34],[451,72],[682,110],[913,140],[1023,170],[1276,190],[1507,215],[1738,250],[2332,315],[2739,340],[2970,380],[3564,440],[4136,555],[4796,575],
+  [5137,615],[5368,650],[5962,715],[6534,800],[6732,830],[7326,880],[7667,930],[8558,995],[9724,1150],[10956,1270],[12320,1430],[15290,1790],[18480,2150],
+  [24640,2850],[30800,3560],[55440,6410],[104720,12090]
+];
+/* mismas cuentas que el servidor: el menor número de recargas (110, 341, 572, 1,166, 2,398, 6,160) */
+function comboPartesCli(total){
+  var P = [6160, 2398, 1166, 572, 341, 110], best = [[]];
+  for(var t = 1; t <= total; t++){ var b = null; for(var i = 0; i < P.length; i++){ var q = best[t - P[i]]; if(t >= P[i] && q && (!b || q.length + 1 < b.length)) b = q.concat(P[i]); } best[t] = b; }
+  return best[total] ? best[total].slice().sort(function(a, c){ return c - a; }) : null;
+}
+var _COMBO_PARTES = {};
+function comboPartesDe(d){ if(!_COMBO_PARTES[d]) _COMBO_PARTES[d] = comboPartesCli(d); return _COMBO_PARTES[d]; }
+function comboTxt(d){ var pz = comboPartesDe(d); if(!pz) return ''; var c = {}; pz.forEach(function(x){ c[x] = (c[x] || 0) + 1; }); return Object.keys(c).sort(function(a, b){ return b - a; }).map(function(k){ return (c[k] > 1 ? c[k] + ' × ' : '') + Number(k).toLocaleString('es-MX'); }).join(' + '); }
+(function(){
+  if(typeof _getDiamProductos !== 'function') return;
+  var _g = _getDiamProductos;
+  _getDiamProductos = function(tipo){
+    if(tipo !== 'combos') return _g.apply(this, arguments);
+    return COMBOS_DIAM.map(function(c){
+      var d = c[0], pz = comboPartesDe(d) || [];
+      var pk = 9000000 + d, pr = c[1];
+      try{ if(typeof VIP !== 'undefined' && Array.isArray(VIP.precios)) VIP.precios.forEach(function(x){ if(Number(x.package_id) === pk && Number(x.precio) > 0) pr = Number(x.precio); }); }catch(e){}
+      return { key:'combo_' + d, nombre: d.toLocaleString('es-MX') + ' Diamantes', diamantes: d, precio: pr, tipo:'auto', package_id:pk, combo:d, badge:'AUTO',
+               detalle: comboTxt(d), img: _imgPorDiamantes(pz[0]) || 'img/diam-5600.png' };
+    });
+  };
+  /* un combo no se ofrece si alguno de sus paquetes no está disponible ahora */
+  if(typeof dpBloq === 'function'){
+    var _b = dpBloq;
+    dpBloq = function(p){
+      if(!p || !p.combo) return _b.apply(this, arguments);
+      try{ if(!DP.map || typeof CO_AUTO_ACTIVO === 'undefined' || !CO_AUTO_ACTIVO) return false; return (comboPartesDe(p.combo) || []).some(function(d){ return DP.map[d] === false; }); }catch(e){ return false; }
+    };
+  }
+  /* pestaña COMBOS */
+  function boton(){
+    var tabs = document.getElementById('d50-tabs'); if(!tabs || document.getElementById('dtab-combos')) return;
+    var b = document.createElement('button'); b.id = 'dtab-combos'; b.className = 'dtab-btn'; b.type = 'button'; b.innerHTML = '🐍 Combos'; b.onclick = function(){ setDiamTipo('combos'); };
+    tabs.appendChild(b);
+  }
+  boton(); if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boton);
+  var _s = window.setDiamTipo;
+  window.setDiamTipo = function(tipo){
+    boton();
+    var bc = document.getElementById('dtab-combos');
+    if(tipo !== 'combos'){ if(bc) bc.classList.remove('active'); document.body.classList.remove('combos-on'); return _s.apply(this, arguments); }
+    _s.call(this, 'ilim');                       // deja la página lista (sin 50% ni otras regiones)
+    _diamTipoActual = 'combos'; document.body.classList.add('combos-on');
+    ['dtab-ilim', 'dtab-d50', 'dtab-1vez'].forEach(function(id){ var x = document.getElementById(id); if(x) x.classList.remove('active'); }); if(bc) bc.classList.add('active');
+    var t = document.getElementById('diamreg-tabs'); if(t) t.style.display = 'none';
+    var g = document.getElementById('diam-grid'), rg = document.getElementById('diamreg-grid'), ra = document.getElementById('diamreg-aviso'); if(rg) rg.style.display = 'none'; if(ra) ra.style.display = 'none'; if(g) g.style.display = '';
+    var cat = document.getElementById('diam-catalogo'), det = document.getElementById('diam-detalle'); if(cat) cat.style.display = ''; if(det) det.style.display = 'none';
+    renderDiamCatalogo();
+    try{ var n = document.getElementById('diam-count'); if(n) n.textContent = COMBOS_DIAM.length; }catch(e){}
+  };
+  /* en cada tarjeta del combo: de qué recargas se arma */
+  var _r = window.renderDiamCatalogo;
+  if(typeof _r === 'function') window.renderDiamCatalogo = function(){
+    var r = _r.apply(this, arguments);
+    try{
+      if(!document.getElementById('cmb-css')){ var st = document.createElement('style'); st.id = 'cmb-css'; st.textContent = '.rc-name:has(.cmb-sub){flex-wrap:wrap;white-space:normal}.cmb-sub{display:block;flex-basis:100%;width:100%;font-size:.72rem;color:#8fb2df;margin-top:.15rem;font-weight:600}.cmb-head{grid-column:1/-1;font-family:Saira,sans-serif;font-weight:800;letter-spacing:.04em;font-size:1rem;margin:.2rem 0 .4rem;color:#fff}.cmb-head small{display:block;font-family:inherit;font-weight:500;letter-spacing:0;color:#8b93a3;font-size:.78rem;margin-top:.2rem}'; document.head.appendChild(st); }
+      var grid = document.getElementById('diam-grid'); if(!grid) return r;
+      var h = grid.querySelector('.cmb-head'); if(h) h.parentNode.removeChild(h);
+      if(_diamTipoActual !== 'combos') return r;
+      var prods = _getDiamProductos('combos'), cards = grid.querySelectorAll('.rc-card');
+      for(var i = 0; i < cards.length && i < prods.length; i++){
+        if(cards[i].querySelector('.cmb-sub')) continue;
+        var nm = cards[i].querySelector('.rc-name, .rc-nombre, b, strong'); if(!nm) continue;
+        var sp = document.createElement('small'); sp.className = 'cmb-sub'; sp.textContent = comboTxt(prods[i].combo); nm.appendChild(sp);
+      }
+      grid.insertAdjacentHTML('afterbegin', '<div class="cmb-head">🐍 COMBOS ILIMITADOS 💫<small>Automáticos: se entregan en varias recargas seguidas al mismo ID. Solo cuentas de región LATAM.</small></div>');
+    }catch(e){}
+    return r;
+  };
+})();
+
+/* Combos: el id de precio (8xxxxxx / 9xxxxxx) solo sirve para COBRAR; al proveedor siempre va como paquete 351 + combo */
+(function(){
+  if(typeof fetchRecargaAuto !== 'function') return;
+  var _f = fetchRecargaAuto;
+  fetchRecargaAuto = function(url, opts){
+    try{ var b = JSON.parse(opts.body), k = b.package_id != null ? 'package_id' : 'product_id';
+      if(Number(b[k]) >= 8000000){ b[k] = 351; opts = Object.assign({}, opts, { body: JSON.stringify(b) }); } }catch(e){}
+    return _f.call(this, url, opts);
   };
 })();
