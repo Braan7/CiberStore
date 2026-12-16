@@ -123,6 +123,23 @@ function detectar(items, d){
   if(item.in_stock === false) return { error: 'Paquete sin stock en el proveedor' };
   return { item, precio };
 }
+// ── Combos: un total de diamantes se arma con los paquetes LATAM (con bono) usando el MENOR número de recargas.
+// Ej.: 12,320 = 6,160 + 6,160 (2 recargas) · 1,023 = 572 + 341 + 110. null si no se puede armar exacto.
+const COMBO_MAX_PARTES = 20;
+function comboPartes(total){
+  total = Math.floor(Number(total)); if(!(total >= 110 && total <= 200000)) return null;
+  const P = Object.keys(PAQUETES).map(Number).sort((a, b) => b - a), best = new Array(total + 1).fill(null); best[0] = [];
+  for(let t = 1; t <= total; t++){ for(const p of P){ if(t >= p && best[t - p] && (!best[t] || best[t - p].length + 1 < best[t].length)) best[t] = best[t - p].concat(p); } }
+  const r = best[total]; return r && r.length <= COMBO_MAX_PARTES ? r.sort((a, b) => b - a) : null;
+}
+// Une los estados de varias recargas en una sola respuesta para la tienda
+function unirCombo(finales, partes){
+  const refs = finales.map(f => f.reference).filter(Boolean).join(', ');
+  const listo = finales.filter(f => f.success && f.status === 'COMPLETED').length, curso = finales.filter(f => f.success && f.status !== 'COMPLETED').length;
+  const out = { success: true, status: listo === partes.length ? 'COMPLETED' : 'PENDING', reference: refs, combo: partes, entregadas: listo, en_curso: curso };
+  const via = finales.map(f => f.via).filter(Boolean)[0]; if(via) out.via = via + (partes.length > 1 ? ' ×' + partes.length : '');
+  return out;
+}
 function armarTarget(it, playerId){
   const campos = Array.isArray(it.target_fields) ? it.target_fields : [], esq = Array.isArray(it.target_schema) ? it.target_schema : [];
   const payload = {}; let faltan = false;
@@ -540,6 +557,7 @@ module.exports = async function handler(req, res){
     const dreg = (!extra && !reg && !rbx && DR_RX.test(String(b.producto || ''))) ? String(b.producto) : null;   // diamantes de otra región
     const diam = (extra || reg || rbx || dreg) ? null : PKG[Number(b.package_id != null ? b.package_id : b.product_id)];
     // ── Free Fire por Hexz: diamantes, tarjetas y pases de nivel (si FF_PROV=hexz). Cajas, fragmentos, Pase Booyah y robux siguen igual ──
+    if(b.combo != null && b.action === 'comprar' && HF.activo()) return enviar(res, NO_HECHO('Los combos no están disponibles por ahora. No se te cobró.', 'ENDPOINT_DISABLED'));
     if(HF.activo() && !rbx && (extra ? extra !== 'pb' : true) && (diam || extra)){   // cajas y fragmentos NO: ahí Hexz es solo el Servidor 2 (lo elige el cliente)
       const clave = diam ? 'd' + diam : (extra || reg);
       let spec;
@@ -594,6 +612,7 @@ module.exports = async function handler(req, res){
     const u = await usuarioValido(cliente); if(!u.ok) return enviar(res, NO_HECHO(u.motivo, 'ENDPOINT_DISABLED'));
     if(await BQ.bloqueado(cliente)) return enviar(res, NO_HECHO(BQ.MSG, 'ENDPOINT_DISABLED'));
     const c = await catalogo(); if(!c.ok){ await vigilarProveedor(c, 0); return enviar(res, NO_HECHO('Proveedor no disponible', 'ENDPOINT_DISABLED')); }
+    if(b.combo != null) return enviar(res, await comprarCombo(b, c.items, cliente, key, pid));
     const d = elegir(c.items); if(d.error) return enviar(res, NO_HECHO(d.error));
     if(dreg){ const pc = Number(b.precio_mxn); if(!(pc > 0) || pc + 0.5 < d.venta) return enviar(res, NO_HECHO('El precio de este paquete cambió. Actualiza la página e intenta de nuevo.')); }   // nunca se vende por debajo de costo + margen
     armarTarget.falta = []; const tg = rbx ? undefined : armarTarget(d.item, pid); if(!rbx && !tg) return enviar(res, NO_HECHO('El proveedor pide datos que no se pueden completar (' + armarTarget.falta.join(', ') + ')'));
@@ -638,6 +657,61 @@ module.exports = async function handler(req, res){
     return enviar(res, DUDOSO(timeout ? 'El proveedor tardó demasiado: se está verificando' : 'Error al contactar al proveedor'));
   }
 };
+
+// ── Compra de un COMBO: un cobro en la tienda → varias recargas seguidas al mismo ID (una por paquete) ──
+// Cada recarga lleva su propia clave (clave-c1, clave-c2…): si se reintenta, el proveedor devuelve la misma y no cobra dos veces.
+// · Si la PRIMERA no se pudo crear → no se hizo nada: la tienda devuelve el saldo completo.
+// · Si alguna de en medio falla → se detiene y queda en revisión manual (se avisa por Telegram con lo entregado y lo que faltó).
+async function comprarCombo(b, items, cliente, key, pid){
+  const partes = comboPartes(b.combo); if(!partes) return NO_HECHO('Combo no disponible', 'ENDPOINT_DISABLED');
+  if(key.length > 120) return NO_HECHO('Clave de pedido inválida', 'ENDPOINT_DISABLED');
+  const dets = partes.map(dd => detectar(items, dd)), mal = dets.find(x => x.error); if(mal) return NO_HECHO(mal.error);
+  const costo = dets.reduce((a, x) => a + x.precio, 0), pc = Number(b.precio_mxn);
+  if(!(pc > 0) || costo * TC > pc + 0.5) return NO_HECHO('El precio de este combo cambió. Actualiza la página e intenta de nuevo. No se te cobró.');   // nunca por debajo del costo
+  const tg = armarTarget(dets[0].item, pid); if(!tg) return NO_HECHO('El proveedor pide datos que no se pueden completar');
+  const rev = await revisarPedidos(cliente, key + '-c1');
+  if(!rev.ok) return NO_HECHO('No se pudo verificar el límite de gasto', 'ENDPOINT_DISABLED');
+  if(!rev.existente){
+    const sp = await A.estado(costo);
+    if(sp.pausa){ await A.avisarSaldoBajo(sp.saldo, sp.motivo); return NO_HECHO('Este combo no está disponible por ahora. Escríbenos por WhatsApp para pedirlo. No se te cobró.', 'ENDPOINT_DISABLED'); }
+    if(LIM_DIA > 0 && rev.total + costo > LIM_DIA) return NO_HECHO('Este combo supera el límite de recargas automáticas de hoy. Escríbenos por WhatsApp. No se te cobró.', 'ENDPOINT_DISABLED');
+    if(LIM_USER_H > 0 && rev.delUsuario >= LIM_USER_H) return NO_HECHO('Alcanzaste el límite de recargas por hora. Intenta más tarde', 'ENDPOINT_DISABLED');
+  }
+  const ordenes = [];
+  for(let i = 0; i < partes.length; i++){
+    const k = key + '-c' + (i + 1);
+    let r;
+    try{ r = await co('/orders', { method: 'POST', headers: { 'Idempotency-Key': k }, body: { items: [{ catalog_item_id: dets[i].item.product_id, quantity: 1, target_payload: armarTarget(dets[i].item, pid) }], note: ('CS|' + cliente + '|' + k).slice(0, 400) } }); }
+    catch(e){ r = { status: 0 }; }
+    const ok = (r.status === 201 || r.status === 200) && r.json && r.json.order;
+    if(!ok){
+      const code = (r.json && r.json.error && r.json.error.code) || r.status || 'sin_respuesta';
+      if(i === 0 && (r.status === 409 || r.status === 400 || r.status === 429 || r.status === 404 || r.status === 401 || r.status === 403))
+        return NO_HECHO('El proveedor no pudo tomar la recarga (' + code + ')');
+      // ya salió una parte (o no se sabe si se creó): no se reembolsa solo; queda para revisión
+      const msg = '⚠️ <b>COMBO INCOMPLETO</b>\n👤 ' + cliente + '\n🎮 ID ' + pid + '\n💎 Combo ' + Number(b.combo).toLocaleString('es-MX') + ' = ' + partes.join(' + ') + '\n✅ Enviadas: ' + i + ' de ' + partes.length + (ordenes.length ? ' (' + ordenes.map(o => o.reference_code || o.id).join(', ') + ')' : '') + '\n❌ Falló la recarga ' + (i + 1) + ' (' + code + ')\n👉 Revisa y reembolsa lo que no se entregó.';
+      try{ await A.enviarAviso(msg.replace(/<\/?b>/g, ''), '', ''); }catch(e){}
+      return Object.assign(DUDOSO('Se enviaron ' + i + ' de ' + partes.length + ' recargas del combo. Lo revisamos y te entregamos o reembolsamos lo que falte.'), { combo: partes, entregadas: i });
+    }
+    ordenes.push(r.json.order);
+  }
+  // espera corta a que terminen (todas juntas)
+  const fin = Date.now() + ESPERA_MS;
+  while(Date.now() < fin && ordenes.some(o => ['completed', 'failed', 'cancelled', 'partially_completed'].indexOf(o.status) < 0)){
+    await dormir(POLL_MS);
+    for(let i = 0; i < ordenes.length; i++){ const o = ordenes[i]; if(['completed', 'failed', 'cancelled', 'partially_completed'].indexOf(o.status) >= 0) continue;
+      try{ const s2 = await co('/orders/' + o.id); if(s2.status === 200 && s2.json && s2.json.order) ordenes[i] = Object.assign({}, o, s2.json.order); }catch(e){} }
+  }
+  try{ await A.despuesDeCompra(); }catch(e){}
+  const finales = ordenes.map(o => mapearOrden(o, false));
+  const fallas = finales.filter(f => !f.success);
+  if(fallas.length){
+    if(fallas.length === finales.length && fallas.every(f => f.code === 'PURCHASE_FAILED')) return NO_HECHO('El proveedor no pudo entregar el combo y devolvió el saldo');
+    try{ await A.enviarAviso('⚠️ COMBO CON FALLAS\n👤 ' + cliente + '\n🎮 ID ' + pid + '\n💎 ' + partes.join(' + ') + '\n❌ ' + fallas.length + ' de ' + partes.length + ' recargas no se entregaron (' + finales.map(f => f.reference).filter(Boolean).join(', ') + ')\n👉 Revisa y reembolsa lo que no se entregó.', '', ''); }catch(e){}
+    return Object.assign(DUDOSO('Parte del combo no se pudo entregar. Lo revisamos y te reembolsamos lo que falte.'), { combo: partes });
+  }
+  const out = unirCombo(finales, partes); out.costo_usd = Math.round(costo * 10000) / 10000; return out;
+}
 
 // ── Inventario para el panel "Estado del Sistema" (solo consulta; lo usa api/_estado.js desde el panel admin) ──
 // La cantidad SOLO se muestra si el proveedor la manda en el catálogo (campos de stock). Si no, queda en null: nunca se inventa.
