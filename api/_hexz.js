@@ -133,7 +133,7 @@ async function proxyDirecto(b){
 async function catalogo(forzar){
   if(!configurado()) return { ok: false, code: 'sin_configurar' };
   const g = global.__hzCat;
-  if(!forzar && g && Date.now() - g.t < 30000) return g.v;
+  if(!forzar && g && Date.now() - g.t < 60000) return g.v;
   if(DIRECTO()){
     let rd; try{ rd = await hx('/catalog?q=' + encodeURIComponent('free fire') + '&limit=1000&out_of_stock=show', null, 15000); }catch(e){ return { ok: false, code: 'proveedor' }; }
     if(rd.status === 401 || rd.status === 403) return { ok: false, code: 'llave', http: rd.status, motivo: String(rd.json && rd.json.error && rd.json.error.code || '').slice(0, 40) };

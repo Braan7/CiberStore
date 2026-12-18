@@ -560,7 +560,7 @@ module.exports = async function handler(req, res){
     // ── Compras en vivo (público): últimas compras entregadas. Solo producto, ID del jugador CENSURADO y hora; nunca usuario, precio ni proveedor ──
     if(a === 'en_vivo'){
       if(limite('viv|' + ip, 30, 60000)) return enviar(res, { ok: false, code: 'limite' }, 429);
-      if(!global.__viv || Date.now() - global.__viv.t > 20000){
+      if(!global.__viv || Date.now() - global.__viv.t > 60000){
         const tapa = id => { const d = String(id || '').replace(/\D/g, ''); return d.length >= 6 ? d.slice(0, 3) + '•'.repeat(d.length - 5) + d.slice(-2) : (d ? '•••' : ''); };
         const tipoDe = t => { t = String(t || '').toLowerCase(); return /diamant/.test(t) ? 'diamantes' : /fragment|token/.test(t) ? 'fragmentos' : /caja/.test(t) ? 'cajas' : /booyah|pase/.test(t) ? 'pases' : /like/.test(t) ? 'likes' : /tarjeta|semanal|mensual/.test(t) ? 'tarjetas' : /nivel/.test(t) ? 'niveles' : /robux|roblox/.test(t) ? 'robux' : 'otros'; };
         const limpio = t => String(t || '').replace(/\s*\((?:[^)]*\d{5,}[^)]*)\)/g, '').replace(/\b\d{7,}\b/g, '').replace(/\s+/g, ' ').trim().slice(0, 70);

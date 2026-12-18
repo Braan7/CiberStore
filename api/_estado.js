@@ -80,8 +80,9 @@ async function sondearUrl(k, url, etiqueta){
 }
 async function sondearCO(){
   if(!P.llave()) return { res: desconocido('diamantes', P.esHexz() ? 'Falta HEXZ_API_KEY en Vercel' : 'Falta CO_API_KEY en Vercel'), inv: null, saldo: null };
-  const h = Object.assign({ Accept: 'application/json' }, P.auth('GET', BASE_CO + '/catalog', ''));
-  const r = await ping(BASE_CO + '/catalog', { headers: h }, P.esHexz() ? 20000 : 9000);
+  const RUTA = P.esHexz() ? '/catalog?family=free-fire&limit=1000&out_of_stock=show' : '/catalog';   // con Hexz solo Free Fire (no el catálogo entero)
+  const h = Object.assign({ Accept: 'application/json' }, P.auth('GET', BASE_CO + RUTA, ''));
+  const r = await ping(BASE_CO + RUTA, { headers: h }, P.esHexz() ? 15000 : 9000);
   if(r.error) return { res: falla('diamantes', 'conexion', r.ms, null, r.error === 'timeout' ? P.nombre() + ' no respondió en 9 s' : 'No se pudo conectar con ' + P.nombre()), inv: null, saldo: null };
   if(r.status === 401 || r.status === 403) return { res: falla('diamantes', 'api', r.ms, r.status, P.nombre() + ' rechazó la llave (' + (P.esHexz() ? 'HEXZ_API_KEY' : 'CO_API_KEY') + '): ' + r.status), inv: null, saldo: null };
   if(r.status !== 200 || !r.json || !Array.isArray(r.json.items)) return { res: falla('diamantes', 'api', r.ms, r.status, 'Catálogo no disponible (HTTP ' + r.status + ')'), inv: null, saldo: null };

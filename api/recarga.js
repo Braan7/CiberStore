@@ -74,7 +74,7 @@ async function co(path, opts){
       body: raw || undefined, signal: ctrl.signal
     });
     let j = null; try{ j = await r.json(); }catch(e){}
-    return { status: r.status, json: j, retry: r.headers.get('retry-after') };
+    return { status: r.status, json: j, retry: r.headers.get('retry-after'), headers: r.headers };
   } finally { clearTimeout(t); }
 }
 
@@ -94,11 +94,30 @@ async function vigilarProveedor(c, ms){
   }catch(e){}
 }
 
-async function catalogo(){
-  if(cache.items && Date.now() - cache.t < 60000) return { ok: true, items: cache.items };
-  const r = await co('/catalog');
+// Hexz: solo Free Fire (≈350 productos) + Robux, en vez del catálogo entero (≈9,700): mucho menos CPU en Vercel.
+// Se guarda 3 min (la documentación de Hexz dice que cada 15 min alcanza) y con ETag: si nada cambió, Hexz responde 304 sin cuerpo.
+const CAT_MS = P.esHexz() ? 180000 : 60000, ETAG = {};
+async function catPedir(ruta){
+  const prev = ETAG[ruta], h = prev ? { 'If-None-Match': prev.etag } : {};
+  const r = await co(ruta, { headers: h });
+  if(r.status === 304 && prev) return { ok: true, items: prev.items };
   if(r.status !== 200 || !r.json || !Array.isArray(r.json.items)) return { ok: false, http: r.status, code: (r.json && r.json.error && r.json.error.code) || ('http_' + r.status) };
-  cache = { t: Date.now(), items: r.json.items.map(P.normalizar) }; return { ok: true, items: cache.items };
+  const items = r.json.items.map(P.normalizar), et = r.headers && r.headers.get ? r.headers.get('etag') : null;
+  if(et) ETAG[ruta] = { etag: et, items };
+  return { ok: true, items };
+}
+let catProm = null;
+async function catalogo(){
+  if(cache.items && Date.now() - cache.t < CAT_MS) return { ok: true, items: cache.items };
+  if(catProm) return catProm;   // varias consultas a la vez esperan la misma descarga
+  catProm = (async () => {
+    if(!P.esHexz()){ const r = await catPedir('/catalog'); if(r.ok) cache = { t: Date.now(), items: r.items }; return r; }
+    const [ff, rb] = await Promise.all([catPedir('/catalog?family=free-fire&limit=1000&out_of_stock=show'), catPedir('/catalog?q=robux&limit=200&out_of_stock=show').catch(() => ({ ok: false }))]);
+    if(!ff.ok) return ff;
+    const vistos = {}, items = ff.items.concat(rb.ok ? rb.items : []).filter(it => { const k = it && it.product_id; if(!k || vistos[k]) return false; vistos[k] = 1; return true; });
+    cache = { t: Date.now(), items }; return { ok: true, items };
+  })();
+  try{ return await catProm; } finally { catProm = null; }
 }
 function norm(txt){ return String(txt || '').replace(/(\d)[.,](?=\d{3}(?!\d))/g, '$1'); }
 function tieneNum(txt, n){ return new RegExp('(?<![0-9])' + n + '(?![0-9])').test(norm(txt)); }
@@ -473,6 +492,7 @@ module.exports = async function handler(req, res){
     // ── ¿se puede comprar ahora? (la tienda lo consulta para mostrar la protección; NO devuelve el saldo, solo sí/no) ──
     if(b.action === 'disponibilidad'){
       if(apagado) return enviar(res, { ok: true, disponible: false, motivo: 'apagado' });
+      if(global.__disp && Date.now() - global.__disp.t < 60000) return enviar(res, global.__disp.r);   // igual para todos: se calcula 1 vez por minuto
       if(HF.activo()){ const pq = await HF.disponibilidad().catch(() => null); return enviar(res, { ok: true, disponible: true, motivo: null, verificado: !!pq, paquetes: pq }); }
       if(limite(ip, 'd', 60)) return enviar(res, { ok: true, disponible: true, verificado: false });
       const e = await A.estado(0);
@@ -487,7 +507,9 @@ module.exports = async function handler(req, res){
           paquetes[d] = !sinStock && e.saldo >= costo;
         });
       }
-      return enviar(res, { ok: true, disponible: !e.pausa, motivo: e.pausa ? 'saldo' : null, verificado: e.verificado, paquetes });
+      const rD = { ok: true, disponible: !e.pausa, motivo: e.pausa ? 'saldo' : null, verificado: e.verificado, paquetes };
+      if(e.verificado) global.__disp = { t: Date.now(), r: rD };
+      return enviar(res, rD);
     }
     // ── estado del servicio para la página pública "Estado" (solo sí/no y milisegundos; no devuelve saldos ni costos) ──
     if(b.action === 'salud'){
@@ -509,13 +531,15 @@ module.exports = async function handler(req, res){
     }
     if(b.action === 'stock_regalos'){
       if(limite(ip, 's', 30)) return enviar(res, { ok: false });
+      if(global.__stR && Date.now() - global.__stR.t < 45000) return enviar(res, global.__stR.r);   // igual para todos: 1 cálculo cada 45 s
       const t1 = Date.now(), c = await catalogo(); await vigilarProveedor(c, Date.now() - t1); if(!c.ok) return enviar(res, { ok: false });
       // Cantidad disponible por producto (solo si el proveedor la informa; si no, null) y total por grupo
       const cant = {}, tot = { caja: 0, fragmento: 0 }, comp = { caja: true, fragmento: true };
       Object.keys(REGALOS).forEach(k => { const it = buscarRegalo(c.items, k), g = k.indexOf('cj') === 0 ? 'caja' : 'fragmento', n = it ? cantidadDe(it) : null; cant[k] = n; if(n === null){ comp[g] = false; } else tot[g] += n * REGALOS[k][1]; });
       const sr = stockRobux(c.items), cr = {}; Object.keys(ROBUX).forEach(k => { const it = buscarRobux(c.items, k); cr[k] = it ? cantidadDe(it) : null; });
       const stR = stockRegalos(c.items), srv1 = Object.keys(stR).some(k => stR[k] !== 'no_disponible');   // srv1=false: el proveedor principal no tiene cajas ni fragmentos (p. ej. con Hexz): la tienda deja solo el Servidor 2
-      return enviar(res, { ok: true, robux: sr, robux_cantidad: cr, stock: stR, srv1, cantidad: cant, total: { caja: comp.caja ? tot.caja : null, fragmento: comp.fragmento ? tot.fragmento : null } });
+      const rS = { ok: true, robux: sr, robux_cantidad: cr, stock: stR, srv1, cantidad: cant, total: { caja: comp.caja ? tot.caja : null, fragmento: comp.fragmento ? tot.fragmento : null } };
+      global.__stR = { t: Date.now(), r: rS }; return enviar(res, rS);
     }
     // ── ficha de la cuenta de Free Fire (para la tarjeta "Cuenta verificada": foto, nombre, ID, nivel y región) ──
     if(b.action === 'ficha_ff'){
