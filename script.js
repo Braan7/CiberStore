@@ -15696,7 +15696,7 @@ function _provGuardPago(nombre){
   var ot = window.otRenderTodo; if(typeof ot === 'function') window.otRenderTodo = function(){ var r = ot.apply(this, arguments); try{ provPintar(); }catch(e){} return r; };
 })();
 setTimeout(function(){ provRevisar(true); }, 3500);
-setInterval(function(){ if(document.visibilityState === 'visible') provRevisar(true); }, 60000);
+setInterval(function(){ if(document.visibilityState === 'visible') provRevisar(true); }, 180000);
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') provRevisar(false); });
 
 // ── Panel admin: estado de la protección y prueba del aviso de Telegram ──
@@ -23292,7 +23292,7 @@ function ipvCargar(){
 }
 (function(){
   function visible(){ var h = document.getElementById('page-home'); return !!h && h.classList.contains('active') && document.visibilityState === 'visible'; }
-  function tick(){ if(visible()){ if(!document.querySelector('[data-ip-live] .ipv-t, [data-ip-live] .ipv-v')) ipvPintar(); if(Date.now() - IPV.t > 20000) ipvCargar(); else ipvPintar(); } }
+  function tick(){ if(visible()){ if(!document.querySelector('[data-ip-live] .ipv-t, [data-ip-live] .ipv-v')) ipvPintar(); if(Date.now() - IPV.t > 60000) ipvCargar(); else ipvPintar(); } }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
   setInterval(tick, 5000);
 })();
@@ -23558,5 +23558,16 @@ function comboTxt(d){ var pz = comboPartesDe(d); if(!pz) return ''; var c = {}; 
     try{ var b = JSON.parse(opts.body), k = b.package_id != null ? 'package_id' : 'product_id';
       if(Number(b[k]) >= 8000000){ b[k] = 351; opts = Object.assign({}, opts, { body: JSON.stringify(b) }); } }catch(e){}
     return _f.call(this, url, opts);
+  };
+})();
+/* Admin · Precios: costo estimado de cada combo = suma del costo de sus recargas */
+(function(){
+  if(typeof prdCosto !== 'function') return;
+  var _c = prdCosto;
+  prdCosto = function(pkg){
+    pkg = Number(pkg); if(pkg < 8000000) return _c.apply(this, arguments);
+    var d = pkg >= 9000000 ? pkg - 9000000 : pkg - 8000000, pz = comboPartesDe(d); if(!pz) return null;
+    var t = 0, ok = true; pz.forEach(function(x){ var c = null; RECARGAS_AUTO.forEach(function(r){ if(r.package_id && Number(r.diamantes) === x && r.costoUSD) c = Number(r.costoUSD); }); if(c == null) ok = false; else t += c; });
+    return ok ? Math.round(t * 10000) / 10000 : null;
   };
 })();
