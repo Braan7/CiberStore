@@ -29,7 +29,8 @@ const A = require('./_alerta.js');
 const BQ = require('./_bloqueo.js');
 const HF = require('./_hexzff.js');   // Free Fire por Hexz (FF_PROV=hexz)
 const HZ = require('./_hexz.js');
-const P = require('./_prov.js');   // Central One o Hexz (CO_PROVEEDOR=hexz)
+const P = require('./_prov.js');
+const PR = require('./_precios.js');   // aviso por Telegram cuando Hexz cambia precios en USD   // Central One o Hexz (CO_PROVEEDOR=hexz)
 const BASE = P.base();
 const TOL = Number(process.env.CO_TOLERANCIA || 0.35);
 const LIM_DIA = Number(process.env.CO_LIMITE_DIA_USD || 40);
@@ -104,7 +105,7 @@ async function catPedir(ruta){
   if(r.status !== 200 || !r.json || !Array.isArray(r.json.items)) return { ok: false, http: r.status, code: (r.json && r.json.error && r.json.error.code) || ('http_' + r.status) };
   const items = r.json.items.map(P.normalizar), et = r.headers && r.headers.get ? r.headers.get('etag') : null;
   if(et) ETAG[ruta] = { etag: et, items };
-  return { ok: true, items };
+  return { ok: true, items, fresco: true };
 }
 let catProm = null;
 async function catalogo(){
@@ -115,7 +116,9 @@ async function catalogo(){
     const [ff, rb] = await Promise.all([catPedir('/catalog?family=free-fire&limit=1000&out_of_stock=show'), catPedir('/catalog?q=robux&limit=200&out_of_stock=show').catch(() => ({ ok: false }))]);
     if(!ff.ok) return ff;
     const vistos = {}, items = ff.items.concat(rb.ok ? rb.items : []).filter(it => { const k = it && it.product_id; if(!k || vistos[k]) return false; vistos[k] = 1; return true; });
-    cache = { t: Date.now(), items }; return { ok: true, items };
+    cache = { t: Date.now(), items };
+    if(ff.fresco || rb.fresco) await PR.vigilar(items);   // solo si el catálogo cambió (no en 304)
+    return { ok: true, items };
   })();
   try{ return await catProm; } finally { catProm = null; }
 }
