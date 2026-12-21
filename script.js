@@ -23790,3 +23790,152 @@ function rcpBanner(){
   dest.parentNode.insertBefore(d, dest);
 }
 setInterval(rcpBanner, 4000); setTimeout(rcpBanner, 800);
+
+/* ═══════════ CORREO · verificar correo y recuperar contraseña con código (Gmail) ═══════════
+   Servidor: /api/perfil (email_estado, email_enviar, email_confirmar, recuperar_enviar, recuperar_confirmar).
+   - A quien no tiene correo verificado le sale "Regístrate ahora para continuar" (solo mientras haya cupo del día).
+   - "¿Olvidaste tu contraseña?" ahora manda un código al correo verificado. */
+var CM = { visto:{}, reenv:0, rTm:null };
+function cmCss(){
+  if(document.getElementById('cm-css')) return;
+  var s = document.createElement('style'); s.id = 'cm-css';
+  s.textContent =
+  '#cm-ov{position:fixed;inset:0;z-index:2147483000;background:rgba(11,13,17,.94);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto}' +
+  '#cm-ov .cm{width:100%;max-width:400px;background:#151922;border:1px solid #262c38;border-radius:14px;padding:26px 22px 20px;color:#e5e7eb;font-family:Inter,Barlow,system-ui,sans-serif}' +
+  '#cm-ov .cm-ic{width:46px;height:46px;border-radius:12px;background:#1e2533;display:flex;align-items:center;justify-content:center;margin-bottom:14px}#cm-ov .cm-ic svg{width:24px;height:24px;fill:none;stroke:#93c5fd;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}' +
+  '#cm-ov h2{margin:0 0 6px;font-size:1.25rem;font-weight:700;color:#fff}#cm-ov p{margin:0 0 16px;font-size:.92rem;line-height:1.5;color:#9ca3af}#cm-ov p b{color:#e5e7eb}' +
+  '#cm-ov label{display:block;font-size:.8rem;font-weight:600;color:#cbd5e1;margin:0 0 6px}' +
+  '#cm-ov input{width:100%;box-sizing:border-box;background:#0f131a;border:1px solid #2b3240;border-radius:10px;padding:12px 13px;color:#fff;font-size:1rem;outline:none;margin-bottom:12px}#cm-ov input:focus{border-color:#3b82f6}' +
+  '#cm-ov input.cm-code{text-align:center;letter-spacing:.5em;font-size:1.4rem;font-weight:700;font-family:Consolas,Menlo,monospace}' +
+  '#cm-ov .cm-btn{width:100%;border:0;border-radius:10px;padding:13px;font-size:.95rem;font-weight:700;cursor:pointer;background:#2563eb;color:#fff}#cm-ov .cm-btn:disabled{opacity:.6;cursor:default}' +
+  '#cm-ov .cm-row{display:flex;justify-content:space-between;gap:10px;margin-top:12px}#cm-ov .cm-lk{background:none;border:0;padding:4px 0;color:#93c5fd;font-size:.85rem;cursor:pointer}#cm-ov .cm-lk:disabled{color:#6b7280;cursor:default}' +
+  '#cm-ov .cm-msg{display:none;font-size:.86rem;line-height:1.4;border-radius:9px;padding:10px 12px;margin-bottom:12px}#cm-ov .cm-msg.err{display:block;background:#2a1416;color:#fca5a5}#cm-ov .cm-msg.ok{display:block;background:#11251b;color:#86efac}' +
+  '#cm-ov .cm-x{float:right;background:none;border:0;color:#9ca3af;font-size:22px;line-height:1;cursor:pointer;margin:-8px -6px 0 0}' +
+  '#cm-ov .cm-foot{margin-top:14px;padding-top:12px;border-top:1px solid #262c38;text-align:center;font-size:.8rem;color:#6b7280}';
+  document.head.appendChild(s);
+}
+var CM_ICO_MAIL = '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>';
+var CM_ICO_KEY = '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l2 2"/></svg>';
+function cmEl(id){ return document.getElementById(id); }
+function cmEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function cmMsg(t, ok){ var m = cmEl('cm-msg'); if(!m) return; m.className = 'cm-msg' + (t ? (ok ? ' ok' : ' err') : ''); m.textContent = t || ''; }
+function cmAbrir(html){ cmCss(); var o = cmEl('cm-ov'); if(!o){ o = document.createElement('div'); o.id = 'cm-ov'; document.body.appendChild(o); } o.innerHTML = '<div class="cm" role="dialog" aria-modal="true">' + html + '</div>'; return o; }
+function cmCerrar(){ clearInterval(CM.rTm); var o = cmEl('cm-ov'); if(o) o.remove(); }
+function cmBusy(id, on, txt){ var b = cmEl(id); if(!b) return; if(on){ b.dataset.t = b.textContent; b.textContent = txt || 'Un momento…'; b.disabled = true; } else { b.textContent = b.dataset.t || b.textContent; b.disabled = false; } }
+function cmContador(btnId, base){
+  clearInterval(CM.rTm); var b = cmEl(btnId); if(!b) return; var t = 60;
+  b.disabled = true; b.textContent = base + ' (' + t + 's)';
+  CM.rTm = setInterval(function(){ t--; var bb = cmEl(btnId); if(!bb){ clearInterval(CM.rTm); return; } if(t <= 0){ clearInterval(CM.rTm); bb.disabled = false; bb.textContent = base; } else bb.textContent = base + ' (' + t + 's)'; }, 1000);
+}
+
+/* ── 1) Registrar y verificar correo (sesión iniciada) ── */
+function cmGate(paso, destino){
+  var salir = '<div class="cm-foot">¿No es tu cuenta? <button type="button" class="cm-lk" onclick="cmCerrar();try{doLogout()}catch(e){}">Cerrar sesión</button></div>';
+  if(paso !== 2){
+    cmAbrir('<div class="cm-ic">' + CM_ICO_MAIL + '</div><h2>Regístrate ahora para continuar</h2><p>Registra tu correo de Gmail en tu cuenta <b>' + cmEsc(authSession && authSession.username) + '</b>. Te mandaremos un código para confirmarlo y te servirá para recuperar tu contraseña si la olvidas.</p>' +
+      '<div id="cm-msg" class="cm-msg"></div><label for="cm-email">Correo electrónico</label><input id="cm-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" placeholder="tunombre@gmail.com" maxlength="120">' +
+      '<button type="button" class="cm-btn" id="cm-b1" onclick="cmEnviar()">Enviar código</button>' + salir);
+    var i = cmEl('cm-email'); if(i){ i.onkeydown = function(e){ if(e.key === 'Enter') cmEnviar(); }; setTimeout(function(){ try{ i.focus(); }catch(e){} }, 50); }
+    return;
+  }
+  cmAbrir('<div class="cm-ic">' + CM_ICO_MAIL + '</div><h2>Revisa tu correo</h2><p>Enviamos un código de 6 números a <b>' + cmEsc(destino) + '</b>. Si no lo ves, revisa la carpeta de spam o promociones.</p>' +
+    '<div id="cm-msg" class="cm-msg"></div><label for="cm-code">Código</label><input id="cm-code" class="cm-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">' +
+    '<button type="button" class="cm-btn" id="cm-b2" onclick="cmConfirmar()">Verificar</button>' +
+    '<div class="cm-row"><button type="button" class="cm-lk" onclick="cmGate(1)">Cambiar correo</button><button type="button" class="cm-lk" id="cm-re" onclick="cmEnviar(true)">Reenviar código</button></div>' + salir);
+  var c = cmEl('cm-code'); if(c){ c.oninput = function(){ c.value = c.value.replace(/\D/g, '').slice(0, 6); if(c.value.length === 6) cmConfirmar(); }; setTimeout(function(){ try{ c.focus(); }catch(e){} }, 50); }
+  cmContador('cm-re', 'Reenviar código');
+}
+function cmEnviar(reenvio){
+  var email = reenvio ? CM.email : String((cmEl('cm-email') || {}).value || '').trim().toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email || '')){ cmMsg('Escribe un correo válido, ej. tunombre@gmail.com'); return; }
+  cmMsg(''); cmBusy(reenvio ? 'cm-re' : 'cm-b1', true, reenvio ? 'Enviando…' : 'Enviando código…');
+  pfApi('email_enviar', { email: email }).then(function(r){
+    cmBusy(reenvio ? 'cm-re' : 'cm-b1', false);
+    if(r && r.ok){ CM.email = email; if(reenvio){ cmMsg('Te enviamos un código nuevo.', true); cmContador('cm-re', 'Reenviar código'); } else cmGate(2, r.destino || email); return; }
+    if(r && (r.code === 'cupo' || r.code === 'envio' && /configurado/.test(r.message || ''))){ cmCerrar(); if(typeof showToast === 'function') showToast(r.message, 5000); return; }
+    cmMsg((r && r.message) || 'No se pudo enviar el código');
+  });
+}
+function cmConfirmar(){
+  var c = String((cmEl('cm-code') || {}).value || '').replace(/\D/g, '');
+  if(c.length !== 6){ cmMsg('El código tiene 6 números'); return; }
+  cmMsg(''); cmBusy('cm-b2', true, 'Verificando…');
+  pfApi('email_confirmar', { codigo: c }).then(function(r){
+    cmBusy('cm-b2', false);
+    if(r && r.ok){
+      try{ localStorage.setItem('cm_ok_' + authSession.username, '1'); }catch(e){}
+      cmAbrir('<div class="cm-ic">' + CM_ICO_MAIL + '</div><h2>Correo verificado</h2><p>Listo, tu cuenta quedó ligada a <b>' + cmEsc(r.email || CM.email) + '</b>. Si algún día olvidas tu contraseña, podrás recuperarla con un código.</p><button type="button" class="cm-btn" onclick="cmCerrar()">Continuar</button>');
+      return;
+    }
+    var cc = cmEl('cm-code'); if(cc){ cc.value = ''; cc.focus(); }
+    cmMsg((r && r.message) || 'No se pudo verificar');
+  });
+}
+function cmRevisar(){
+  if(typeof authSession === 'undefined' || !authSession || !authSession.username || (typeof isGuest !== 'undefined' && isGuest)) return;
+  var u = authSession.username; if(CM.visto[u]) return;
+  try{ if(localStorage.getItem('cm_ok_' + u) === '1'){ CM.visto[u] = 1; return; } var sc = Number(localStorage.getItem('cm_sc_' + u) || 0); if(Date.now() - sc < 30 * 60000){ CM.visto[u] = 1; return; } }catch(e){}
+  if(typeof pfApi !== 'function') return;
+  CM.visto[u] = 1;
+  pfApi('email_estado').then(function(r){
+    if(!r || !r.ok || !authSession || authSession.username !== u) return;
+    if(r.verificado){ try{ localStorage.setItem('cm_ok_' + u, '1'); }catch(e){} return; }
+    if(!r.obligatorio) return;
+    if(!r.cupo){ try{ localStorage.setItem('cm_sc_' + u, String(Date.now())); }catch(e){} return; }   // sin cupo hoy: se vuelve a revisar en 30 min
+    var am = cmEl('auth-modal'); if(am && am.style.display !== 'none'){ CM.visto[u] = 0; return; }
+    cmGate(1);
+  });
+}
+setInterval(cmRevisar, 5000); setTimeout(cmRevisar, 2500);
+
+/* ── 2) Recuperar contraseña (sin sesión) ── */
+function cmRecApi(body){
+  return fetch('/api/perfil', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta no válida del servidor' }; }); })
+    .catch(function(){ return { ok:false, message:'Sin conexión con el servidor' }; });
+}
+function cmWa(){ var u = (CM.dato || '').trim(); var t = 'Hola, olvidé mi contraseña de CiberStore' + (u ? '. Mi usuario es: ' + u : '') + '. ¿Me ayudan a recuperarla?'; window.open('https://wa.me/573158844459?text=' + encodeURIComponent(t), '_blank', 'noopener'); }
+auForgot = function(){
+  var u = ((document.getElementById('login-user') || {}).value || '').trim();
+  cmAbrir('<button type="button" class="cm-x" aria-label="Cerrar" onclick="cmCerrar()">×</button><div class="cm-ic">' + CM_ICO_KEY + '</div><h2>Recuperar contraseña</h2><p>Escribe tu usuario o el correo que verificaste. Te enviaremos un código para crear una contraseña nueva.</p>' +
+    '<div id="cm-msg" class="cm-msg"></div><label for="cm-dato">Usuario o correo</label><input id="cm-dato" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120" value="' + cmEsc(u) + '" placeholder="Tu usuario o tunombre@gmail.com">' +
+    '<button type="button" class="cm-btn" id="cm-r1" onclick="cmRecEnviar()">Enviar código</button>' +
+    '<div class="cm-foot">¿No registraste correo? <button type="button" class="cm-lk" onclick="cmWa()">Escríbenos por WhatsApp</button></div>');
+  var i = cmEl('cm-dato'); if(i){ i.onkeydown = function(e){ if(e.key === 'Enter') cmRecEnviar(); }; setTimeout(function(){ try{ i.focus(); }catch(e){} }, 50); }
+};
+function cmRecEnviar(reenvio){
+  var d = reenvio ? CM.dato : String((cmEl('cm-dato') || {}).value || '').trim();
+  if(!d){ cmMsg('Escribe tu usuario o tu correo'); return; }
+  cmMsg(''); cmBusy(reenvio ? 'cm-re' : 'cm-r1', true, 'Enviando…');
+  cmRecApi({ action:'recuperar_enviar', dato:d }).then(function(r){
+    cmBusy(reenvio ? 'cm-re' : 'cm-r1', false);
+    if(!r || !r.ok){ cmMsg((r && r.message) || 'No se pudo enviar el código'); return; }
+    CM.dato = d;
+    if(reenvio){ cmMsg('Si la cuenta tiene correo verificado, te llegó un código nuevo.', true); cmContador('cm-re', 'Reenviar código'); return; }
+    cmAbrir('<button type="button" class="cm-x" aria-label="Cerrar" onclick="cmCerrar()">×</button><div class="cm-ic">' + CM_ICO_KEY + '</div><h2>Crea tu contraseña nueva</h2><p>' + (r.destino ? 'Enviamos un código a <b>' + cmEsc(r.destino) + '</b>.' : cmEsc(r.message)) + ' Si no lo ves, revisa spam.</p>' +
+      '<div id="cm-msg" class="cm-msg"></div><label for="cm-code">Código</label><input id="cm-code" class="cm-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">' +
+      '<label for="cm-p1">Contraseña nueva</label><input id="cm-p1" type="password" autocomplete="new-password" maxlength="100" placeholder="Mínimo 6 caracteres">' +
+      '<label for="cm-p2">Confirmar contraseña</label><input id="cm-p2" type="password" autocomplete="new-password" maxlength="100" placeholder="Repite la contraseña">' +
+      '<button type="button" class="cm-btn" id="cm-r2" onclick="cmRecConfirmar()">Cambiar contraseña</button>' +
+      '<div class="cm-row"><button type="button" class="cm-lk" onclick="auForgot()">Volver</button><button type="button" class="cm-lk" id="cm-re" onclick="cmRecEnviar(true)">Reenviar código</button></div>' +
+      '<div class="cm-foot">¿No te llega? <button type="button" class="cm-lk" onclick="cmWa()">Escríbenos por WhatsApp</button></div>');
+    var c = cmEl('cm-code'); if(c){ c.oninput = function(){ c.value = c.value.replace(/\D/g, '').slice(0, 6); }; setTimeout(function(){ try{ c.focus(); }catch(e){} }, 50); }
+    cmContador('cm-re', 'Reenviar código');
+  });
+}
+function cmRecConfirmar(){
+  var c = String((cmEl('cm-code') || {}).value || '').replace(/\D/g, ''), p1 = (cmEl('cm-p1') || {}).value || '', p2 = (cmEl('cm-p2') || {}).value || '';
+  if(c.length !== 6){ cmMsg('El código tiene 6 números'); return; }
+  if(p1.length < 6){ cmMsg('La contraseña debe tener al menos 6 caracteres'); return; }
+  if(p1 !== p2){ cmMsg('Las contraseñas no coinciden'); return; }
+  cmMsg(''); cmBusy('cm-r2', true, 'Guardando…');
+  cmRecApi({ action:'recuperar_confirmar', dato:CM.dato, codigo:c, nuevo:hashPass(p1) }).then(function(r){
+    cmBusy('cm-r2', false);
+    if(!r || !r.ok){ cmMsg((r && r.message) || 'No se pudo cambiar la contraseña'); return; }
+    cmCerrar();
+    var lu = document.getElementById('login-user'), lp = document.getElementById('login-pass'), le = document.getElementById('login-err');
+    if(lu && r.username) lu.value = r.username; if(lp){ lp.value = ''; try{ lp.focus(); }catch(e){} }
+    if(le){ le.setAttribute('data-k', 'info'); le.textContent = 'Listo, tu contraseña se cambió. Inicia sesión con la nueva.'; le.style.display = 'block'; }
+    try{ if(typeof authTab === 'function') authTab('login'); }catch(e){}
+  });
+}
