@@ -23872,6 +23872,7 @@ function cmConfirmar(){
   });
 }
 function cmRevisar(){
+  if(typeof cmLigar === 'function' && cmLigar()) return;   // cuenta recién registrada: primero se liga su correo
   if(typeof authSession === 'undefined' || !authSession || !authSession.username || (typeof isGuest !== 'undefined' && isGuest)) return;
   var u = authSession.username; if(CM.visto[u]) return;
   try{ if(localStorage.getItem('cm_ok_' + u) === '1'){ CM.visto[u] = 1; return; } var sc = Number(localStorage.getItem('cm_sc_' + u) || 0); if(Date.now() - sc < 30 * 60000){ CM.visto[u] = 1; return; } }catch(e){}
@@ -23939,3 +23940,270 @@ function cmRecConfirmar(){
     try{ if(typeof authTab === 'function') authTab('login'); }catch(e){}
   });
 }
+
+/* ═══════════ REGISTRO con correo + código, y lista de correos en el panel admin ═══════════ */
+var CMR = { token:null, email:null, user:null };
+try{ var _cmr = JSON.parse(sessionStorage.getItem('cs_cmr') || 'null'); if(_cmr && _cmr.token) CMR = _cmr; }catch(e){}
+function cmrGuardar(){ try{ if(CMR.token) sessionStorage.setItem('cs_cmr', JSON.stringify(CMR)); else sessionStorage.removeItem('cs_cmr'); }catch(e){} }
+var _auRegOrig = auRegister;
+auRegister = function(ev){
+  if(ev && ev.preventDefault) ev.preventDefault();
+  if(typeof AU !== 'undefined' && AU.busy) return false;
+  var email = String(($a('reg-email') || {}).value || '').trim().toLowerCase();
+  var user = String(($a('reg-user') || {}).value || '').trim().toLowerCase();
+  if(!$a('reg-email')) return _auRegOrig(ev);                     // sin el campo (index viejo): registro normal
+  if(CMR.token && CMR.email === email){ CMR.user = user; cmrGuardar(); return _auRegOrig(ev); }
+  var first = null;
+  var eErr = !email ? 'Escribe tu correo electrónico' : (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email) ? 'Escribe un correo válido, ej. tunombre@gmail.com' : '');
+  auErr('reg-email', eErr); if(eErr) first = 'reg-email';
+  ['reg-user','reg-nombre','reg-wa','reg-pass','reg-pass2','reg-terms'].forEach(function(f){ var m = auVal(f); auErr(f, m); if(m && !first) first = f; });
+  ['reg-err','reg-ok'].forEach(function(i){ var e = $a(i); if(e) e.style.display = 'none'; });
+  if(first){ var el = $a(first === 'reg-wa' ? 'reg-whatsapp' : first); if(el && el.focus) try{ el.focus(); }catch(e){} return false; }
+  var btn = $a('btn-do-reg'); auBusy(btn, true);
+  // antes de mandar el código: que el usuario y el WhatsApp estén libres
+  var lada = String(($a('reg-lada') || {}).value || '52').trim(), wa = String(($a('reg-whatsapp') || {}).value || '').replace(/\D/g, '');
+  if(wa.charAt(0) === '0') wa = wa.slice(1); if(wa.indexOf(lada) === 0) wa = wa.slice(lada.length);
+  var pU = (typeof sbGetByUsername === 'function') ? sbGetByUsername(user).catch(function(){ return null; }) : Promise.resolve(null);
+  var pW = (typeof sbGetByWhatsapp === 'function') ? sbGetByWhatsapp(lada + wa).catch(function(){ return null; }) : Promise.resolve(null);
+  Promise.all([pU, pW]).then(function(rs){
+    if(rs[0]){ auBusy(btn, false); auErr('reg-user', 'Ese nombre de usuario ya existe'); try{ $a('reg-user').focus(); }catch(e){} return; }
+    if(rs[1]){ auBusy(btn, false); auErr('reg-wa', 'Ese número de WhatsApp ya está registrado'); return; }
+    cmRecApi({ action:'registro_codigo', email:email }).then(function(r){
+      auBusy(btn, false);
+      if(r && r.ok){ CMR = { token:null, email:email, user:user }; cmRegPaso(email, r.destino || email); return; }
+      // si el correo no está disponible hoy (sin configurar / sin cupo), la cuenta se crea igual y lo verifica después
+      if(r && (r.code === 'sin_correo' || r.code === 'cupo' || (r.code === 'envio' && /configurado/.test(r.message || '')))){ CMR = { token:null }; cmrGuardar(); return _auRegOrig(ev); }
+      if(r && (r.code === 'email' || r.code === 'email_repetido')){ auErr('reg-email', r.message); try{ $a('reg-email').focus(); }catch(e){} return; }
+      if(typeof showAuthMsg === 'function') showAuthMsg('reg-err', (r && r.message) || 'No se pudo enviar el código');
+    });
+  });
+  return false;
+};
+function cmRegPaso(email, destino){
+  cmAbrir('<button type="button" class="cm-x" aria-label="Cerrar" onclick="cmCerrar()">×</button><div class="cm-ic">' + CM_ICO_MAIL + '</div><h2>Verifica tu correo</h2><p>Para terminar tu registro escribe el código de 6 números que enviamos a <b>' + cmEsc(destino) + '</b>. Si no lo ves, revisa spam o promociones.</p>' +
+    '<div id="cm-msg" class="cm-msg"></div><label for="cm-code">Código</label><input id="cm-code" class="cm-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">' +
+    '<button type="button" class="cm-btn" id="cm-g2" onclick="cmRegVerificar()">Verificar y crear cuenta</button>' +
+    '<div class="cm-row"><button type="button" class="cm-lk" onclick="cmCerrar();try{$a(\'reg-email\').focus()}catch(e){}">Cambiar correo</button><button type="button" class="cm-lk" id="cm-re" onclick="cmRegReenviar()">Reenviar código</button></div>');
+  var c = cmEl('cm-code'); if(c){ c.oninput = function(){ c.value = c.value.replace(/\D/g, '').slice(0, 6); if(c.value.length === 6) cmRegVerificar(); }; setTimeout(function(){ try{ c.focus(); }catch(e){} }, 50); }
+  cmContador('cm-re', 'Reenviar código');
+}
+function cmRegReenviar(){
+  cmMsg(''); cmBusy('cm-re', true, 'Enviando…');
+  cmRecApi({ action:'registro_codigo', email:CMR.email }).then(function(r){
+    cmBusy('cm-re', false);
+    if(r && r.ok){ cmMsg('Te enviamos un código nuevo.', true); cmContador('cm-re', 'Reenviar código'); } else cmMsg((r && r.message) || 'No se pudo reenviar');
+  });
+}
+function cmRegVerificar(){
+  var c = String((cmEl('cm-code') || {}).value || '').replace(/\D/g, '');
+  if(c.length !== 6){ cmMsg('El código tiene 6 números'); return; }
+  var b = cmEl('cm-g2'); if(b && b.disabled) return;
+  cmMsg(''); cmBusy('cm-g2', true, 'Verificando…');
+  cmRecApi({ action:'registro_verificar', email:CMR.email, codigo:c }).then(function(r){
+    cmBusy('cm-g2', false);
+    if(!r || !r.ok){ var cc = cmEl('cm-code'); if(cc){ cc.value = ''; cc.focus(); } cmMsg((r && r.message) || 'No se pudo verificar'); return; }
+    CMR.token = r.token; cmrGuardar(); cmCerrar();
+    _auRegOrig({ preventDefault:function(){} });                 // ahora sí se crea la cuenta (mismo flujo de siempre)
+  });
+}
+// cuando la cuenta nueva ya inició sesión, se le liga el correo verificado
+function cmLigar(){
+  if(!CMR.token || typeof authSession === 'undefined' || !authSession || String(authSession.username || '').toLowerCase() !== String(CMR.user || '').toLowerCase()) return false;
+  var tok = CMR.token, u = authSession.username; CMR = { token:null }; cmrGuardar();
+  CM.visto[u] = 1;
+  pfApi('email_ligar', { token:tok }).then(function(r){
+    if(r && r.ok){ try{ localStorage.setItem('cm_ok_' + u, '1'); }catch(e){} if(typeof showToast === 'function') showToast('Correo verificado ✓', 3000); }
+    else { CM.visto[u] = 0; }                                       // si falló, le saldrá la ventana normal para verificarlo
+  });
+  return true;
+}
+
+/* ── Panel admin → Clientes → Correos ── */
+var ACO = { r:null, q:'' };
+function acoInyectar(){
+  if(document.getElementById('admn-correos')) return;
+  var ref = document.getElementById('admn-inactivos'), sref = document.getElementById('adms-inactivos');
+  if(!ref || !sref) return;
+  var b = document.createElement('button'); b.className = 'adm-nav-btn'; b.id = 'admn-correos'; b.onclick = function(){ admFullTab('correos'); };
+  b.innerHTML = '<svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg> Correos';
+  ref.parentNode.insertBefore(b, ref.nextSibling);
+  var s = document.createElement('div'); s.className = 'adm-section'; s.id = 'adms-correos';
+  s.innerHTML = '<div class="adm-card-title">Correos verificados</div><div id="aco-body"><div style="opacity:.7;padding:1rem 0">Cargando…</div></div>';
+  sref.parentNode.insertBefore(s, sref.nextSibling);
+  var st = document.createElement('style'); st.textContent =
+    '#adms-correos .aco-kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin-bottom:1rem}#adms-correos .aco-kp div{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:.7rem .85rem}#adms-correos .aco-kp small{display:block;font-size:.72rem;opacity:.65;text-transform:uppercase;letter-spacing:.05em}#adms-correos .aco-kp b{display:block;font-size:1.25rem;margin-top:.2rem}' +
+    '#adms-correos .aco-bar{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem}#adms-correos .aco-bar input{flex:1;min-width:180px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.12);border-radius:9px;padding:.6rem .75rem;color:#fff}#adms-correos .aco-bar button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);color:#fff;border-radius:9px;padding:.6rem .85rem;cursor:pointer;font-weight:600}' +
+    '#adms-correos .aco-tw{overflow-x:auto;border:1px solid rgba(255,255,255,.08);border-radius:10px}#adms-correos table{width:100%;border-collapse:collapse;font-size:.85rem}#adms-correos th{text-align:left;font-weight:600;opacity:.7;padding:.6rem .75rem;border-bottom:1px solid rgba(255,255,255,.08);white-space:nowrap}#adms-correos td{padding:.55rem .75rem;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap}#adms-correos .aco-err{background:rgba(220,60,60,.12);color:#fca5a5;border-radius:9px;padding:.7rem .85rem;margin-bottom:.8rem}';
+  document.head.appendChild(st);
+}
+var _admFullTabCo = admFullTab;
+admFullTab = function(tab){
+  acoInyectar();
+  _admFullTabCo(tab);
+  var b = document.getElementById('admn-correos'), s = document.getElementById('adms-correos');
+  if(b) b.className = 'adm-nav-btn' + (tab === 'correos' ? ' active' : '');
+  if(s) s.className = 'adm-section' + (tab === 'correos' ? ' active' : '');
+  if(tab === 'correos') acoCargar();
+};
+setInterval(acoInyectar, 3000); setTimeout(acoInyectar, 1200);
+function acoCargar(){
+  var tok = (typeof csAdminSesionToken === 'function') ? csAdminSesionToken() : '';
+  var body = document.getElementById('aco-body'); if(!body) return;
+  if(!ACO.r) body.innerHTML = '<div style="opacity:.7;padding:1rem 0">Cargando…</div>';
+  fetch('/api/perfil', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ action:'admin_correos', token:tok }) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta no válida (' + r.status + ')' }; }); })
+    .catch(function(){ return { ok:false, message:'Sin conexión' }; })
+    .then(function(r){ ACO.r = r; acoPintar(); });
+}
+function acoFecha(f){ try{ var d = new Date(f); return d.toLocaleDateString('es-MX', { day:'2-digit', month:'short', year:'numeric' }) + ' ' + d.toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit' }); }catch(e){ return ''; } }
+function acoFiltrados(){ var q = ACO.q.trim().toLowerCase(), l = (ACO.r && ACO.r.lista) || []; return q ? l.filter(function(x){ return (x.usuario + ' ' + x.email + ' ' + x.whatsapp).toLowerCase().indexOf(q) >= 0; }) : l; }
+function acoPintar(){
+  var body = document.getElementById('aco-body'), r = ACO.r; if(!body) return;
+  if(!r || !r.ok){ body.innerHTML = '<div class="aco-err">' + cmEsc((r && r.message) || 'No se pudo cargar') + '</div><button type="button" onclick="acoCargar()" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);color:#fff;border-radius:9px;padding:.55rem .85rem;cursor:pointer">Reintentar</button>'; return; }
+  var l = acoFiltrados();
+  var h = '<div class="aco-kp"><div><small>Correos verificados</small><b>' + Number(r.total).toLocaleString('es-MX') + '</b></div>' +
+    '<div><small>Enviados hoy</small><b>' + (r.hoy == null ? '—' : r.hoy) + ' / ' + r.limite + '</b></div>' +
+    '<div><small>Cupo para verificar hoy</small><b>' + (r.hoy == null ? '—' : Math.max(0, r.limite - r.reserva - r.hoy)) + '</b></div></div>';
+  if(!r.configurado) h += '<div class="aco-err">Falta GMAIL_USER y GMAIL_APP_PASSWORD en Vercel: todavía no se envían correos.</div>';
+  h += '<div class="aco-bar"><input id="aco-q" type="search" placeholder="Buscar usuario, correo o WhatsApp" value="' + cmEsc(ACO.q) + '"><button type="button" onclick="acoCopiar()">Copiar correos</button><button type="button" onclick="acoCsv()">Descargar CSV</button><button type="button" onclick="acoCargar()">Actualizar</button></div>';
+  if(!l.length) h += '<div style="opacity:.7;padding:1rem 0">' + (r.total ? 'Sin resultados para esa búsqueda.' : 'Todavía no hay correos verificados.') + '</div>';
+  else h += '<div class="aco-tw"><table><thead><tr><th>#</th><th>Usuario</th><th>Correo</th><th>WhatsApp</th><th>Verificado</th></tr></thead><tbody>' +
+    l.slice(0, 1000).map(function(x, i){ return '<tr><td>' + (i + 1) + '</td><td>' + cmEsc(x.usuario) + '</td><td>' + cmEsc(x.email) + '</td><td>' + cmEsc(x.whatsapp ? '+' + x.whatsapp : '—') + '</td><td>' + cmEsc(acoFecha(x.fecha)) + '</td></tr>'; }).join('') +
+    '</tbody></table></div>' + (l.length > 1000 ? '<div style="opacity:.6;font-size:.8rem;margin-top:.5rem">Mostrando 1,000 de ' + l.length.toLocaleString('es-MX') + '. Usa el buscador o descarga el CSV para verlos todos.</div>' : '');
+  body.innerHTML = h;
+  var q = document.getElementById('aco-q');
+  if(q){ q.oninput = function(){ ACO.q = q.value; var pos = q.selectionStart; acoPintar(); var q2 = document.getElementById('aco-q'); if(q2){ q2.focus(); try{ q2.setSelectionRange(pos, pos); }catch(e){} } }; }
+}
+function acoCopiar(){
+  var t = acoFiltrados().map(function(x){ return x.email; }).join('\n'); if(!t) return;
+  var ok = function(){ if(typeof showToast === 'function') showToast('Correos copiados', 2500); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function(){}); else { var ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); ok(); }catch(e){} ta.remove(); }
+}
+function acoCsv(){
+  var l = acoFiltrados(); if(!l.length) return;
+  var q = function(v){ v = String(v == null ? '' : v); if(/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  var csv = '\ufeffUsuario,Correo,WhatsApp,Verificado\n' + l.map(function(x){ return [x.usuario, x.email, x.whatsapp ? '+' + x.whatsapp : '', acoFecha(x.fecha)].map(q).join(','); }).join('\n');
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' })); a.download = 'correos-ciberstore.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+
+/* ═══════════ USUARIOS CON MAYÚSCULAS: el inicio de sesión ya no distingue mayúsculas ═══════════
+   Antes el login pasaba todo a minúsculas y buscaba exacto: "GonzoA" o cuentas viejas con mayúscula no podían entrar.
+   Ahora se busca sin distinguir mayúsculas (prefiere la coincidencia exacta). Lo usa también el registro para no repetir nombres. */
+(function(){
+  if(typeof sbGetByUsername !== 'function' || typeof sb === 'undefined') return;
+  var CAMPOS = 'id,username,password_hash,role,saldo,nombre,whatsapp,ref_code,banned,created_at';
+  sbGetByUsername = function(username){
+    var u = String(username || '').trim(); if(!u) return Promise.resolve(null);
+    var patron = u.replace(/[\\%_]/g, function(c){ return '\\' + c; });       // _ y % son comodines en ilike
+    return sb.get('profiles', 'username=ilike.' + encodeURIComponent(patron) + '&limit=5&select=' + CAMPOS).then(function(r){
+      if(!r || !Array.isArray(r) || !r.length) return null;
+      var low = u.toLowerCase();
+      var user = r.filter(function(x){ return x.username === u; })[0] || r.filter(function(x){ return String(x.username).toLowerCase() === low; })[0] || null;
+      if(user){ try{ localStorage.setItem('cs_ucache_' + low, JSON.stringify(user)); }catch(e){} }
+      return user;
+    });
+  };
+})();
+
+/* ═══════════ CELULAR: sin barra de abajo (solo menú de hamburguesa) ═══════════ */
+(function(){
+  var st = document.createElement('style'); st.id = 'cs-sin-barra';
+  st.textContent = ':root{--cs-nav-h:0px!important}.cs-nav,#cs-nav{display:none!important}' +
+    'html body:not(.light-mode) .page{padding-bottom:calc(2rem + env(safe-area-inset-bottom))!important}' +
+    'html body:not(.light-mode) .wa-float{bottom:calc(1rem + env(safe-area-inset-bottom))!important}';
+  (document.head || document.documentElement).appendChild(st);
+})();
+
+/* ═══════════ PANEL ADMIN: emojis → íconos SVG planos ═══════════
+   Cambia los emojis que pinta el panel por íconos de línea (mismo color del texto). No toca lo que escriben los clientes
+   (chat, soporte, reseñas) ni los campos de texto. */
+var ADM_ICO = {
+  plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>', check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  inbox:'<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/>', upload:'<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>', download:'<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v4h16v-4"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l2 2"/>',
+  money:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>', card:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>', bank:'<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+  game:'<rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3M15.5 12h.01M18 13.5h.01"/>', ticket:'<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v3a2 2 0 0 0 0 2v3a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-3a2 2 0 0 0 0-2z"/><path d="M13 6v12" stroke-dasharray="2 2"/>',
+  gem:'<path d="M6 4h12l3 5-9 11L3 9z"/><path d="M3 9h18M9 4l3 5 3-5M12 9v11"/>', receipt:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>', clip:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', trend:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>', search:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+  box:'<path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/>', alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.01"/>', drop:'<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>',
+  phone:'<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>', tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>', monitor:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  plug:'<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>', trophy:'<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/>',
+  truck:'<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>', crown:'<path d="M4 8l4 4 4-6 4 6 4-4-2 11H6z"/>',
+  chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L3 20l1-4.6A8 8 0 1 1 21 12z"/>', star:'<path d="M12 3l2.7 5.6 6.2.9-4.5 4.3 1.1 6.1L12 17l-5.5 2.9 1.1-6.1-4.5-4.3 6.2-.9z"/>',
+  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>', shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>', folder:'<path d="M3 6h6l2 2h10v11H3z"/>', save:'<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M17.5 14a6 6 0 0 1 4 6"/>', cart:'<path d="M3 4h2l2.4 11h11L21 7H6"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.2 6.5l2.6 1.5M17.2 16l2.6 1.5M2.5 12h3M18.5 12h3M4.2 17.5l2.6-1.5M17.2 8l2.6-1.5"/>',
+  bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', gift:'<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M2.5 9h19M12 9v11M12 9c-2-4-6-4-6-1.5S10 9 12 9zM12 9c2-4 6-4 6-1.5S14 9 12 9z"/>', ban:'<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
+  mega:'<path d="M3 10v4h3l7 4V6L6 10z"/><path d="M17 9a4 4 0 0 1 0 6"/>', edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', bot:'<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16h5"/>', mute:'<path d="M3 10v4h3l5 4V6l-5 4z"/><path d="M16 9l5 6M21 9l-5 6"/>',
+  fire:'<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 .3 2 1.5 3 2.5 3 0-3-1-5 0-8z"/>', refresh:'<path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 13a8 8 0 0 0 14 4.5l2-2.5"/><path d="M4 4v5h5M20 20v-5h-5"/>', cal:'<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>', link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/>',
+  help:'<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17v.01"/>', globe:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/>', pin:'<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>', rocket:'<path d="M5 15c-1 1-1.5 3.5-1.5 5.5 2 0 4.5-.5 5.5-1.5M9 15l-2-2c1-5 5-9 13-9 0 8-4 12-9 13z"/><circle cx="15" cy="9" r="1.6"/>',
+  dot:'<circle cx="12" cy="12" r="5" fill="currentColor" stroke="none"/>', heart:'<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>', eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>', image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5-5-9 9"/>'
+};
+var ADM_EMO = {
+  '➕':'plus','🆕':'plus','➖':'minus','✓':'check','✔':'check','✅':'check','☑':'check','✗':'x','✕':'x','❌':'x','✖':'x','❎':'x',
+  '📥':'inbox','📤':'upload','⬇':'download','⬆':'upload','🔒':'lock','🔐':'lock','🔓':'lock','🔑':'key','🗝':'key',
+  '💰':'money','💵':'money','💸':'money','🤑':'money','💲':'money','💳':'card','🏦':'bank','🎮':'game','🕹':'game','🎟':'ticket','🎫':'ticket',
+  '💎':'gem','🧾':'receipt','📋':'clip','📜':'clip','📝':'edit','✏':'edit','✍':'edit','🖊':'edit','📊':'chart','📈':'trend','📉':'trend','🔍':'search','🔎':'search',
+  '📦':'box','⚠':'alert','🚨':'alert','❗':'alert','‼':'alert','💧':'drop','📞':'phone','📱':'phone','☎':'phone','🏷':'tag','🖥':'monitor','💻':'monitor','🔌':'plug',
+  '🏅':'trophy','🥇':'trophy','🥈':'trophy','🥉':'trophy','🏆':'trophy','🎖':'trophy','🚚':'truck','👑':'crown','💬':'chat','🗨':'chat','⭐':'star','★':'star','🌟':'star','✨':'star',
+  '🗑':'trash','🧹':'trash','🛡':'shield','🗂':'folder','📁':'folder','📂':'folder','💾':'save','👤':'user','🙍':'user','👥':'users','🛒':'cart','🛍':'cart',
+  '⏱':'clock','⏳':'clock','⌛':'clock','🕒':'clock','⏰':'clock','⚙':'gear','🔧':'gear','🛠':'gear','⚡':'bolt','🎁':'gift','⛔':'ban','🚫':'ban','📢':'mega','📣':'mega',
+  '🤖':'bot','🔇':'mute','🔥':'fire','🔄':'refresh','🔁':'refresh','♻':'refresh','📅':'cal','📆':'cal','🗓':'cal','🔔':'bell','🔗':'link','ℹ':'info','❓':'help','❔':'help',
+  '🌐':'globe','🌎':'globe','🌍':'globe','📧':'mail','✉':'mail','📨':'mail','📩':'mail','📍':'pin','🚀':'rocket','❤':'heart','💙':'heart','👁':'eye','👀':'eye','🖼':'image','📷':'image',
+  '🟢':'dot:#22c55e','🔴':'dot:#ef4444','🟡':'dot:#eab308','🟠':'dot:#f97316','🔵':'dot:#3b82f6','⚪':'dot:#9ca3af','⚫':'dot:#4b5563','🟣':'dot:#a855f7'
+};
+var ADM_RX = /(?:[\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\u2139\u203C]|\uD83C[\uDC00-\uDDE5\uDE00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|\uD83E[\uDD00-\uDFFF])(?:\uFE0F|\u200D|\uD83C[\uDFFB-\uDFFF])*/g;   // banderas (🇲🇽) se respetan
+var ADM_SALTAR = /^(TEXTAREA|INPUT|SCRIPT|STYLE|CODE|PRE|SVG)$/i;
+var ADM_USUARIOS = '#adms-chat,#adms-chatadm,#adms-soporte,#adms-resenas,.cca-msgs,.cc-msgs';   // texto de clientes: se deja igual
+function admIcoSvg(nombre){
+  var col = '', p = nombre.split(':'); if(p[1]) col = ' style="color:' + p[1] + '"';
+  return '<span class="adm-ic"' + col + ' aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (ADM_ICO[p[0]] || '') + '</svg></span>';
+}
+function admEmoProcesar(raiz){
+  if(!raiz || raiz.nodeType !== 1 && raiz.nodeType !== 3) return;
+  var nodos = [];
+  if(raiz.nodeType === 3) nodos.push(raiz);
+  else { var w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, null); var n; while((n = w.nextNode())) if(ADM_RX.test(n.nodeValue)){ ADM_RX.lastIndex = 0; nodos.push(n); } ADM_RX.lastIndex = 0; }
+  nodos.forEach(function(t){
+    var pa = t.parentNode; if(!pa || pa.nodeType !== 1) return;
+    if(ADM_SALTAR.test(pa.tagName) || pa.closest('svg')) return;
+    var u = pa.closest(ADM_USUARIOS); if(u && !pa.closest('.adm-card-title')) return;
+    var txt = t.nodeValue; ADM_RX.lastIndex = 0; if(!ADM_RX.test(txt)) return; ADM_RX.lastIndex = 0;
+    if(pa.tagName === 'OPTION' || pa.tagName === 'TITLE'){ t.nodeValue = txt.replace(ADM_RX, '').replace(/^\s+/, ''); return; }
+    var html = '', ult = 0, m;
+    var esc = function(s){ return s.replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); };
+    while((m = ADM_RX.exec(txt))){
+      var base = m[0].replace(/[\uFE0F\u200D]|\uD83C[\uDFFB-\uDFFF]/g, ''), nom = ADM_EMO[base];
+      var dibujo = m[0].charCodeAt(0) >= 0xD800;                    // emoji de verdad (no símbolo de texto como ➜)
+      html += esc(txt.slice(ult, m.index)) + (nom ? admIcoSvg(nom) : (dibujo ? '' : esc(m[0])));
+      ult = m.index + m[0].length;
+      if(!nom && dibujo && txt.charAt(ult) === ' ') ult++;          // emoji sin ícono: se quita junto con su espacio
+    }
+    html += esc(txt.slice(ult));
+    var tmp = document.createElement('span'); tmp.innerHTML = html;
+    var fr = document.createDocumentFragment(); while(tmp.firstChild) fr.appendChild(tmp.firstChild);
+    pa.replaceChild(fr, t);
+  });
+}
+(function(){
+  var st = document.createElement('style');
+  st.textContent = '.adm-ic{display:inline-flex;width:1.1em;height:1.1em;vertical-align:-.18em;margin-right:.3em;flex:0 0 auto}.adm-ic svg{width:100%;height:100%}' +
+    'button .adm-ic:last-child{margin-right:0}.adm-card-title .adm-ic{width:1.15em;height:1.15em;color:#93c5fd}';
+  (document.head || document.documentElement).appendChild(st);
+  var pend = [], prog = false;
+  function correr(){ prog = false; var l = pend; pend = []; l.forEach(function(n){ if(n.isConnected) admEmoProcesar(n); }); }
+  function iniciar(){
+    var p = document.getElementById('full-admin-panel'); if(!p) return setTimeout(iniciar, 1500);
+    admEmoProcesar(p);
+    new MutationObserver(function(ms){
+      ms.forEach(function(m){
+        if(m.type === 'characterData') pend.push(m.target);
+        else for(var i = 0; i < m.addedNodes.length; i++) pend.push(m.addedNodes[i]);
+      });
+      if(!prog && pend.length){ prog = true; (window.requestAnimationFrame || setTimeout)(correr); }
+    }).observe(p, { childList:true, subtree:true, characterData:true });
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();
