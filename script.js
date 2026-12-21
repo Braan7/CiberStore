@@ -23571,3 +23571,222 @@ function comboTxt(d){ var pz = comboPartesDe(d); if(!pz) return ''; var c = {}; 
     return ok ? Math.round(t * 10000) / 10000 : null;
   };
 })();
+
+/* ═══════════ CS RECAP · resumen del año de cada cliente (estilo "Wrapped") ═══════════
+   Sale en el inicio del 1 de diciembre al 31 de enero (o con ?recap en la URL para probar).
+   Todo se calcula en el navegador con sus pedidos de Supabase: no gasta CPU de Vercel. */
+var RCP = { d:null, i:0, tm:null, pausa:false, anio:0, cargando:false };
+function rcpAnio(){ if(/[?&]recap\b/.test(location.search)) { var d0 = new Date(); return d0.getMonth() === 0 ? d0.getFullYear() - 1 : d0.getFullYear(); } var d = new Date(), m = d.getMonth(); return m === 11 ? d.getFullYear() : (m === 0 ? d.getFullYear() - 1 : 0); }
+function rcpE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function rcpN(n){ return Number(n || 0).toLocaleString('es-MX'); }
+function rcpMXN(n){ return '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits:0, maximumFractionDigits:2 }); }
+function rcpMask(id){ id = String(id || ''); return id.length > 5 ? id.slice(0, 3) + '••••' + id.slice(-2) : id; }
+var RCP_MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+var RCP_ICO = {
+  gem:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 8h36l12 16-30 34L2 24z" fill="currentColor" opacity=".9"/><path d="M2 24h60M22 8l-6 16 16 34 16-34-6-16" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="2"/></svg>',
+  bag:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 20h44l-4 38H14z" fill="currentColor"/><path d="M22 24v-8a10 10 0 0120 0v8" fill="none" stroke="currentColor" stroke-width="4"/></svg>',
+  star:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4l8.6 18.4L60 25l-14.5 13.6L49.4 58 32 48.3 14.6 58l3.9-19.4L4 25l19.4-2.6z" fill="currentColor"/></svg>',
+  cal:'<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="12" width="52" height="46" rx="6" fill="currentColor"/><path d="M6 26h52" stroke="rgba(0,0,0,.25)" stroke-width="3"/><path d="M20 6v12M44 6v12" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>',
+  user:'<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="22" r="13" fill="currentColor"/><path d="M8 60c2-14 12-22 24-22s22 8 24 22z" fill="currentColor"/></svg>',
+  crown:'<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 20l14 12 12-20 12 20 14-12-6 34H12z" fill="currentColor"/></svg>'
+};
+
+function rcpCss(){
+  if(document.getElementById('rcp-css')) return;
+  var s = document.createElement('style'); s.id = 'rcp-css';
+  s.textContent =
+  '.rcp-ban{display:flex;align-items:center;gap:14px;margin:14px 0 4px;padding:16px 18px;border-radius:14px;background:#14213d;color:#fff;cursor:pointer;border:1px solid rgba(255,255,255,.08)}' +
+  '.rcp-ban .rb-ic{width:44px;height:44px;flex:0 0 44px;color:#7dd3fc}.rcp-ban .rb-ic svg{width:100%;height:100%}' +
+  '.rcp-ban .rb-tx{flex:1;min-width:0}.rcp-ban b{display:block;font:800 1.02rem Saira,sans-serif;letter-spacing:.04em}.rcp-ban small{display:block;opacity:.75;font:500 .82rem Barlow,sans-serif;margin-top:2px}' +
+  '.rcp-ban .rb-go{flex:0 0 auto;background:#fff;color:#14213d;border:0;border-radius:10px;padding:9px 14px;font:700 .82rem Barlow,sans-serif;cursor:pointer}' +
+  '#rcp{position:fixed;inset:0;z-index:99990;background:#0b0f19;display:flex;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none}' +
+  '#rcp .rc-box{position:relative;width:100%;max-width:440px;height:100%;max-height:820px;overflow:hidden;color:#fff;font-family:Barlow,sans-serif}' +
+  '@media(min-width:600px){#rcp .rc-box{height:92vh;border-radius:18px}}' +
+  '#rcp .rc-bars{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:4px;z-index:3}#rcp .rc-bars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.3);overflow:hidden}#rcp .rc-bars i b{display:block;height:100%;width:0;background:#fff}' +
+  '#rcp .rc-x{position:absolute;top:24px;right:12px;z-index:4;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.25);color:#fff;font-size:20px;cursor:pointer}' +
+  '#rcp .rc-brand{position:absolute;top:30px;left:16px;z-index:3;font:800 .78rem Saira,sans-serif;letter-spacing:.18em;opacity:.85}' +
+  '#rcp .rc-s{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:84px 28px 56px;opacity:0;transition:opacity .35s}#rcp .rc-s.on{opacity:1}' +
+  '#rcp .rc-ic{width:64px;height:64px;margin-bottom:18px}#rcp .rc-ic svg{width:100%;height:100%}' +
+  '#rcp .rc-k{font:700 .82rem Barlow,sans-serif;letter-spacing:.14em;text-transform:uppercase;opacity:.8}' +
+  '#rcp .rc-big{font:900 clamp(3rem,15vw,4.6rem)/1 Saira,sans-serif;margin:10px 0 6px;letter-spacing:-.01em;word-break:break-word}' +
+  '#rcp .rc-mid{font:800 clamp(1.6rem,7.5vw,2.3rem)/1.1 Saira,sans-serif;margin:10px 0 8px;word-break:break-word}' +
+  '#rcp .rc-p{font:500 1.05rem/1.45 Barlow,sans-serif;opacity:.92;margin:6px 0 0}#rcp .rc-p b{font-weight:800}' +
+  '#rcp .rc-hint{position:absolute;bottom:22px;left:0;right:0;text-align:center;font:600 .78rem Barlow,sans-serif;opacity:.6}' +
+  '#rcp .rc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}#rcp .rc-grid div{background:rgba(255,255,255,.08);border-radius:12px;padding:12px}#rcp .rc-grid small{display:block;font:600 .72rem Barlow,sans-serif;opacity:.7;text-transform:uppercase;letter-spacing:.08em}#rcp .rc-grid strong{display:block;font:800 1.15rem Saira,sans-serif;margin-top:4px;word-break:break-word}' +
+  '#rcp .rc-btns{display:flex;gap:10px;margin-top:20px;position:relative;z-index:5}#rcp .rc-btns button{flex:1;border:0;border-radius:12px;padding:13px;font:700 .92rem Barlow,sans-serif;cursor:pointer}#rcp .rc-btns .a{background:#fff;color:#111}#rcp .rc-btns .b{background:rgba(255,255,255,.14);color:#fff}';
+  document.head.appendChild(s);
+}
+
+/* ── datos ── */
+function rcpValido(p){ return p && p.estado !== 'rechazado' && !/RECHAZAD|devuelt|NO DISPONIBLE|REEMBOLS|cancelad/i.test(String(p.producto || '')); }
+function rcpDiam(p){
+  if(String(p.tipo) !== 'diamantes' || /fragment/i.test(p.producto || '')) return 0;
+  var m = /(\d[\d.,]*)\s*diamantes?\s*\+\s*(\d[\d.,]*)\s*(?:bono|bonus)/i.exec(String(p.producto || ''));
+  if(m) return Number(m[1].replace(/[.,]/g, '')) + Number(m[2].replace(/[.,]/g, ''));
+  var c = Number(String(p.cantidad || '').replace(/[.,](?=\d{3}\b)/g, '')); if(c > 0 && c < 1000000) return c;
+  m = /(\d[\d.,]*)\s*diamantes?/i.exec(String(p.producto || '')); return m ? Number(m[1].replace(/[.,]/g, '')) || 0 : 0;
+}
+function rcpCat(p){
+  var n = String(p.producto || '').toLowerCase(), t = String(p.tipo || '');
+  if(t === 'diamantes' && !/fragment/.test(n)) return 'diamantes';
+  if(t === 'likes' || /like/.test(n)) return 'likes';
+  if(/pase|booyah|boyaah|elite|élite/.test(n) || t === 'pasesff') return 'pases';
+  if(/caja|fragment|token|evo/.test(n)) return 'evo';
+  if(t === 'membresia' || /membres|tarjeta semanal|tarjeta mensual/.test(n)) return 'membresias';
+  return 'otros';
+}
+function rcpLimpio(p){ var s = (typeof mcLimpio === 'function') ? mcLimpio(p.producto) : String(p.producto || 'Pedido'); return s.replace(/\s*#\d+\s*$/, '').replace(/\s*\(OS\d+\)/, '').trim() || 'Pedido'; }
+function rcpCalcular(peds, anio){
+  var v = (peds || []).filter(function(p){ var d = new Date(p.created_at); return d.getFullYear() === anio && rcpValido(p); });
+  v.sort(function(a, b){ return new Date(a.created_at) - new Date(b.created_at); });
+  var r = { anio:anio, n:v.length, diam:0, gasto:0, dias:0, fav:null, favN:0, mes:null, mesN:0, hora:null, ids:0, topId:null, topIdN:0, cats:{}, persona:null, primera:null };
+  if(!v.length) return r;
+  var prod = {}, mes = {}, hora = {}, ids = {}, dias = {};
+  v.forEach(function(p){
+    var d = new Date(p.created_at);
+    r.diam += rcpDiam(p); r.gasto += Number(p.precio) || 0;
+    var k = rcpLimpio(p); prod[k] = (prod[k] || 0) + 1;
+    mes[d.getMonth()] = (mes[d.getMonth()] || 0) + 1; hora[d.getHours()] = (hora[d.getHours()] || 0) + 1;
+    dias[d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate()] = 1;
+    var id = String(p.ff_id || '').replace(/\D/g, ''); if(id.length >= 6) ids[id] = (ids[id] || 0) + 1;
+    var c = rcpCat(p); r.cats[c] = (r.cats[c] || 0) + 1;
+  });
+  function top(o){ var kk = null, nn = 0; Object.keys(o).forEach(function(x){ if(o[x] > nn){ nn = o[x]; kk = x; } }); return [kk, nn]; }
+  var t = top(prod); r.fav = t[0]; r.favN = t[1];
+  t = top(mes); r.mes = Number(t[0]); r.mesN = t[1];
+  t = top(hora); r.hora = Number(t[0]);
+  t = top(ids); r.topId = t[0]; r.topIdN = t[1]; r.ids = Object.keys(ids).length;
+  r.dias = Object.keys(dias).length; r.primera = new Date(v[0].created_at);
+  var cat = top(r.cats)[0], noct = 0; Object.keys(hora).forEach(function(h){ if(Number(h) < 6) noct += hora[h]; });
+  var P = { diamantes:['Leyenda de los Diamantes','Tu bóveda de diamantes no descansa. Cada partida empezó con una recarga tuya.'],
+            likes:['Rey de los Likes','Tu perfil brilló todo el año. Nadie pasa desapercibido contigo.'],
+            pases:['Cazador de Pases','No te perdiste ninguna temporada. Siempre con el pase al día.'],
+            evo:['Coleccionista EVO','Cajas, fragmentos y tokens: tu armería EVO creció todo el año.'],
+            membresias:['Jugador Constante','Tus membresías nunca se apagaron. Constancia de campeón.'],
+            otros:['Explorador de la Tienda','Probaste de todo un poco. La tienda completa es tu terreno.'] };
+  r.persona = P[cat] || P.otros;
+  if(noct / v.length >= 0.4) r.persona = ['Búho Nocturno','Mientras todos dormían, tú recargabas. Las mejores partidas son de madrugada.'];
+  if(v.length >= 100) r.persona = ['Cliente Leyenda','Más de 100 compras en un año. Eres parte de la historia de CiberStore.'];
+  return r;
+}
+function rcpHoraTxt(h){ if(h == null || isNaN(h)) return '—'; var ap = h < 12 ? 'a. m.' : 'p. m.', hh = h % 12 || 12; return hh + ':00 ' + ap; }
+function rcpFranja(h){ return h < 6 ? 'de madrugada' : (h < 12 ? 'por la mañana' : (h < 19 ? 'por la tarde' : 'por la noche')); }
+
+/* ── diapositivas ── */
+function rcpSlides(r, user){
+  var S = [], A = r.anio;
+  S.push({ bg:'#14213d', h:'<div class="rc-ic" style="color:#7dd3fc">' + RCP_ICO.gem + '</div><div class="rc-k">CS Recap ' + A + '</div><div class="rc-mid">Tu año en CiberStore,<br>' + rcpE(user) + '</div><p class="rc-p">Repasemos todo lo que lograste este ' + A + '.</p>' });
+  if(!r.n){
+    S.push({ bg:'#1f2937', h:'<div class="rc-ic" style="color:#cbd5e1">' + RCP_ICO.bag + '</div><div class="rc-mid">Este año todavía no hiciste compras</div><p class="rc-p">Tu recap ' + A + ' se llena con cada recarga. ¡Todavía estás a tiempo!</p><div class="rc-btns"><button class="a" data-rc="tienda">Ir a la tienda</button></div>', fin:true });
+    return S;
+  }
+  if(r.diam > 0) S.push({ bg:'#1e3a8a', h:'<div class="rc-ic" style="color:#93c5fd">' + RCP_ICO.gem + '</div><div class="rc-k">Diamantes recibidos</div><div class="rc-big" data-cnt="' + r.diam + '">0</div><p class="rc-p">Diamantes que llegaron a tus cuentas de Free Fire este año. Eso es como <b>' + rcpN(Math.max(1, Math.round(r.diam / 110))) + '</b> recargas de 110.</p>' });
+  S.push({ bg:'#065f46', h:'<div class="rc-ic" style="color:#6ee7b7">' + RCP_ICO.bag + '</div><div class="rc-k">Compras completadas</div><div class="rc-big" data-cnt="' + r.n + '">0</div><p class="rc-p">Compraste en <b>' + rcpN(r.dias) + '</b> ' + (r.dias === 1 ? 'día distinto' : 'días distintos') + ' del año.' + (r.primera ? ' Tu primera compra fue el <b>' + r.primera.getDate() + ' de ' + RCP_MES[r.primera.getMonth()] + '</b>.' : '') + '</p>' });
+  if(r.fav) S.push({ bg:'#7f1d1d', h:'<div class="rc-ic" style="color:#fca5a5">' + RCP_ICO.star + '</div><div class="rc-k">Tu favorito del año</div><div class="rc-mid">' + rcpE(r.fav) + '</div><p class="rc-p">Lo pediste <b>' + rcpN(r.favN) + (r.favN === 1 ? ' vez' : ' veces') + '</b>. Ya sabes lo que te gusta.</p>' });
+  if(r.mes != null && !isNaN(r.mes)) S.push({ bg:'#134e4a', h:'<div class="rc-ic" style="color:#5eead4">' + RCP_ICO.cal + '</div><div class="rc-k">Tu mes más activo</div><div class="rc-mid" style="text-transform:capitalize">' + RCP_MES[r.mes] + '</div><p class="rc-p">Con <b>' + rcpN(r.mesN) + '</b> ' + (r.mesN === 1 ? 'compra' : 'compras') + '. Y casi siempre comprabas <b>' + rcpFranja(r.hora) + '</b>, cerca de ' + (r.hora % 12 === 1 ? 'la' : 'las') + ' <b>' + rcpHoraTxt(r.hora) + '</b></p>' });
+  if(r.ids > 0) S.push({ bg:'#334155', h:'<div class="rc-ic" style="color:#cbd5e1">' + RCP_ICO.user + '</div><div class="rc-k">Cuentas recargadas</div><div class="rc-big" data-cnt="' + r.ids + '">0</div><p class="rc-p">' + (r.ids === 1 ? 'Una sola cuenta, fidelidad total.' : 'Cuentas distintas de Free Fire.') + ' La que más consentiste: <b>' + rcpE(rcpMask(r.topId)) + '</b> con ' + rcpN(r.topIdN) + (r.topIdN === 1 ? ' compra' : ' compras') + '.</p>' });
+  S.push({ bg:'#111827', h:'<div class="rc-ic" style="color:#fbbf24">' + RCP_ICO.crown + '</div><div class="rc-k">Tu tipo de jugador ' + A + '</div><div class="rc-mid" style="color:#fbbf24">' + rcpE(r.persona[0]) + '</div><p class="rc-p">' + rcpE(r.persona[1]) + '</p>' });
+  S.push({ bg:'#14213d', fin:true, h:'<div class="rc-k">Resumen · CS Recap ' + A + '</div><div class="rc-mid">' + rcpE(user) + '</div><div class="rc-grid">' +
+    (r.diam > 0 ? '<div><small>Diamantes</small><strong>' + rcpN(r.diam) + '</strong></div>' : '') +
+    '<div><small>Compras</small><strong>' + rcpN(r.n) + '</strong></div>' +
+    '<div><small>Favorito</small><strong>' + rcpE(r.fav || '—') + '</strong></div>' +
+    '<div><small>Mes top</small><strong style="text-transform:capitalize">' + (isNaN(r.mes) ? '—' : RCP_MES[r.mes]) + '</strong></div>' +
+    '<div><small>Tipo de jugador</small><strong>' + rcpE(r.persona[0]) + '</strong></div>' +
+    (r.gasto > 0 ? '<div><small>Invertido</small><strong>' + rcpMXN(r.gasto) + ' MXN</strong></div>' : '') +
+    '</div><p class="rc-p" style="margin-top:14px;opacity:.75">Gracias por ser parte de CiberStore. Nos vemos en ' + (A + 1) + '.</p><div class="rc-btns"><button class="a" data-rc="compartir">Compartir</button><button class="b" data-rc="cerrar">Cerrar</button></div>' });
+  return S;
+}
+
+/* ── reproductor tipo historias ── */
+var RCP_MS = 6500;
+function rcpAbrir(){
+  if(typeof authSession === 'undefined' || !authSession){ if(typeof goPage === 'function') goPage('login'); return; }
+  if(RCP.cargando) return; rcpCss();
+  var anio = rcpAnio() || new Date().getFullYear();
+  var listo = function(r){
+    RCP.d = { r:r, s:rcpSlides(r, authSession.username) }; RCP.i = 0;
+    var o = document.getElementById('rcp'); if(o) o.remove();
+    o = document.createElement('div'); o.id = 'rcp';
+    o.innerHTML = '<div class="rc-box"><div class="rc-bars">' + RCP.d.s.map(function(){ return '<i><b></b></i>'; }).join('') + '</div><div class="rc-brand">CIBERSTORE</div><button class="rc-x" data-rc="cerrar" aria-label="Cerrar">×</button>' +
+      RCP.d.s.map(function(s, k){ return '<div class="rc-s" data-k="' + k + '" style="background:' + s.bg + '">' + s.h + (s.fin ? '' : '<div class="rc-hint">Toca para continuar</div>') + '</div>'; }).join('') + '</div>';
+    document.body.appendChild(o); document.body.style.overflow = 'hidden';
+    var box = o.querySelector('.rc-box'), t0 = 0;
+    box.addEventListener('pointerdown', function(){ t0 = Date.now(); RCP.pausa = true; });
+    box.addEventListener('pointerup', function(e){
+      RCP.pausa = false; var b = e.target.closest && e.target.closest('[data-rc]');
+      if(b){ var a = b.getAttribute('data-rc'); if(a === 'cerrar') return rcpCerrar(); if(a === 'compartir') return rcpCompartir(); if(a === 'tienda'){ rcpCerrar(); if(typeof hnIr === 'function') hnIr('hn-categorias'); return; } }
+      if(Date.now() - t0 > 450) return;   // mantener presionado = pausa, no avanza
+      var x = e.clientX - box.getBoundingClientRect().left; if(x < box.clientWidth / 3) rcpIr(RCP.i - 1); else rcpIr(RCP.i + 1);
+    });
+    document.addEventListener('keydown', rcpTecla);
+    rcpIr(0);
+  };
+  if(RCP.d && RCP.anio === anio && RCP.u === authSession.username) return listo(RCP.d.r);
+  RCP.cargando = true;
+  var q = 'username=eq.' + encodeURIComponent(authSession.username) + '&created_at=gte.' + anio + '-01-01T00:00:00&select=producto,cantidad,tipo,ff_id,precio,estado,created_at&order=created_at.asc&limit=5000';
+  Promise.resolve(typeof sb !== 'undefined' && sb.get ? sb.get('pedidos', q) : []).catch(function(){ return null; }).then(function(peds){
+    RCP.cargando = false;
+    if(!Array.isArray(peds)){ if(typeof showToast === 'function') showToast('No se pudo cargar tu recap. Intenta de nuevo.'); return; }
+    RCP.anio = anio; RCP.u = authSession.username; listo(rcpCalcular(peds, anio));
+  });
+}
+function rcpTecla(e){ if(!document.getElementById('rcp')) return; if(e.key === 'Escape') rcpCerrar(); else if(e.key === 'ArrowRight') rcpIr(RCP.i + 1); else if(e.key === 'ArrowLeft') rcpIr(RCP.i - 1); }
+function rcpCerrar(){ clearInterval(RCP.tm); var o = document.getElementById('rcp'); if(o) o.remove(); document.body.style.overflow = ''; document.removeEventListener('keydown', rcpTecla); try{ localStorage.setItem('rcp_visto_' + RCP.anio, '1'); }catch(e){} rcpBanner(); }
+function rcpIr(k){
+  var o = document.getElementById('rcp'); if(!o || !RCP.d) return; var n = RCP.d.s.length;
+  if(k < 0) k = 0; if(k >= n) return; RCP.i = k;
+  o.querySelectorAll('.rc-s').forEach(function(s, j){ s.classList.toggle('on', j === k); s.style.pointerEvents = j === k ? 'auto' : 'none'; });
+  o.querySelectorAll('.rc-bars b').forEach(function(b, j){ b.style.width = j < k ? '100%' : '0'; });
+  var act = o.querySelector('.rc-s[data-k="' + k + '"]');
+  act.querySelectorAll('[data-cnt]').forEach(function(el){ var fin = Number(el.getAttribute('data-cnt')) || 0, t1 = Date.now(); (function paso(){ var p = Math.min(1, (Date.now() - t1) / 1100); el.textContent = rcpN(Math.round(fin * (1 - Math.pow(1 - p, 3)))); if(p < 1 && document.body.contains(el)) requestAnimationFrame(paso); })(); });
+  clearInterval(RCP.tm); var bar = o.querySelectorAll('.rc-bars b')[k], t = 0;
+  if(RCP.d.s[k].fin){ bar.style.width = '100%'; return; }
+  RCP.tm = setInterval(function(){ if(RCP.pausa) return; t += 100; bar.style.width = Math.min(100, t / RCP_MS * 100) + '%'; if(t >= RCP_MS) rcpIr(k + 1); }, 100);
+}
+
+/* ── imagen para compartir (1080×1350) ── */
+function rcpCompartir(){
+  if(!RCP.d) return; var r = RCP.d.r, u = authSession.username;
+  var c = document.createElement('canvas'); c.width = 1080; c.height = 1350; var g = c.getContext('2d');
+  g.fillStyle = '#14213d'; g.fillRect(0, 0, 1080, 1350);
+  g.fillStyle = '#1e3a8a'; g.fillRect(0, 0, 1080, 14);
+  var F = function(w, s, f){ return w + ' ' + s + 'px ' + (f || 'Saira, Arial, sans-serif'); };
+  var fit = function(txt, w, s, max){ g.font = F(w, s); while(g.measureText(txt).width > max && s > 22){ s -= 2; g.font = F(w, s); } return s; };
+  g.fillStyle = '#7dd3fc'; g.font = F(800, 34); g.fillText('CIBERSTORE · CS RECAP ' + r.anio, 80, 130);
+  g.fillStyle = '#fff'; fit(u, 800, 84, 920); g.fillText(u, 80, 240);
+  var cel = [];
+  if(r.diam > 0) cel.push(['DIAMANTES', rcpN(r.diam)]);
+  cel.push(['COMPRAS', rcpN(r.n)]);
+  cel.push(['FAVORITO', r.fav || '—']);
+  cel.push(['MES TOP', isNaN(r.mes) || r.mes == null ? '—' : RCP_MES[r.mes].charAt(0).toUpperCase() + RCP_MES[r.mes].slice(1)]);
+  if(r.ids > 0) cel.push(['CUENTAS', rcpN(r.ids)]);
+  cel.push(['HORA FAVORITA', rcpHoraTxt(r.hora)]);
+  cel = cel.slice(0, 6);
+  cel.forEach(function(x, k){
+    var col = k % 2, fila = Math.floor(k / 2), X = 80 + col * 470, Y = 320 + fila * 230;
+    g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(X, Y, 450, 200);
+    g.fillStyle = 'rgba(255,255,255,0.7)'; g.font = F(700, 28, 'Barlow, Arial, sans-serif'); g.fillText(x[0], X + 30, Y + 60);
+    g.fillStyle = '#fff'; var s = fit(String(x[1]), 800, 64, 390); g.fillText(String(x[1]), X + 30, Y + 60 + s + 30);
+  });
+  if(r.persona){ g.fillStyle = 'rgba(255,255,255,0.7)'; g.font = F(700, 30, 'Barlow, Arial, sans-serif'); g.fillText('TIPO DE JUGADOR', 80, 1070); g.fillStyle = '#fbbf24'; fit(r.persona[0], 900, 72, 920); g.fillText(r.persona[0], 80, 1150); }
+  g.fillStyle = 'rgba(255,255,255,0.6)'; g.font = F(600, 30, 'Barlow, Arial, sans-serif'); g.fillText('ciberstore.lat', 80, 1270);
+  c.toBlob(function(b){
+    if(!b) return; var nombre = 'CS-Recap-' + r.anio + '.png';
+    try{ var f = new File([b], nombre, { type:'image/png' }); if(navigator.canShare && navigator.canShare({ files:[f] })) return navigator.share({ files:[f], title:'Mi CS Recap ' + r.anio, text:'Mi año en CiberStore 💎 ciberstore.lat' }).catch(function(){}); }catch(e){}
+    var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }, 'image/png');
+}
+
+/* ── tarjeta en el inicio ── */
+function rcpBanner(){
+  var anio = rcpAnio(), ex = document.getElementById('rcp-ban');
+  var logged = typeof authSession !== 'undefined' && !!authSession;
+  if(!anio || !logged){ if(ex) ex.remove(); return; }
+  var dest = document.querySelector('#page-home .ipx .ip-trust'); if(!dest) return;
+  var visto = false; try{ visto = localStorage.getItem('rcp_visto_' + anio) === '1'; }catch(e){}
+  var html = '<div class="rb-ic">' + RCP_ICO.gem + '</div><div class="rb-tx"><b>CS RECAP ' + anio + '</b><small>' + (visto ? 'Vuelve a ver tu año en CiberStore' : 'Tu año en CiberStore ya está listo') + '</small></div><button type="button" class="rb-go">' + (visto ? 'Ver otra vez' : 'Ver mi recap') + '</button>';
+  if(ex){ if(ex.getAttribute('data-v') !== String(visto)){ ex.innerHTML = html; ex.setAttribute('data-v', String(visto)); } return; }
+  rcpCss(); var d = document.createElement('div'); d.id = 'rcp-ban'; d.className = 'rcp-ban'; d.setAttribute('data-v', String(visto)); d.innerHTML = html; d.onclick = rcpAbrir;
+  dest.parentNode.insertBefore(d, dest);
+}
+setInterval(rcpBanner, 4000); setTimeout(rcpBanner, 800);
