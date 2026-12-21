@@ -16,6 +16,8 @@
 //   notif_lista / notif_leer         → avisos de la cuenta (cambios de contraseña, sesiones, foto…)
 //   email_estado / email_enviar {email} / email_confirmar {codigo}  → verificar el correo con código (Gmail)
 //   recuperar_enviar {dato} / recuperar_confirmar {dato,codigo,nuevo} → recuperar contraseña sin sesión
+//   registro_codigo {email} / registro_verificar {email,codigo} → código al registrarse; email_ligar {token} lo liga a la cuenta nueva
+//   admin_correos {token}             → (panel admin) lista de correos verificados
 //
 // Variables de entorno (las mismas del chat y el ranking):  SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY
 // Base de datos: ejecutar perfil_cuenta.sql una vez (columna avatar_url, bucket, tablas de sesiones y avisos).
@@ -138,6 +140,22 @@ async function revisarCodigo(tipo, uid, cod){
   await rest('codigos_correo?id=eq.' + c.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ usado: true }) });
   return { ok: true, email: c.email };
 }
+// "pase" firmado que prueba que el correo ya se verificó durante el registro (vale 30 min)
+function firmaReg(email){ const exp = Date.now() + 30 * 60000, p = Buffer.from(JSON.stringify({ e: email, exp })).toString('base64url'); return 'r1.' + p + '.' + crypto.createHmac('sha256', String(cfg().key) + '|reg').update(p).digest('base64url'); }
+function leerReg(tok){
+  try{
+    const t = String(tok || '').split('.'); if(t.length !== 3 || t[0] !== 'r1') return null;
+    const esp = crypto.createHmac('sha256', String(cfg().key) + '|reg').update(t[1]).digest('base64url');
+    if(!iguales(esp, t[2])) return null;
+    const d = JSON.parse(Buffer.from(t[1], 'base64url').toString('utf8'));
+    return d && d.exp > Date.now() && RX_MAIL.test(d.e || '') ? d.e : null;
+  }catch(e){ return null; }
+}
+async function correoOcupado(email, uid){
+  const r = await rest('correos_cuenta?email=eq.' + encodeURIComponent(email) + (uid ? '&user_id=neq.' + encodeURIComponent(uid) : '') + '&select=user_id&limit=1');
+  if(r.status >= 400) return { error: true };
+  return Array.isArray(r.json) && r.json.length > 0;
+}
 // correo verificado de una cuenta (tabla privada correos_cuenta)
 async function correoDe(uid){
   const r = await rest('correos_cuenta?user_id=eq.' + encodeURIComponent(uid) + '&select=email&limit=1');
@@ -155,10 +173,13 @@ async function cuentaPorDato(dato){
     const c = Array.isArray(r.json) ? r.json[0] : null; if(!c) return null;
     uid = c.user_id; email = c.email;
   }
-  const q = uid ? 'id=eq.' + encodeURIComponent(uid) : 'username=eq.' + encodeURIComponent(dato);
-  const r = await rest('profiles?' + q + '&select=id,username,banned&limit=1');
+  // por usuario: sin distinguir mayúsculas ("gonzoa" encuentra a "GonzoA")
+  const q = uid ? 'id=eq.' + encodeURIComponent(uid) : 'username=ilike.' + encodeURIComponent(dato.replace(/[\\%_]/g, c => '\\' + c));
+  const r = await rest('profiles?' + q + '&select=id,username,banned&limit=5');
   if(r.status >= 400) return { error: true };
-  const p = Array.isArray(r.json) ? r.json[0] : null; if(!p) return null;
+  const filas = Array.isArray(r.json) ? r.json : [];
+  const p = uid ? filas[0] : (filas.find(x => x.username === dato) || filas.find(x => String(x.username).toLowerCase() === dato.toLowerCase()));
+  if(!p) return null;
   if(!email){ email = await correoDe(p.id); if(email && email.error) return { error: true }; }
   return Object.assign({}, p, { email: email || null, email_verificado: !!email });
 }
@@ -171,6 +192,48 @@ module.exports = async function handler(req, res){
     if(!c.url || !c.key) return enviar(res, { ok: false, code: 'sin_configurar', message: 'Falta SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en Vercel' });
     if(limite('g|' + ip, 300, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiadas solicitudes, espera un momento' }, 429);
 
+
+
+    // ═════ REGISTRO: verificar el correo ANTES de crear la cuenta (sin sesión) ═════
+    if(a === 'registro_codigo' || a === 'registro_verificar'){
+      const email = String(b.email || '').trim().toLowerCase().slice(0, 120);
+      if(!RX_MAIL.test(email)) return enviar(res, { ok: false, code: 'email', message: 'Escribe un correo válido, ej. tunombre@gmail.com' });
+      const oc = await correoOcupado(email);
+      if(oc && oc.error) return enviar(res, { ok: false, code: 'db', message: 'Falta ejecutar correo_verificacion.sql en Supabase' });
+      if(oc) return enviar(res, { ok: false, code: 'email_repetido', message: 'Ese correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña.' });
+      const pre = { id: 'pre:' + email, username: '' };
+      if(a === 'registro_codigo'){
+        if(!CORREO.listo()) return enviar(res, { ok: false, code: 'sin_correo', message: 'Verificación por correo no disponible' });
+        const cu = await cupo('recuperar');
+        if(!cu.ok) return enviar(res, { ok: false, code: 'cupo', message: 'Por hoy se alcanzó el límite de correos' });
+        if(limite('rg|' + ip, 6, 3600000)) return enviar(res, { ok: false, code: 'limite', message: 'Pediste muchos códigos. Intenta en una hora.' }, 429);
+        if(limite('rgm|' + email, 1, 60000)) return enviar(res, { ok: false, code: 'espera', message: 'Espera un minuto para pedir otro código.' });
+        const m = await mandarCodigo('verificar', pre, email, ip);
+        if(!m.ok) return enviar(res, m);
+        return enviar(res, { ok: true, destino: enmascarar(email) });
+      }
+      if(limite('rv|' + ip, 20, 3600000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiados intentos. Intenta en una hora.' }, 429);
+      const v = await revisarCodigo('verificar', pre.id, b.codigo);
+      if(!v.ok) return enviar(res, v);
+      return enviar(res, { ok: true, token: firmaReg(email) });
+    }
+
+    // ═════ ADMIN: correos registrados ═════
+    if(a === 'admin_correos'){
+      const d = require('./_sesion.js').verificar(b.token);
+      if(!d) return enviar(res, { ok: false, code: 'sesion_invalida', message: 'Tu sesión del panel venció. Entra de nuevo.' }, 401);
+      const rc = await rest('correos_cuenta?select=user_id,email,verificado_at&order=verificado_at.desc&limit=10000');
+      if(rc.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'Falta ejecutar correo_verificacion.sql en Supabase' });
+      const lista = Array.isArray(rc.json) ? rc.json : [], nombres = {};
+      for(let i = 0; i < lista.length; i += 150){
+        const ids = lista.slice(i, i + 150).map(x => '"' + String(x.user_id).replace(/"/g, '') + '"').join(',');
+        const rp = await rest('profiles?id=in.(' + encodeURIComponent(ids) + ')&select=id,username,whatsapp');
+        (Array.isArray(rp.json) ? rp.json : []).forEach(p => { nombres[String(p.id)] = p; });
+      }
+      const hoy = await enviadosHoy();
+      return enviar(res, { ok: true, total: lista.length, hoy: hoy == null ? null : hoy, limite: LIM_DIA(), reserva: RESERVA(), configurado: CORREO.listo(),
+        lista: lista.map(x => ({ usuario: (nombres[String(x.user_id)] || {}).username || '—', whatsapp: (nombres[String(x.user_id)] || {}).whatsapp || '', email: x.email, fecha: x.verificado_at })) });
+    }
 
     // ═════ RECUPERAR CONTRASEÑA (sin sesión) ═════
     if(a === 'recuperar_enviar' || a === 'recuperar_confirmar'){
@@ -215,6 +278,17 @@ module.exports = async function handler(req, res){
 
 
     // ═════ CORREO DE LA CUENTA ═════
+    if(a === 'email_ligar'){
+      const email = leerReg(b.token);
+      if(!email) return enviar(res, { ok: false, code: 'token', message: 'La verificación venció. Verifica tu correo de nuevo.' });
+      const oc = await correoOcupado(email, uid);
+      if(oc && oc.error) return enviar(res, { ok: false, code: 'db', message: 'Falta ejecutar correo_verificacion.sql en Supabase' });
+      if(oc) return enviar(res, { ok: false, code: 'email_repetido', message: 'Ese correo ya está registrado en otra cuenta' });
+      const pr = await rest('correos_cuenta?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J({ user_id: String(uid), email, verificado_at: new Date().toISOString() }) });
+      if(pr.status >= 400) return enviar(res, { ok: false, code: pr.status === 409 ? 'email_repetido' : 'db', message: 'No se pudo guardar el correo' });
+      await rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ email_verificado: true }) });
+      return enviar(res, { ok: true, email: enmascarar(email) });
+    }
     if(a === 'email_estado' || a === 'email_enviar' || a === 'email_confirmar'){
       const ce = await correoDe(uid);
       if(ce && ce.error) return enviar(res, { ok: false, code: 'db', message: 'Falta ejecutar correo_verificacion.sql en Supabase' });
