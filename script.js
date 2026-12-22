@@ -17095,8 +17095,8 @@ function ccApi(body){
 function ccObtenerToken(forzar){
   var y = ccYo(); if(!y) return Promise.resolve(null);
   if(!forzar && CC.token && CC.tokenExp - Date.now() > 120000 && CC.tokenUser === y.username) return Promise.resolve(CC.token);
-  var pHash = (y.password_hash ? Promise.resolve(y.password_hash)
-    : sb.get('profiles', 'id=eq.' + encodeURIComponent(y.id) + '&select=password_hash&limit=1').then(function(r){ return r && r[0] ? r[0].password_hash : ''; }));
+  var pHash = (typeof pfHash === 'function') ? pfHash().then(function(h){ return h || ''; })
+    : Promise.resolve(y.password_hash || '');
   return pHash.then(function(h){
     return ccApi({action:'token', username:y.username, hash:h}).then(function(r){
       if(r && r.ok){ CC.token = r.token; CC.tokenExp = r.exp; CC.tokenUser = y.username; return CC.token; }
@@ -23820,7 +23820,7 @@ function cmEl(id){ return document.getElementById(id); }
 function cmEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function cmMsg(t, ok){ var m = cmEl('cm-msg'); if(!m) return; m.className = 'cm-msg' + (t ? (ok ? ' ok' : ' err') : ''); m.textContent = t || ''; }
 function cmAbrir(html){ cmCss(); var o = cmEl('cm-ov'); if(!o){ o = document.createElement('div'); o.id = 'cm-ov'; document.body.appendChild(o); } o.innerHTML = '<div class="cm" role="dialog" aria-modal="true">' + html + '</div>'; return o; }
-function cmCerrar(){ clearInterval(CM.rTm); var o = cmEl('cm-ov'); if(o) o.remove(); }
+function cmCerrar(){ clearInterval(CM.rTm); (CM.rbT || []).forEach(clearTimeout); CM.rbT = []; var o = cmEl('cm-ov'); if(o) o.remove(); }
 function cmBusy(id, on, txt){ var b = cmEl(id); if(!b) return; if(on){ b.dataset.t = b.textContent; b.textContent = txt || 'Un momento…'; b.disabled = true; } else { b.textContent = b.dataset.t || b.textContent; b.disabled = false; } }
 function cmContador(btnId, base){
   clearInterval(CM.rTm); var b = cmEl(btnId); if(!b) return; var t = 60;
@@ -23832,7 +23832,7 @@ function cmContador(btnId, base){
 function cmGate(paso, destino){
   var salir = '<div class="cm-foot">¿No es tu cuenta? <button type="button" class="cm-lk" onclick="cmCerrar();try{doLogout()}catch(e){}">Cerrar sesión</button></div>';
   if(paso !== 2){
-    cmAbrir('<div class="cm-ic">' + CM_ICO_MAIL + '</div><h2>Regístrate ahora para continuar</h2><p>Registra tu correo de Gmail en tu cuenta <b>' + cmEsc(authSession && authSession.username) + '</b>. Te mandaremos un código para confirmarlo y te servirá para recuperar tu contraseña si la olvidas.</p>' +
+    cmAbrir('<div class="cm-ic">' + CM_ICO_MAIL + '</div><h2>' + (CM.susp ? 'Reactiva tu cuenta' : 'Regístrate ahora para continuar') + '</h2><p>' + (CM.susp ? 'Tu cuenta está suspendida porque no tiene correo verificado. ' : '') + 'Registra tu correo de Gmail en tu cuenta <b>' + cmEsc(authSession && authSession.username) + '</b>. Te mandaremos un código para confirmarlo y te servirá para recuperar tu contraseña si la olvidas.</p>' +
       '<div id="cm-msg" class="cm-msg"></div><label for="cm-email">Correo electrónico</label><input id="cm-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" placeholder="tunombre@gmail.com" maxlength="120">' +
       '<button type="button" class="cm-btn" id="cm-b1" onclick="cmEnviar()">Enviar código</button>' + salir);
     var i = cmEl('cm-email'); if(i){ i.onkeydown = function(e){ if(e.key === 'Enter') cmEnviar(); }; setTimeout(function(){ try{ i.focus(); }catch(e){} }, 50); }
@@ -23851,7 +23851,7 @@ function cmEnviar(reenvio){
   cmMsg(''); cmBusy(reenvio ? 'cm-re' : 'cm-b1', true, reenvio ? 'Enviando…' : 'Enviando código…');
   pfApi('email_enviar', { email: email }).then(function(r){
     cmBusy(reenvio ? 'cm-re' : 'cm-b1', false);
-    if(r && r.ok){ CM.email = email; if(reenvio){ cmMsg('Te enviamos un código nuevo.', true); cmContador('cm-re', 'Reenviar código'); } else cmGate(2, r.destino || email); return; }
+    if(r && r.ok){ CM.email = email; if(reenvio){ cmMsg('Te enviamos un código nuevo.', true); cmContador('cm-re', 'Reenviar código'); } else cmGate(2, r.destino || email); cmVigilarRebote(email); return; }
     if(r && (r.code === 'cupo' || r.code === 'envio' && /configurado/.test(r.message || ''))){ cmCerrar(); if(typeof showToast === 'function') showToast(r.message, 5000); return; }
     cmMsg((r && r.message) || 'No se pudo enviar el código');
   });
@@ -23882,9 +23882,13 @@ function cmRevisar(){
     if(!r || !r.ok || !authSession || authSession.username !== u) return;
     if(r.verificado){ try{ localStorage.setItem('cm_ok_' + u, '1'); }catch(e){} return; }
     if(!r.obligatorio) return;
+    if(!r.cupo && r.suspendido){
+      cmAbrir('<div class="cm-ic">' + CM_ICO_MAIL + '</div><h2>Tu cuenta está suspendida</h2><p>Para reactivarla tienes que verificar tu correo de Gmail. Por hoy ya se alcanzó el límite de verificaciones: vuelve a entrar mañana y podrás hacerlo en un minuto.</p><p>¿Dudas? Escríbenos por WhatsApp.</p><div class="cm-foot"><button type="button" class="cm-lk" onclick="cmCerrar();try{doLogout()}catch(e){}">Cerrar sesión</button></div>');
+      return;
+    }
     if(!r.cupo){ try{ localStorage.setItem('cm_sc_' + u, String(Date.now())); }catch(e){} return; }   // sin cupo hoy: se vuelve a revisar en 30 min
     var am = cmEl('auth-modal'); if(am && am.style.display !== 'none'){ CM.visto[u] = 0; return; }
-    cmGate(1);
+    CM.susp = !!r.suspendido; cmGate(1);
   });
 }
 setInterval(cmRevisar, 5000); setTimeout(cmRevisar, 2500);
@@ -23970,7 +23974,7 @@ auRegister = function(ev){
     if(rs[1]){ auBusy(btn, false); auErr('reg-wa', 'Ese número de WhatsApp ya está registrado'); return; }
     cmRecApi({ action:'registro_codigo', email:email }).then(function(r){
       auBusy(btn, false);
-      if(r && r.ok){ CMR = { token:null, email:email, user:user }; cmRegPaso(email, r.destino || email); return; }
+      if(r && r.ok){ CMR = { token:null, email:email, user:user }; cmRegPaso(email, r.destino || email); cmVigilarRebote(email); return; }
       // si el correo no está disponible hoy (sin configurar / sin cupo), la cuenta se crea igual y lo verifica después
       if(r && (r.code === 'sin_correo' || r.code === 'cupo' || (r.code === 'envio' && /configurado/.test(r.message || '')))){ CMR = { token:null }; cmrGuardar(); return _auRegOrig(ev); }
       if(r && (r.code === 'email' || r.code === 'email_repetido')){ auErr('reg-email', r.message); try{ $a('reg-email').focus(); }catch(e){} return; }
@@ -23991,7 +23995,7 @@ function cmRegReenviar(){
   cmMsg(''); cmBusy('cm-re', true, 'Enviando…');
   cmRecApi({ action:'registro_codigo', email:CMR.email }).then(function(r){
     cmBusy('cm-re', false);
-    if(r && r.ok){ cmMsg('Te enviamos un código nuevo.', true); cmContador('cm-re', 'Reenviar código'); } else cmMsg((r && r.message) || 'No se pudo reenviar');
+    if(r && r.ok){ cmMsg('Te enviamos un código nuevo.', true); cmContador('cm-re', 'Reenviar código'); cmVigilarRebote(CMR.email); } else cmMsg((r && r.message) || 'No se pudo reenviar');
   });
 }
 function cmRegVerificar(){
@@ -24091,7 +24095,7 @@ function acoCsv(){
    Ahora se busca sin distinguir mayúsculas (prefiere la coincidencia exacta). Lo usa también el registro para no repetir nombres. */
 (function(){
   if(typeof sbGetByUsername !== 'function' || typeof sb === 'undefined') return;
-  var CAMPOS = 'id,username,password_hash,role,saldo,nombre,whatsapp,ref_code,banned,created_at';
+  var CAMPOS = 'id,username,role,saldo,nombre,whatsapp,ref_code,banned,created_at';
   sbGetByUsername = function(username){
     var u = String(username || '').trim(); if(!u) return Promise.resolve(null);
     var patron = u.replace(/[\\%_]/g, function(c){ return '\\' + c; });       // _ y % son comodines en ilike
@@ -24207,3 +24211,151 @@ function admEmoProcesar(raiz){
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
+
+/* ═══════════ SEGURIDAD: la contraseña ya no se lee ni se compara en el navegador ═══════════
+   - Iniciar sesión pasa por /api/perfil (action login). La base ya no tiene que entregar password_hash.
+   - La "huella" de la sesión se guarda en este dispositivo (cs_cred_<id>) para que las llamadas al servidor
+     sigan funcionando aunque la base deje de mandar password_hash (seguridad_paso2.sql). */
+function credGuardar(id, h){ try{ if(id && h) localStorage.setItem('cs_cred_' + id, h); }catch(e){} }
+function credLeer(id){ try{ return id ? (localStorage.getItem('cs_cred_' + id) || '') : ''; }catch(e){ return ''; } }
+function credBorrarTodo(){ try{ Object.keys(localStorage).forEach(function(k){ if(k.indexOf('cs_cred_') === 0) localStorage.removeItem(k); }); }catch(e){} }
+pfHash = function(){
+  if(typeof authSession === 'undefined' || !authSession) return Promise.resolve(null);
+  var h = authSession.password_hash || credLeer(authSession.id);
+  if(h){ authSession.password_hash = h; credGuardar(authSession.id, h); return Promise.resolve(h); }
+  // compatibilidad: mientras la base todavía lo entregue (antes del paso 2)
+  return sbGetById(authSession.id).then(function(u){ if(u && u.password_hash){ authSession.password_hash = u.password_hash; credGuardar(authSession.id, u.password_hash); return u.password_hash; } return null; }).catch(function(){ return null; });
+};
+// cada vez que la sesión trae la huella (login, o la base antes del paso 2) se guarda en el dispositivo
+setInterval(function(){ try{ if(authSession && authSession.id){ if(authSession.password_hash) credGuardar(authSession.id, authSession.password_hash); else { var c = credLeer(authSession.id); if(c) authSession.password_hash = c; } } }catch(e){} }, 2000);
+if(typeof doLogout === 'function'){ var _doLogoutCred = doLogout; doLogout = function(){ credBorrarTodo(); return _doLogoutCred.apply(this, arguments); }; }
+
+// registro: la base ya no devuelve password_hash → se conserva la huella que se acaba de crear
+if(typeof sbCreateProfile === 'function'){
+  var _sbCreateProfileOrig = sbCreateProfile;
+  sbCreateProfile = function(data){
+    return _sbCreateProfileOrig(data).then(function(p){
+      var row = Array.isArray(p) ? p[0] : p;
+      if(row && data && data.password_hash){ row.password_hash = data.password_hash; credGuardar(row.id, data.password_hash); }
+      return p;
+    });
+  };
+}
+
+// iniciar sesión por el servidor
+doLogin = function(){
+  var username = ((document.getElementById('login-user') || {}).value || '').trim();
+  var pass = ((document.getElementById('login-pass') || {}).value || '');
+  var err = document.getElementById('login-err'), btn = document.getElementById('btn-do-login');
+  var clave = username.toLowerCase();
+  if(err) err.style.display = 'none';
+  if(!username || !pass){ showAuthMsg('login-err', 'Ingresa usuario y contraseña'); return; }
+  var bl = (typeof isBlocked === 'function') ? isBlocked(clave) : 0;
+  if(bl){ showAuthMsg('login-err', 'Bloqueado. Espera ' + Math.floor(bl / 60) + 'm ' + (bl % 60) + 's', false, 'rgba(255,80,80,.7)'); if(typeof startBlockCountdown === 'function') startBlockCountdown(clave); if(btn){ btn.disabled = true; btn.style.opacity = '.5'; } return; }
+  showAuthMsg('login-err', 'Verificando...', false, 'rgba(0,170,255,.7)');
+  var h = hashPass(pass), oh = 0;
+  for(var i = 0; i < pass.length; i++){ var c = pass.charCodeAt(i); oh = ((oh << 5) - oh) + c; oh |= 0; }
+  return fetch('/api/perfil', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ action:'login', username:username, hash:h, viejo:oh.toString(36) }) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta no válida del servidor' }; }); })
+    .catch(function(){ return { ok:false, code:'red', message:'Sin conexión. Revisa tu internet.' }; })
+    .then(function(r){
+      if(err) err.style.display = 'none';
+      if(r && r.ok && r.perfil){
+        if(typeof clearAttempts === 'function') clearAttempts(clave);
+        if(typeof saveRememberMe === 'function') saveRememberMe(clave);
+        var perfil = r.perfil; perfil.password_hash = h; credGuardar(perfil.id, h);
+        loginWithProfile(perfil);
+        return;
+      }
+      if(r && (r.code === 'credenciales' || r.code === 'no_existe')){
+        var n = (typeof recordFailedAttempt === 'function') ? recordFailedAttempt(clave) : 0;
+        if(typeof updateAttemptsUI === 'function') updateAttemptsUI(clave);
+        if(n >= 3){ showAuthMsg('login-err', 'Demasiados intentos. Bloqueado 5 minutos.', false, 'rgba(255,80,80,.7)'); if(typeof startBlockCountdown === 'function') startBlockCountdown(clave); if(btn){ btn.disabled = true; btn.style.opacity = '.5'; } }
+        else showAuthMsg('login-err', r.code === 'no_existe' ? 'Usuario no encontrado' : 'Contraseña incorrecta. ' + (3 - n) + ' intentos restantes.');
+        return;
+      }
+      showAuthMsg('login-err', (r && r.message) || 'No se pudo iniciar sesión');
+    });
+};
+
+/* ═══════════ CORREO DE COMPRA ENTREGADA ═══════════
+   Después de comprar (y al abrir la tienda) se le pide al servidor que avise por correo los pedidos ya completados.
+   El servidor revisa que no se repitan y respeta el límite diario de Gmail. */
+var ACP = { t:0 };
+function acpRevisar(forzar){
+  if(typeof authSession === 'undefined' || !authSession || (typeof isGuest !== 'undefined' && isGuest) || typeof pfApi !== 'function') return;
+  if(!forzar && Date.now() - ACP.t < 10 * 60000) return;
+  if(Date.now() - ACP.t < 20000) return;
+  ACP.t = Date.now();
+  pfApi('aviso_compras').then(function(r){ if(r && r.enviados > 0 && typeof showToast === 'function') showToast('Te enviamos el comprobante a tu correo', 3000); });
+}
+setTimeout(function(){ acpRevisar(); }, 9000);
+if(typeof window.registrarPedido === 'function'){
+  var _regPedAcp = window.registrarPedido;
+  window.registrarPedido = function(){ var r = _regPedAcp.apply(this, arguments); setTimeout(function(){ acpRevisar(true); }, 25000); setTimeout(function(){ acpRevisar(true); }, 120000); return r; };
+  try{ registrarPedido = window.registrarPedido; }catch(e){}
+}
+
+/* ═══════════ ADMIN → Correos: limpieza de cuentas sin correo verificado ═══════════ */
+var ALZ = { r:null, msg:'' };
+function alzApi(accion, extra){
+  var tok = (typeof csAdminSesionToken === 'function') ? csAdminSesionToken() : '';
+  var body = Object.assign({ action:'admin_limpieza', token:tok, accion:accion }, extra || {});
+  return fetch('/api/perfil', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta no válida (' + r.status + ')' }; }); })
+    .catch(function(){ return { ok:false, message:'Sin conexión' }; });
+}
+function alzCargar(){ var c = document.getElementById('alz-box'); if(c && !ALZ.r) c.innerHTML = '<div style="opacity:.7">Cargando…</div>'; alzApi('ver').then(function(r){ ALZ.r = r; alzPintar(); }); }
+function alzPintar(){
+  var body = document.getElementById('aco-body'); if(!body) return;
+  var c = document.getElementById('alz-box');
+  if(!c){ c = document.createElement('div'); c.id = 'alz-box'; c.style.cssText = 'margin:0 0 1.2rem;padding:1rem;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.03)'; body.parentNode.insertBefore(c, body); }
+  var r = ALZ.r, N = function(n){ return Number(n || 0).toLocaleString('es-MX'); };
+  if(!r || !r.ok){ c.innerHTML = '<b>Limpieza de cuentas</b><div class="aco-err" style="margin-top:.6rem">' + cmEsc((r && r.message) || 'No se pudo cargar') + '</div>'; return; }
+  var btn = 'background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:9px;padding:.55rem .8rem;cursor:pointer;font-weight:600';
+  c.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><b>Limpieza de cuentas sin correo</b><button type="button" style="' + btn + '" onclick="ALZ.r=null;alzCargar()">Actualizar</button></div>' +
+    '<div class="aco-kp" style="margin-top:.8rem"><div><small>Cuentas</small><b>' + N(r.total) + '</b></div><div><small>Con correo</small><b>' + N(r.verificados) + '</b></div><div><small>Sin correo</small><b>' + N(r.sin_correo) + '</b></div>' +
+    '<div><small>Sin correo y con saldo</small><b>' + N(r.con_saldo) + ' · $' + Number(r.saldo_total || 0).toLocaleString('es-MX', { maximumFractionDigits:2 }) + '</b></div><div><small>Suspendidas</small><b>' + N(r.suspendidas) + '</b></div></div>' +
+    (ALZ.msg ? '<div style="margin:.2rem 0 .8rem;padding:.6rem .8rem;border-radius:9px;background:rgba(34,197,94,.12);color:#86efac">' + cmEsc(ALZ.msg) + '</div>' : '') +
+    '<p style="opacity:.75;font-size:.85rem;margin:.2rem 0 .8rem;line-height:1.45">Suspender: el cliente ve una ventana que no se cierra hasta que verifique su correo; al verificarlo se reactiva solo. Eliminar: borra para siempre las cuentas sin correo <b>y sin saldo</b> (las que tienen saldo nunca se borran desde aquí).</p>' +
+    '<label style="display:flex;gap:.5rem;align-items:center;font-size:.88rem;margin-bottom:.8rem;cursor:pointer"><input type="checkbox" id="alz-saldo"> Suspender también las ' + N(r.con_saldo) + ' cuentas con saldo</label>' +
+    '<div style="display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" style="' + btn + '" onclick="alzAccion(\'suspender\')">Suspender sin correo</button><button type="button" style="' + btn + '" onclick="alzAccion(\'reactivar\')">Reactivar todas</button><button type="button" style="' + btn + ';border-color:rgba(239,68,68,.45);color:#fca5a5" onclick="alzAccion(\'eliminar\')">Eliminar sin correo y sin saldo (' + N(r.sin_saldo) + ')</button></div>' +
+    (r.lista_con_saldo && r.lista_con_saldo.length ? '<details style="margin-top:.9rem"><summary style="cursor:pointer;font-size:.88rem;opacity:.85">Ver cuentas sin correo con saldo (' + N(r.con_saldo) + ')</summary><div class="aco-tw" style="margin-top:.5rem"><table><thead><tr><th>Usuario</th><th>Saldo</th></tr></thead><tbody>' +
+      r.lista_con_saldo.map(function(x){ return '<tr><td>' + cmEsc(x.usuario) + '</td><td>$' + Number(x.saldo).toLocaleString('es-MX', { maximumFractionDigits:2 }) + '</td></tr>'; }).join('') + '</tbody></table></div></details>' : '');
+}
+function alzAccion(acc){
+  var r = ALZ.r || {}, extra = {};
+  if(acc === 'suspender'){ var cs = document.getElementById('alz-saldo'); extra.incluir_saldo = !!(cs && cs.checked); var n = extra.incluir_saldo ? r.sin_correo : r.sin_saldo; if(!confirm('¿Suspender ' + n + ' cuentas sin correo verificado? Se reactivan solas cuando verifiquen su correo.')) return; }
+  if(acc === 'reactivar' && !confirm('¿Quitar la suspensión a todas las cuentas suspendidas?')) return;
+  if(acc === 'eliminar'){ var t = prompt('Se borrarán PARA SIEMPRE ' + r.sin_saldo + ' cuentas sin correo y sin saldo.\nEscribe ELIMINAR para confirmar:'); if(t !== 'ELIMINAR') return; extra.confirmar = 'ELIMINAR'; }
+  ALZ.msg = 'Trabajando…'; alzPintar();
+  alzApi(acc, extra).then(function(x){
+    if(!x || !x.ok){ ALZ.msg = ''; alert((x && x.message) || 'No se pudo completar'); alzPintar(); return; }
+    ALZ.msg = 'Listo: ' + Number(x.n || 0).toLocaleString('es-MX') + ' cuentas ' + (x.hecho || '') + (x.error ? '. Aviso: ' + x.error : '') + '.';
+    alzApi('ver').then(function(v){ ALZ.r = v; alzPintar(); });
+  });
+}
+var _acoPintarAlz = acoPintar;
+acoPintar = function(){ _acoPintarAlz(); if(!ALZ.r) alzCargar(); else alzPintar(); };
+
+
+/* ═══════════ CORREO REBOTADO: "tu bandeja está llena", "ese correo no existe"… ═══════════
+   Gmail acepta el código y, si el correo del cliente lo rechaza, manda un aviso a la bandeja de la tienda.
+   Mientras el cliente espera el código, se le pregunta al servidor 3 veces si hubo rebote. */
+function cmVigilarRebote(email){
+  (CM.rbT || []).forEach(clearTimeout); CM.rbT = [];
+  [15000, 35000, 70000].forEach(function(ms){
+    CM.rbT.push(setTimeout(function(){
+      if(!cmEl('cm-code')) return;                              // ya no está esperando el código
+      cmRecApi({ action:'correo_rebote', email:email }).then(function(r){
+        if(!r || !r.rebote || !cmEl('cm-code')) return;
+        (CM.rbT || []).forEach(clearTimeout); CM.rbT = [];
+        cmMsg(r.message);
+        var c = cmEl('cm-code'); if(c) c.disabled = true;
+        var re = cmEl('cm-re'); if(re){ clearInterval(CM.rTm); re.disabled = true; re.textContent = 'Reenviar código'; }
+        var bt = cmEl('cm-b2') || cmEl('cm-g2');
+        if(bt){ bt.textContent = 'Usar otro correo'; bt.disabled = false; bt.onclick = function(){ if(cmEl('cm-g2')){ cmCerrar(); try{ var e = $a('reg-email'); e.value = ''; e.focus(); auErr('reg-email', r.tipo === 'llena' ? 'Ese correo tiene la bandeja llena' : 'Ese correo no recibe mensajes'); }catch(x){} } else cmGate(1); }; }
+      });
+    }, ms));
+  });
+}
