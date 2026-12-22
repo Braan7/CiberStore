@@ -24,6 +24,7 @@
 // ════════════════════════════════════════════════════════════════════════
 'use strict';
 const crypto = require('crypto');
+const CRED = require('./_cred.js');   // huella de contraseña (privada tras seguridad_paso2.sql)
 
 const BUCKET = 'avatares';
 const MAX_BYTES = 600 * 1024;                      // tope real de la foto (el navegador ya la reduce a ~50-150 KB)
@@ -85,6 +86,7 @@ async function borrarFotos(userId, conservar){
 // Cupo diario (Gmail ≈ 500/día): EMAIL_LIMITE_DIA (480 por defecto). Siempre se guarda una reserva
 // para recuperar contraseña (EMAIL_RESERVA_RECUPERAR, 60): las verificaciones paran antes.
 const CORREO = require('./_correo.js');
+const CAMPOS_PERFIL = 'id,username,role,saldo,nombre,whatsapp,ref_code,banned,created_at';
 const RX_MAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/i;
 const nEnv = (k, d) => { const v = Number(process.env[k]); return isFinite(v) && v >= 0 && String(process.env[k] || '').trim() !== '' ? v : d; };
 const LIM_DIA = () => nEnv('EMAIL_LIMITE_DIA', 480);
@@ -156,6 +158,34 @@ async function correoOcupado(email, uid){
   if(r.status >= 400) return { error: true };
   return Array.isArray(r.json) && r.json.length > 0;
 }
+// ── correos de compra entregada ──
+const COMPRAS_DIA = () => nEnv('EMAIL_COMPRAS_DIA', 100);
+const HOLGURA_VERIF = () => nEnv('EMAIL_HOLGURA_VERIFICAR', 150);       // siempre deja este cupo libre para códigos
+function inicioDiaMX(){ const d = new Date(Date.now() - 6 * 3600000); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 6)).toISOString(); }
+function idMasc(id){ id = String(id || ''); return id.length > 5 ? id.slice(0, 3) + '••••' + id.slice(-2) : id; }
+function plantillaCompra(usuario, peds){
+  const e = s => String(s == null ? '' : s).replace(/[<>&"]/g, '');
+  const lim = s => e(s).replace(/\s*\((AUTO|MANUAL|OS\d+)\)\s*/gi, ' ').replace(/\s*#\d+\s*$/, '').replace(/\s*·\s*\d+\/\d+\s*$/, '').trim();
+  const fecha = f => { try{ return new Date(f).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); }catch(x){ return ''; } };
+  const uno = peds.length === 1;
+  const titulo = uno ? 'Tu compra fue entregada' : 'Tus ' + peds.length + ' compras fueron entregadas';
+  const filas = peds.map(p => '<tr><td style="padding:12px 0;border-bottom:1px solid #e5e7eb"><div style="font-weight:700;font-size:14px">' + lim(p.producto) + '</div>' +
+    '<div style="font-size:12px;color:#6b7280;margin-top:3px">' + (p.ff_id ? 'ID ' + e(idMasc(p.ff_id)) + ' · ' : '') + fecha(p.created_at) + '</div></td>' +
+    '<td style="padding:12px 0;border-bottom:1px solid #e5e7eb;text-align:right;font-size:12px;font-weight:700;color:#15803d;white-space:nowrap">Entregado</td></tr>').join('');
+  const texto = titulo + '\n\n' + peds.map(p => '• ' + lim(p.producto) + (p.ff_id ? ' · ID ' + idMasc(p.ff_id) : '') + ' · ' + fecha(p.created_at)).join('\n') + '\n\nGracias por comprar en CiberStore.\nciberstore.lat';
+  const html = '<!doctype html><html><body style="margin:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;color:#111827">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px"><tr><td align="center">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:10px;border:1px solid #e5e7eb">' +
+    '<tr><td style="padding:22px 26px;border-bottom:1px solid #e5e7eb;font-weight:800;letter-spacing:.06em;font-size:15px">CIBER<span style="color:#2563eb">STORE</span></td></tr>' +
+    '<tr><td style="padding:24px 26px 8px"><div style="font-size:20px;font-weight:700">' + titulo + '</div>' +
+    '<div style="font-size:14px;color:#4b5563;margin-top:6px">Hola <b>' + e(usuario) + '</b>, ' + (uno ? 'tu pedido ya llegó' : 'tus pedidos ya llegaron') + ' a tu cuenta.</div></td></tr>' +
+    '<tr><td style="padding:0 26px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + filas + '</table></td></tr>' +
+    '<tr><td style="padding:18px 26px 24px;font-size:13px;color:#6b7280">Puedes ver el detalle en <b>Mis compras</b>. ¿Algo no llegó bien? Escríbenos por WhatsApp desde la página.</td></tr>' +
+    '<tr><td style="padding:16px 26px;border-top:1px solid #e5e7eb;font-size:12px;color:#9ca3af">ciberstore.lat · Este correo es automático, no lo respondas.</td></tr>' +
+    '</table></td></tr></table></body></html>';
+  return { asunto: uno ? 'Entregado: ' + lim(peds[0].producto) : titulo + ' · CiberStore', texto, html };
+}
+
 // correo verificado de una cuenta (tabla privada correos_cuenta)
 async function correoDe(uid){
   const r = await rest('correos_cuenta?user_id=eq.' + encodeURIComponent(uid) + '&select=email&limit=1');
@@ -194,6 +224,54 @@ module.exports = async function handler(req, res){
 
 
 
+
+    // ═════ INICIAR SESIÓN (la contraseña ya no se compara en el navegador) ═════
+    if(a === 'login'){
+      const usr = String(b.username || '').trim().slice(0, 60), hh = String(b.hash || '').slice(0, 200), viejo = String(b.viejo || '').slice(0, 200);
+      if(!usr || !hh) return enviar(res, { ok: false, code: 'datos', message: 'Ingresa usuario y contraseña' });
+      if(limite('li|' + ip, 25, 600000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiados intentos. Espera 10 minutos.' }, 429);
+      if(limite('lu|' + usr.toLowerCase(), 12, 600000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiados intentos con esa cuenta. Espera 10 minutos.' }, 429);
+      const pat = usr.replace(/[\\%_]/g, c => '\\' + c);
+      const r = await rest('profiles?username=ilike.' + encodeURIComponent(pat) + '&select=' + CAMPOS_PERFIL + ',password_hash&limit=5');
+      if(r.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'No se pudo revisar la cuenta. Intenta de nuevo.' });
+      const filas = Array.isArray(r.json) ? r.json : [];
+      const p = filas.find(x => x.username === usr) || filas.find(x => String(x.username).toLowerCase() === usr.toLowerCase());
+      if(!p) return enviar(res, { ok: false, code: 'no_existe', message: 'Usuario no encontrado' });
+      let bien = await CRED.ok(p, hh);
+      if(!bien && viejo && await CRED.ok(p, viejo)){                       // contraseña guardada con el método viejo: se actualiza
+        await rest('profiles?id=eq.' + encodeURIComponent(p.id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ password_hash: hh }) });
+        CRED.olvidar(p.id); bien = true;
+      }
+      if(!bien) return enviar(res, { ok: false, code: 'credenciales', message: 'Contraseña incorrecta' });
+      if(p.banned) return enviar(res, { ok: false, code: 'cuenta_suspendida', message: 'Cuenta suspendida. Contacta soporte.' });
+      const perfil = Object.assign({}, p); delete perfil.password_hash;
+      return enviar(res, { ok: true, perfil });
+    }
+
+
+    // ═════ ¿REBOTÓ EL CÓDIGO? (bandeja llena, correo que no existe…) — sin sesión ═════
+    if(a === 'correo_rebote'){
+      const email = String(b.email || '').trim().toLowerCase().slice(0, 120);
+      if(!RX_MAIL.test(email)) return enviar(res, { ok: true, rebote: false });
+      if(limite('cr|' + ip, 20, 600000)) return enviar(res, { ok: true, rebote: false });
+      // solo se revisa si de verdad se le mandó un código a ese correo hace poco (no sirve para espiar correos ajenos)
+      const rc = await rest('codigos_correo?email=eq.' + encodeURIComponent(email) + '&enviado=eq.true&created_at=gte.' + new Date(Date.now() - 30 * 60000).toISOString() + '&select=id&limit=1');
+      if(rc.status >= 400 || !Array.isArray(rc.json) || !rc.json.length) return enviar(res, { ok: true, rebote: false });
+      global.__reb = global.__reb || new Map();
+      const c = global.__reb.get(email);
+      let rb = c && Date.now() - c.t < 20000 ? c.r : undefined;
+      if(rb === undefined){
+        try{ rb = await CORREO.buscarRebote(email); }catch(e){ console.error('[rebote]', e && e.message); rb = null; }
+        global.__reb.set(email, { t: Date.now(), r: rb });
+      }
+      if(!rb) return enviar(res, { ok: true, rebote: false });
+      await rest('codigos_correo?email=eq.' + encodeURIComponent(email) + '&usado=eq.false', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ usado: true }) });
+      const msg = rb.tipo === 'llena' ? 'Tu bandeja de correo está llena y el código no pudo llegar. Libera espacio (borra correos) o usa otro correo.'
+        : rb.tipo === 'no_existe' ? 'Ese correo no existe. Revisa que esté bien escrito o usa otro.'
+        : 'Tu proveedor de correo rechazó el código. Prueba con otro correo, de preferencia Gmail.';
+      return enviar(res, { ok: true, rebote: true, tipo: rb.tipo, message: msg });
+    }
+
     // ═════ REGISTRO: verificar el correo ANTES de crear la cuenta (sin sesión) ═════
     if(a === 'registro_codigo' || a === 'registro_verificar'){
       const email = String(b.email || '').trim().toLowerCase().slice(0, 120);
@@ -216,6 +294,44 @@ module.exports = async function handler(req, res){
       const v = await revisarCodigo('verificar', pre.id, b.codigo);
       if(!v.ok) return enviar(res, v);
       return enviar(res, { ok: true, token: firmaReg(email) });
+    }
+
+
+    // ═════ ADMIN: cuentas sin correo verificado (ver / suspender / reactivar / eliminar) ═════
+    if(a === 'admin_limpieza'){
+      const d = require('./_sesion.js').verificar(b.token);
+      if(!d) return enviar(res, { ok: false, code: 'sesion_invalida', message: 'Tu sesión del panel venció. Entra de nuevo.' }, 401);
+      const acc = String(b.accion || 'ver'), conSaldo = b.incluir_saldo === true;
+      let todos = [];
+      for(let off = 0; off < 50000; off += 1000){
+        const r = await rest('profiles?select=id,username,saldo,role,email_verificado,suspendido_correo&order=id.asc&offset=' + off + '&limit=1000');
+        if(r.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'Falta ejecutar seguridad_paso1.sql en Supabase' });
+        const l = Array.isArray(r.json) ? r.json : []; todos = todos.concat(l); if(l.length < 1000) break;
+      }
+      const sin = todos.filter(x => x.role !== 'admin' && !x.email_verificado);
+      const conS = sin.filter(x => Number(x.saldo) > 0), sinS = sin.filter(x => !(Number(x.saldo) > 0));
+      const resumen = () => ({ ok: true, total: todos.length, verificados: todos.filter(x => x.email_verificado).length, sin_correo: sin.length,
+        con_saldo: conS.length, saldo_total: Math.round(conS.reduce((t, x) => t + Number(x.saldo || 0), 0) * 100) / 100, sin_saldo: sinS.length,
+        suspendidas: todos.filter(x => x.suspendido_correo).length,
+        lista_con_saldo: conS.sort((a, b) => Number(b.saldo) - Number(a.saldo)).slice(0, 200).map(x => ({ usuario: x.username, saldo: Number(x.saldo) })) });
+      if(acc === 'ver') return enviar(res, resumen());
+      const objetivo = (acc === 'eliminar' || !conSaldo) ? sinS : sin;
+      const lotes = async (fn) => { let n = 0; for(let i = 0; i < objetivo.length; i += 100){ const ids = objetivo.slice(i, i + 100).map(x => '"' + String(x.id).replace(/"/g, '') + '"').join(','); n += await fn(ids); } return n; };
+      if(acc === 'suspender'){
+        const n = await lotes(async ids => { const r = await rest('profiles?id=in.(' + encodeURIComponent(ids) + ')&email_verificado=eq.false&select=id', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: J({ suspendido_correo: true }) }); return Array.isArray(r.json) ? r.json.length : 0; });
+        return enviar(res, Object.assign(resumen(), { hecho: 'suspendidas', n }));
+      }
+      if(acc === 'reactivar'){
+        const r = await rest('profiles?suspendido_correo=eq.true&select=id', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: J({ suspendido_correo: false }) });
+        return enviar(res, Object.assign(resumen(), { hecho: 'reactivadas', n: Array.isArray(r.json) ? r.json.length : 0 }));
+      }
+      if(acc === 'eliminar'){
+        if(String(b.confirmar || '') !== 'ELIMINAR') return enviar(res, { ok: false, code: 'confirmar', message: 'Escribe ELIMINAR para confirmar' });
+        let err = null;
+        const n = await lotes(async ids => { const r = await rest('profiles?id=in.(' + encodeURIComponent(ids) + ')&email_verificado=eq.false&or=(saldo.lte.0,saldo.is.null)&select=id', { method: 'DELETE', headers: { Prefer: 'return=representation' } }); if(r.status >= 400){ err = (r.json && r.json.message) || ('HTTP ' + r.status); return 0; } return Array.isArray(r.json) ? r.json.length : 0; });
+        return enviar(res, Object.assign(resumen(), { hecho: 'eliminadas', n, error: err }));
+      }
+      return enviar(res, { ok: false, code: 'accion', message: 'Acción no válida' });
     }
 
     // ═════ ADMIN: correos registrados ═════
@@ -260,6 +376,7 @@ module.exports = async function handler(req, res){
       if(!v.ok) return enviar(res, v);
       const pr = await rest('profiles?id=eq.' + encodeURIComponent(p.id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ password_hash: nue }) });
       if(pr.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'No se pudo cambiar la contraseña' });
+      CRED.olvidar(p.id);
       await rest('sesiones_cuenta?user_id=eq.' + encodeURIComponent(p.id) + '&revocada=eq.false', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ revocada: true }) });
       await aviso(p.id, 'seguridad', 'Contraseña recuperada', 'Cambiaste tu contraseña con un código enviado a tu correo desde ' + dispositivo(req.headers['user-agent']) + '. Las sesiones abiertas se cerraron.');
       return enviar(res, { ok: true, username: p.username });
@@ -272,12 +389,39 @@ module.exports = async function handler(req, res){
     const r0 = await rest('profiles?username=eq.' + encodeURIComponent(u) + '&select=id,username,password_hash,nombre,whatsapp,banned,avatar_url&limit=1');
     if(r0.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'Falta ejecutar perfil_cuenta.sql en Supabase (columna avatar_url)' });
     const p = Array.isArray(r0.json) ? r0.json[0] : null;
-    if(!p || !p.password_hash || !iguales(h, p.password_hash)) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión' }, 401);
+    if(!p || !(await CRED.ok(p, h))) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión' }, 401);
     if(p.banned) return enviar(res, { ok: false, code: 'cuenta_suspendida', message: 'Tu cuenta está suspendida' }, 403);
     const uid = p.id, ua = dispositivo(req.headers['user-agent']);
 
 
     // ═════ CORREO DE LA CUENTA ═════
+    if(a === 'aviso_compras'){
+      if(limite('ac|' + uid, 4, 60000)) return enviar(res, { ok: true, enviados: 0 });
+      if(/^(0|no|off|false)$/i.test(String(process.env.EMAIL_COMPRAS || '').trim()) || !CORREO.listo()) return enviar(res, { ok: true, enviados: 0 });
+      const email = await correoDe(uid);
+      if(!email || email.error) return enviar(res, { ok: true, enviados: 0 });
+      const desde = new Date(Date.now() - 3 * 86400000).toISOString();
+      const rp = await rest('pedidos?username=eq.' + encodeURIComponent(p.username) + '&estado=eq.completado&correo_enviado=is.null&created_at=gte.' + desde + '&select=id&order=id.asc&limit=20');
+      if(rp.status >= 400 || !Array.isArray(rp.json) || !rp.json.length) return enviar(res, { ok: true, enviados: 0 });
+      const hoy = await enviadosHoy();
+      if(hoy == null || hoy >= LIM_DIA() - RESERVA() - HOLGURA_VERIF()) return enviar(res, { ok: true, enviados: 0, cupo: false });
+      const rc = await rest('codigos_correo?tipo=eq.compra&enviado=eq.true&created_at=gte.' + inicioDiaMX() + '&select=id&limit=1000');
+      if(rc.status >= 400 || (Array.isArray(rc.json) && rc.json.length >= COMPRAS_DIA())) return enviar(res, { ok: true, enviados: 0, cupo: false });
+      // se "apartan" los pedidos antes de enviar: si llegan 2 avisos a la vez, solo uno manda el correo
+      const ids = rp.json.map(x => Number(x.id)).filter(n => n > 0).join(',');
+      const ap = await rest('pedidos?id=in.(' + ids + ')&correo_enviado=is.null&select=id,producto,cantidad,ff_id,created_at', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: J({ correo_enviado: true }) });
+      const peds = Array.isArray(ap.json) ? ap.json : [];
+      if(!peds.length) return enviar(res, { ok: true, enviados: 0 });
+      try{
+        const t = plantillaCompra(p.username, peds);
+        await CORREO.enviar({ para: email, asunto: t.asunto, texto: t.texto, html: t.html });
+      }catch(e){
+        await rest('pedidos?id=in.(' + peds.map(x => x.id).join(',') + ')', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ correo_enviado: null }) });
+        return enviar(res, { ok: true, enviados: 0 });
+      }
+      await rest('codigos_correo', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: J({ user_id: String(uid), username: p.username, email, tipo: 'compra', code_hash: '-', expira: new Date().toISOString(), usado: true, enviado: true, ip }) });
+      return enviar(res, { ok: true, enviados: peds.length });
+    }
     if(a === 'email_ligar'){
       const email = leerReg(b.token);
       if(!email) return enviar(res, { ok: false, code: 'token', message: 'La verificación venció. Verifica tu correo de nuevo.' });
@@ -286,7 +430,7 @@ module.exports = async function handler(req, res){
       if(oc) return enviar(res, { ok: false, code: 'email_repetido', message: 'Ese correo ya está registrado en otra cuenta' });
       const pr = await rest('correos_cuenta?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J({ user_id: String(uid), email, verificado_at: new Date().toISOString() }) });
       if(pr.status >= 400) return enviar(res, { ok: false, code: pr.status === 409 ? 'email_repetido' : 'db', message: 'No se pudo guardar el correo' });
-      await rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ email_verificado: true }) });
+      await rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ email_verificado: true, suspendido_correo: false }) }).then(r => r.status >= 400 ? rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ email_verificado: true }) }) : r);
       return enviar(res, { ok: true, email: enmascarar(email) });
     }
     if(a === 'email_estado' || a === 'email_enviar' || a === 'email_confirmar'){
@@ -295,7 +439,9 @@ module.exports = async function handler(req, res){
       const pe = { email: ce || null, email_verificado: !!ce };
       if(a === 'email_estado'){
         const cu = pe.email_verificado ? { ok: true } : await cupo('verificar');
-        return enviar(res, { ok: true, email: pe.email_verificado ? enmascarar(pe.email) : null, verificado: !!pe.email_verificado, obligatorio: obligatorio() && CORREO.listo(), cupo: !!cu.ok });
+        let susp = false;
+        if(!pe.email_verificado){ const rs = await rest('profiles?id=eq.' + encodeURIComponent(uid) + '&select=suspendido_correo&limit=1'); susp = !!(Array.isArray(rs.json) && rs.json[0] && rs.json[0].suspendido_correo); }
+        return enviar(res, { ok: true, email: pe.email_verificado ? enmascarar(pe.email) : null, verificado: !!pe.email_verificado, obligatorio: (obligatorio() && CORREO.listo()) || susp, cupo: !!cu.ok, suspendido: susp });
       }
       if(a === 'email_enviar'){
         const email = String(b.email || '').trim().toLowerCase().slice(0, 120);
@@ -318,7 +464,7 @@ module.exports = async function handler(req, res){
       const pr = await rest('correos_cuenta?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J({ user_id: String(uid), email: v.email, verificado_at: new Date().toISOString() }) });
       if(pr.status === 409) return enviar(res, { ok: false, code: 'email_repetido', message: 'Ese correo ya está registrado en otra cuenta' });
       if(pr.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'No se pudo guardar el correo' });
-      await rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ email_verificado: true }) });
+      await rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ email_verificado: true, suspendido_correo: false }) }).then(r => r.status >= 400 ? rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ email_verificado: true }) }) : r);
       await aviso(uid, 'seguridad', 'Correo verificado', 'Tu cuenta quedó ligada a ' + enmascarar(v.email) + '. Con él puedes recuperar tu contraseña.');
       return enviar(res, { ok: true, email: enmascarar(v.email) });
     }
@@ -377,11 +523,12 @@ module.exports = async function handler(req, res){
     if(a === 'pass_cambiar'){
       if(limite('p|' + uid, 8, 3600000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiados intentos. Intenta en una hora.' }, 429);
       const act = String(b.actual || '').slice(0, 200), nue = String(b.nuevo || '').slice(0, 200);
-      if(!act || !iguales(act, p.password_hash)) return enviar(res, { ok: false, code: 'actual_incorrecta', message: 'La contraseña actual es incorrecta' });
-      if(iguales(nue, p.password_hash)) return enviar(res, { ok: false, code: 'igual', message: 'La nueva contraseña debe ser distinta a la actual' });
+      if(!act || !(await CRED.ok(p, act))) return enviar(res, { ok: false, code: 'actual_incorrecta', message: 'La contraseña actual es incorrecta' });
+      if(await CRED.ok(p, nue)) return enviar(res, { ok: false, code: 'igual', message: 'La nueva contraseña debe ser distinta a la actual' });
       if(!/^[0-9a-z]{2,60}$/.test(nue)) return enviar(res, { ok: false, code: 'nueva_invalida', message: 'Contraseña nueva no válida' });
       const pr = await rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ password_hash: nue }) });
       if(pr.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'No se pudo cambiar la contraseña' });
+      CRED.olvidar(uid);
       const sid = SID.test(String(b.sid || '')) ? String(b.sid) : null;
       // por seguridad se cierran las demás sesiones abiertas
       await rest('sesiones_cuenta?user_id=eq.' + encodeURIComponent(uid) + '&revocada=eq.false' + (sid ? '&sid=neq.' + sid : ''), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ revocada: true }) });

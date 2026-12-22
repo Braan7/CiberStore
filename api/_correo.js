@@ -105,4 +105,50 @@ function plantillaCodigo(codigo, tipo, usuarioTxt){
   return { asunto: codigo + ' es tu código de CiberStore', texto, html };
 }
 
-module.exports = { enviar, listo, plantillaCodigo };
+// ── Rebotes: Gmail acepta el correo y después avisa si no se pudo entregar ("Mail Delivery Subsystem").
+// Se revisa la bandeja de entrada del Gmail de la tienda por IMAP (misma contraseña de aplicación).
+function imap(pasos){
+  return new Promise((ok, mal) => {
+    const sock = tls.connect({ host: 'imap.gmail.com', port: 993, servername: 'imap.gmail.com' });
+    let buf = '', i = -1, fin = false; const salida = [];
+    const terminar = (e, v) => { if(fin) return; fin = true; clearTimeout(to); try{ sock.end(); }catch(x){} e ? mal(e) : ok(v); };
+    const to = setTimeout(() => { terminar(new Error('IMAP tardó demasiado')); try{ sock.destroy(); }catch(x){} }, 12000);
+    const siguiente = () => { i++; if(i >= pasos.length) return terminar(null, salida); buf = ''; sock.write('a' + i + ' ' + pasos[i] + '\r\n'); };
+    sock.setEncoding('utf8');
+    sock.on('error', e => terminar(e));
+    sock.on('close', () => terminar(null, salida));
+    sock.on('data', d => {
+      buf += d;
+      if(i < 0){ if(/\r\n$/.test(buf)){ if(!/^\* OK/.test(buf)) return terminar(new Error('IMAP: ' + buf.trim())); siguiente(); } return; }
+      const m = new RegExp('(?:^|\\r\\n)a' + i + ' (OK|NO|BAD)[^\\r\\n]*\\r\\n$').exec(buf);
+      if(!m) return;
+      if(m[1] !== 'OK') return terminar(new Error('IMAP ' + pasos[i].split(' ')[0] + ': ' + m[0].trim()));
+      salida.push(buf); siguiente();
+    });
+  });
+}
+const qi = s => '"' + String(s).replace(/["\\]/g, '') + '"';
+// Devuelve null si no hay rebote, o { tipo: 'llena'|'no_existe'|'otro', detalle }
+async function buscarRebote(email){
+  if(!listo()) return null;
+  email = String(email || '').trim().toLowerCase();
+  const r = await imap([
+    'LOGIN ' + qi(usuario()) + ' ' + qi(clave()),
+    'EXAMINE INBOX',
+    'SEARCH X-GM-RAW ' + qi('from:mailer-daemon newer_than:1d ' + email)
+  ]);
+  const ids = ((/\* SEARCH([ \d]*)/.exec(r[2] || '') || [])[1] || '').trim().split(/\s+/).filter(Boolean);
+  if(!ids.length) return null;
+  const f = await imap([ 'LOGIN ' + qi(usuario()) + ' ' + qi(clave()), 'EXAMINE INBOX', 'FETCH ' + ids[ids.length - 1] + ' BODY.PEEK[TEXT]<0.12000>', 'LOGOUT' ]).catch(() => null);
+  let t = f ? String(f[2] || '') : '';
+  // el aviso puede venir en base64: se decodifica lo que parezca base64 para buscar el motivo
+  t += ' ' + (t.match(/(?:[A-Za-z0-9+/]{60,}\r?\n)+[A-Za-z0-9+/=]*/g) || []).map(b => { try{ return Buffer.from(b.replace(/\s+/g, ''), 'base64').toString('utf8'); }catch(e){ return ''; } }).join(' ');
+  t = t.replace(/=\r?\n/g, '');
+  if(t && t.toLowerCase().indexOf(email) < 0 && !/5\.\d\.\d/.test(t)) return null;
+  const cod = (/\b(5\.\d{1,2}\.\d{1,3})\b/.exec(t) || [])[1] || '';
+  if(/5\.2\.2|over ?quota|quota exceeded|mailbox (is )?full|bandeja de entrada .*llena|insufficient storage/i.test(t)) return { tipo: 'llena', detalle: cod || '5.2.2' };
+  if(/5\.1\.1|5\.1\.10|does ?n.t exist|no such user|user unknown|unknown user|address not found|no existe|invalid recipient|recipient address rejected/i.test(t)) return { tipo: 'no_existe', detalle: cod || '5.1.1' };
+  return { tipo: 'otro', detalle: cod };
+}
+
+module.exports = { enviar, listo, plantillaCodigo, buscarRebote };
