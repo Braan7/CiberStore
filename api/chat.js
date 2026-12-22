@@ -14,6 +14,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 'use strict';
 const crypto = require('crypto');
+const CRED = require('./_cred.js');   // huella de contraseña (privada tras seguridad_paso2.sql)
 const S = require('./_sesion.js');
 
 const TTL_MS = 6 * 3600 * 1000;
@@ -75,9 +76,9 @@ module.exports = async function handler(req, res){
       if(limite(ip, 't', 40, 600000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiados intentos, espera unos minutos' }, 429);
       const u = String(b.username || '').trim().slice(0, 60), h = String(b.hash || '').slice(0, 200);
       if(!u || !h) return enviar(res, { ok: false, code: 'credenciales', message: 'Inicia sesión para usar el chat' }, 401);
-      const r = await db('profiles?username=eq.' + encodeURIComponent(u) + '&select=username,password_hash,role,banned&limit=1');
+      const r = await db('profiles?username=eq.' + encodeURIComponent(u) + '&select=id,username,password_hash,role,banned&limit=1');
       const p = Array.isArray(r.json) ? r.json[0] : null;
-      if(!p || !p.password_hash || !iguales(h, p.password_hash)) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión para usar el chat' }, 401);
+      if(!p || !(await CRED.ok(p, h))) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión para usar el chat' }, 401);
       if(p.banned) return enviar(res, { ok: false, code: 'cuenta_suspendida', message: 'Tu cuenta está suspendida' }, 403);
       const s = firmar({ u: p.username, r: p.role === 'admin' ? 'admin' : 'user' });
       return enviar(res, { ok: true, token: s.token, exp: s.exp, username: p.username, role: p.role === 'admin' ? 'admin' : 'user' });

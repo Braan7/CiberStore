@@ -19,6 +19,7 @@
 'use strict';
 const BQ = require('./_bloqueo.js');
 const crypto = require('crypto');
+const CRED = require('./_cred.js');   // huella de contraseña (privada tras seguridad_paso2.sql)
 const S = require('./_sesion.js');
 const AL = require('./_alerta.js');
 const E = require('./_estado.js');
@@ -892,7 +893,7 @@ module.exports = async function handler(req, res){
     if(limite('a|' + ip, 80, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiados intentos, espera un momento' }, 429);
     const r0 = await rest('profiles?username=eq.' + encodeURIComponent(u) + '&select=id,username,password_hash,banned,saldo&limit=1');
     const p = Array.isArray(r0.json) ? r0.json[0] : null;
-    if(!p || !p.password_hash || !iguales(h, p.password_hash)) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión' }, 401);
+    if(!p || !(await CRED.ok(p, h))) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión' }, 401);
     const uid = String(p.id);
     // Modo "solo admin": mientras esté activo (bloqueo_saldo.sql) nadie más gasta saldo
     if((a === 'pagar' || a === 'hz_pagar' || a === 'likes_enviar' || a === 'lc_enviar') && await BQ.bloqueado(p.username)) return enviar(res, { ok: false, code: 'mantenimiento', message: BQ.MSG });

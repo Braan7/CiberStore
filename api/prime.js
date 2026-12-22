@@ -9,6 +9,7 @@
 // ═════════════════════════════════════════════════════════════════
 'use strict';
 const crypto = require('crypto');
+const CRED = require('./_cred.js');   // huella de contraseña (privada tras seguridad_paso2.sql)
 const S = require('./_sesion.js');
 
 function enviar(res, body, status){ res.statusCode = status || 200; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(body)); }
@@ -117,7 +118,7 @@ module.exports = async function handler(req, res){
       if(limite('a|' + ip, 120, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiados intentos, espera un momento' }, 429);
       const r0 = await rest('profiles?username=eq.' + encodeURIComponent(u) + '&select=id,username,password_hash&limit=1');
       p = Array.isArray(r0.json) ? r0.json[0] : null;
-      if(!p || !p.password_hash || !iguales(h, p.password_hash)) p = null;
+      if(!p || !(await CRED.ok(p, h))) p = null;
     }
     if(!p) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión' }, 401);
     if(a === 'mi_progreso'){

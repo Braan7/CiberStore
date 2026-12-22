@@ -18,6 +18,7 @@
 // ═════════════════════════════════════════════════════════════════
 'use strict';
 const crypto = require('crypto');
+const CRED = require('./_cred.js');   // huella de contraseña (privada tras seguridad_paso2.sql)
 const S = require('./_sesion.js');
 
 const BUCKET = 'comprobantes';
@@ -270,7 +271,7 @@ module.exports = async function handler(req, res){
     const r0 = await rest('profiles?username=eq.' + encodeURIComponent(u) + '&select=id,username,password_hash,nombre,whatsapp,banned&limit=1');
     if(r0.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'Error de la base de datos' });
     const p = Array.isArray(r0.json) ? r0.json[0] : null;
-    if(!p || !p.password_hash || !iguales(h, p.password_hash)) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión' }, 401);
+    if(!p || !(await CRED.ok(p, h))) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión' }, 401);
     if(p.banned) return enviar(res, { ok: false, code: 'cuenta_suspendida', message: 'Tu cuenta está suspendida' }, 403);
     const uid = String(p.id);
 
