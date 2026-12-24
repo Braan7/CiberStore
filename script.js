@@ -18794,6 +18794,7 @@ function depSolPintar(){
     var u=x.usuario||{}, pen=x.estado==='pendiente';
     return '<div class="dp-c"><div class="dp-top"><div><b>'+depEsc(x.username)+'</b><small>'+depEsc(u.nombre||'')+(u.whatsapp?' · +'+depEsc(u.whatsapp):'')+'</small></div><div class="dp-mo">'+depMXN(x.monto)+'</div></div>'
       +'<span class="dp-st '+x.estado+'">'+({pendiente:'Pendiente de revisión',aprobada:'Aprobada',rechazada:'Rechazada'}[x.estado])+'</span>'
+      +(x.bono_monto>0?'<div style="margin:.45rem 0 .1rem;padding:.45rem .65rem;border-radius:8px;background:rgba(234,179,8,.12);color:#fde68a;font-weight:700;font-size:.85rem">APLICA BONUS del '+depEsc(String(x.bono_pct))+'% · +'+depMXN(x.bono_monto)+(x.bono_abonado?' · abonado':(x.estado==='pendiente'?' al aprobar (total '+depMXN(Number(x.monto)+Number(x.bono_monto))+')':''))+'</div>':'')
       +'<div class="dp-g"><span>Banco</span><b>'+depEsc(x.banco)+'</b><span>Titular</span><b>'+depEsc(x.titular)+'</b><span>Referencia</span><b>'+depEsc(x.referencia)+'</b><span>Transferencia</span><b>'+depFH(x.fecha_transferencia)+'</b><span>Solicitud</span><b>'+depFH(x.creada)+'</b>'
       +(u.saldo!=null?'<span>Saldo actual</span><b>'+depMXN(u.saldo)+'</b>':'')+(u.desde?'<span>Cliente desde</span><b>'+depFH(u.desde)+'</b>':'')
       +(x.resuelta?'<span>Resuelta</span><b>'+depFH(x.resuelta)+' · '+depEsc(x.resuelta_por||'')+'</b>':'')+(x.motivo_rechazo?'<span>Motivo</span><b>'+depEsc(x.motivo_rechazo)+'</b>':'')+'</div>'
@@ -18814,12 +18815,12 @@ function depVerComp(i){
 }
 function depAprobar(i){
   var x=DEP.items[i]; if(!x||DEP.busy) return;
-  if(!confirm('¿Aprobar la recarga de '+depMXN(x.monto)+' para '+x.username+'?\nSe acreditará a su saldo ahora mismo.')) return;
+  if(!confirm('¿Aprobar la recarga de '+depMXN(x.monto)+' para '+x.username+'?'+(x.bono_monto>0?'\nAPLICA BONUS del '+x.bono_pct+'%: +'+depMXN(x.bono_monto)+' (total '+depMXN(Number(x.monto)+Number(x.bono_monto))+')':'')+'\nSe acreditará a su saldo ahora mismo.')) return;
   DEP.busy=true;
   depApi('admin_resolver',{id:x.id,accion:'aprobar'}).then(function(r){
     DEP.busy=false;
     if(!r||!r.ok){ depToast((r&&r.message)||'No se pudo aprobar'); depSolCargar(); return; }
-    depToast('✅ Aprobada: '+depMXN(x.monto)+' acreditados a '+x.username); depSolCargar();
+    depToast('✅ Aprobada: '+depMXN(x.monto)+(r.bono>0?' + bonus '+depMXN(r.bono):'')+' acreditados a '+x.username); depSolCargar();
   });
 }
 function depRechazoAbrir(i){
@@ -24359,3 +24360,241 @@ function cmVigilarRebote(email){
     }, ms));
   });
 }
+
+/* ═══════════ NAVIDAD · apartado navideño + Ruleta de regalos ═══════════
+   Temporada: 1 dic – 6 ene (decoración). La ruleta la controla el servidor (fechas, premios y probabilidades). */
+var NAV = { r:null, girando:false, rot:0 };
+function navTemporada(){ if(/[?&]navidad\b/.test(location.search)) return true; var d = new Date(), m = d.getMonth(), dd = d.getDate(); return (m === 11) || (m === 0 && dd <= 6); }
+var NAV_ICO = {
+  regalo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M2.5 9h19M12 9v11M12 9c-2-4-6-4-6-1.5S10 9 12 9zM12 9c2-4 6-4 6-1.5S14 9 12 9z"/></svg>',
+  arbol:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6L12 8.5 9.6 9.7l.5-2.6-1.9-1.8 2.6-.4z"/><path d="M12 9l-5 6h3l-4 5h12l-4-5h3z"/><path d="M12 20v2"/></svg>'
+};
+function navCss(){
+  if(document.getElementById('nav-css')) return;
+  var s = document.createElement('style'); s.id = 'nav-css';
+  s.textContent =
+  '#nav-nieve{position:fixed;inset:0;pointer-events:none;z-index:3}' +
+  '.nav-card{display:flex;align-items:center;gap:14px;margin:14px 0 4px;padding:16px 18px;border-radius:14px;background:#1d2a22;border:1px solid rgba(255,255,255,.07);color:#fff;cursor:pointer;position:relative;overflow:hidden}' +
+  '.nav-card:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(#b91c1c 0 33%,#e5e7eb 33% 66%,#15803d 66%)}' +
+  '.nav-card .nc-ic{width:46px;height:46px;flex:0 0 46px;border-radius:12px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;color:#fca5a5}.nav-card .nc-ic svg{width:26px;height:26px}' +
+  '.nav-card .nc-tx{flex:1;min-width:0}.nav-card b{display:block;white-space:nowrap;font:800 1rem Saira,sans-serif;letter-spacing:.03em}.nav-card small{display:block;opacity:.75;font:500 .82rem Barlow,sans-serif;margin-top:2px}' +
+  '.nav-card .nc-go{flex:0 0 auto;background:#b91c1c;color:#fff;border:0;border-radius:10px;padding:9px 14px;font:700 .82rem Barlow,sans-serif;cursor:pointer}.nav-card .nc-n{display:inline-block;min-width:20px;padding:1px 6px;margin-left:6px;border-radius:9px;background:#fff;color:#b91c1c;font-weight:800;font-size:.75rem;text-align:center}' +
+  '#nav-ov{position:fixed;inset:0;z-index:2147483000;background:rgba(9,12,10,.95);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto}' +
+  '#nav-ov .nv{width:100%;max-width:430px;margin:auto;background:#141a16;border:1px solid #253129;border-radius:16px;padding:22px 20px;color:#e5e7eb;font-family:Inter,Barlow,system-ui,sans-serif;position:relative}' +
+  '#nav-ov .nv-x{position:absolute;top:10px;right:12px;background:none;border:0;color:#9ca3af;font-size:24px;cursor:pointer}' +
+  '#nav-ov h2{margin:0 0 4px;font:800 1.3rem Saira,sans-serif;color:#fff;display:flex;align-items:center;gap:8px}#nav-ov h2 svg{width:22px;height:22px;color:#86efac}' +
+  '#nav-ov p{margin:0;font-size:.88rem;line-height:1.5;color:#9ca3af}' +
+  '#nav-ov .nv-wrap{position:relative;width:min(300px,78vw);height:min(300px,78vw);margin:18px auto 10px}' +
+  '#nav-ov .nv-rueda{width:100%;height:100%;transition:transform 4.6s cubic-bezier(.15,.85,.2,1)}' +
+  '#nav-ov .nv-ptr{position:absolute;top:-6px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-top:24px solid #f3f4f6;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4));z-index:2}' +
+  '#nav-ov .nv-btn{width:100%;border:0;border-radius:12px;padding:14px;font:800 1rem Barlow,sans-serif;cursor:pointer;background:#b91c1c;color:#fff;margin-top:6px}#nav-ov .nv-btn:disabled{opacity:.55;cursor:default}' +
+  '#nav-ov .nv-giros{text-align:center;font-size:.9rem;margin-top:4px;color:#cbd5e1}#nav-ov .nv-giros b{color:#fff}' +
+  '#nav-ov .nv-res{display:none;margin-top:14px;padding:14px;border-radius:12px;background:#1d2a22;text-align:center}#nav-ov .nv-res.on{display:block}#nav-ov .nv-res b{display:block;font:800 1.25rem Saira,sans-serif;color:#fff;margin-bottom:4px}' +
+  '#nav-ov h3{font:700 .8rem Barlow,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#9ca3af;margin:18px 0 8px}' +
+  '#nav-ov .nv-cup{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.05);margin-bottom:6px;font-size:.86rem}#nav-ov .nv-cup b{color:#fff}' +
+  '#nav-ov table{width:100%;border-collapse:collapse;font-size:.84rem}#nav-ov td{padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.06)}#nav-ov td:last-child{text-align:right;color:#fff;font-weight:600}' +
+  '#nav-ov .nv-reglas{font-size:.78rem;color:#6b7280;line-height:1.5;margin-top:12px}';
+  document.head.appendChild(s);
+}
+
+/* ── nieve ligera (pocas, lentas; se apaga si el usuario pide menos movimiento o la pestaña no se ve) ── */
+function navNieve(){
+  if(document.getElementById('nav-nieve') || !navTemporada()) return;
+  try{ if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; }catch(e){}
+  var c = document.createElement('canvas'); c.id = 'nav-nieve'; document.body.appendChild(c);
+  var g = c.getContext('2d'), W = 0, H = 0, cop = [];
+  function tam(){ W = c.width = innerWidth; H = c.height = innerHeight; var n = Math.round(Math.min(60, W / 18)); cop = []; for(var i = 0; i < n; i++) cop.push({ x: Math.random() * W, y: Math.random() * H, r: 0.8 + Math.random() * 1.8, v: 0.25 + Math.random() * 0.6, o: Math.random() * 6.28 }); }
+  tam(); addEventListener('resize', tam);
+  (function paso(){
+    if(!document.hidden){
+      g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(255,255,255,.55)';
+      for(var i = 0; i < cop.length; i++){ var f = cop[i]; f.y += f.v; f.o += 0.01; f.x += Math.sin(f.o) * 0.3; if(f.y > H + 4){ f.y = -4; f.x = Math.random() * W; } g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.283); g.fill(); }
+    }
+    requestAnimationFrame(paso);
+  })();
+}
+
+/* ── tarjeta en el inicio ── */
+function navTarjeta(){
+  var dest = document.querySelector('#page-home .ipx .ip-trust'), ex = document.getElementById('nav-card');
+  var logged = typeof authSession !== 'undefined' && !!authSession && !(typeof isGuest !== 'undefined' && isGuest);
+  if(!navTemporada() || !dest){ if(ex && !navTemporada()) ex.remove(); return; }
+  navCss();
+  var n = NAV.r && NAV.r.ok ? NAV.r.disponibles : 0;
+  var html = '<div class="nc-ic">' + NAV_ICO.regalo + '</div><div class="nc-tx"><b>Ruleta Navideña' + (n ? '<span class="nc-n">' + n + '</span>' : '') + '</b><small>' + (logged ? (n ? 'Tienes ' + n + ' giro' + (n === 1 ? '' : 's') + ' para ganar cupones' : 'Gana 1 giro por cada compra de $100 o más') : 'Inicia sesión y gana cupones con tus compras') + '</small></div><button type="button" class="nc-go">' + (n ? 'Girar' : 'Ver') + '</button>';
+  if(!ex){ ex = document.createElement('div'); ex.id = 'nav-card'; ex.className = 'nav-card'; ex.onclick = navAbrir; dest.parentNode.insertBefore(ex, document.getElementById('rcp-ban') || dest); }
+  if(ex.getAttribute('data-h') !== html){ ex.innerHTML = html; ex.setAttribute('data-h', html); }
+}
+function navEstado(){
+  if(typeof authSession === 'undefined' || !authSession || (typeof isGuest !== 'undefined' && isGuest) || typeof pfApi !== 'function') return Promise.resolve(null);
+  return pfApi('ruleta_estado').then(function(r){
+    if(r && r.ok){ NAV.r = r; navTarjeta(); navCobrados(r.cobrados); }
+    return r;
+  });
+}
+function navCobrados(l){
+  if(!l || !l.length || typeof showToast !== 'function') return;
+  var t = l.reduce(function(a, x){ return a + x.monto; }, 0);
+  showToast('Cupón aplicado: se abonaron $' + t.toFixed(2) + ' a tu saldo', 5000);
+  try{ if(typeof refreshSaldo === 'function') refreshSaldo(); }catch(e){}
+}
+
+/* ── ruleta ── */
+var NAV_COL = ['#7f1d1d', '#e7e5e4', '#14532d', '#991b1b', '#d6d3d1', '#166534', '#7f1d1d', '#e7e5e4'];
+function navRuedaSvg(cfg){
+  var cs = cfg.casillas, n = cs.length, R = 150, out = '', nom = {};
+  cfg.premios.forEach(function(p){ nom[p.k] = p.pct ? p.pct + '%' : 'Otra vez'; });
+  for(var i = 0; i < n; i++){
+    var a0 = (i / n) * 2 * Math.PI - Math.PI / 2 - Math.PI / n, a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2 - Math.PI / n;
+    var x0 = R + R * Math.cos(a0), y0 = R + R * Math.sin(a0), x1 = R + R * Math.cos(a1), y1 = R + R * Math.sin(a1);
+    var col = NAV_COL[i % NAV_COL.length], claro = /^#[de]/.test(col);
+    var am = (a0 + a1) / 2, tx = R + R * 0.64 * Math.cos(am), ty = R + R * 0.64 * Math.sin(am), rotT = am * 180 / Math.PI + 90;
+    out += '<path d="M' + R + ',' + R + ' L' + x0.toFixed(2) + ',' + y0.toFixed(2) + ' A' + R + ',' + R + ' 0 0 1 ' + x1.toFixed(2) + ',' + y1.toFixed(2) + ' Z" fill="' + col + '" stroke="#0f1411" stroke-width="2"/>';
+    out += '<text x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '" fill="' + (claro ? '#7f1d1d' : '#fff') + '" font-family="Saira,Arial,sans-serif" font-weight="800" font-size="' + (cs[i] === 'no' ? 15 : 22) + '" text-anchor="middle" dominant-baseline="middle" transform="rotate(' + rotT.toFixed(1) + ' ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + ')">' + nom[cs[i]] + '</text>';
+  }
+  return '<svg class="nv-rueda" id="nv-rueda" viewBox="-6 -6 312 312"><circle cx="150" cy="150" r="153" fill="#0f1411"/>' + out +
+    '<circle cx="150" cy="150" r="30" fill="#0f1411" stroke="#e5e7eb" stroke-width="3"/><g transform="translate(135 135) scale(1.25)" fill="none" stroke="#fca5a5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M2.5 9h19M12 9v11M12 9c-2-4-6-4-6-1.5S10 9 12 9zM12 9c2-4 6-4 6-1.5S14 9 12 9z"/></g></svg>';
+}
+function navFecha(f){ try{ return new Date(f).toLocaleDateString('es-MX', { day:'numeric', month:'short' }); }catch(e){ return ''; } }
+function navPintar(){
+  var o = document.getElementById('nav-ov'); if(!o) return;
+  var r = NAV.r, logged = typeof authSession !== 'undefined' && !!authSession && !(typeof isGuest !== 'undefined' && isGuest);
+  var cfg = (r && r.config) || { minimo:100, dias:7, premios:[], casillas:[] };
+  var cuerpo;
+  if(!logged) cuerpo = '<p style="margin-top:14px">Inicia sesión para ver tus giros. Cada compra completada de <b>$100 o más</b> te da 1 giro.</p><button type="button" class="nv-btn" onclick="navCerrar();if(typeof showAuthModal===\'function\')showAuthModal()">Iniciar sesión</button>';
+  else if(!r || !r.ok) cuerpo = '<p style="margin-top:14px;color:#fca5a5">' + cmEsc((r && r.message) || 'Cargando…') + '</p>';
+  else {
+    cuerpo = '<div class="nv-wrap"><div class="nv-ptr"></div>' + navRuedaSvg(cfg) + '</div>' +
+      '<div class="nv-giros" id="nv-giros">' + (r.disponibles ? 'Tienes <b>' + r.disponibles + '</b> giro' + (r.disponibles === 1 ? '' : 's') : (r.activa ? 'No tienes giros. Gana 1 con cada compra de $' + cfg.minimo + ' o más.' : 'La ruleta ya terminó. ¡Gracias por participar!')) + '</div>' +
+      '<button type="button" class="nv-btn" id="nv-girar" onclick="navGirar()"' + (r.disponibles && r.activa ? '' : ' disabled') + '>Girar</button>' +
+      '<div class="nv-res" id="nv-res"></div>';
+    if(r.cupones && r.cupones.length) cuerpo += '<h3>Tus cupones</h3>' + r.cupones.map(function(c){ return '<div class="nv-cup"><span><b>' + c.pct + '% de reembolso</b> en tu próxima compra de $' + cfg.minimo + '+ (hasta $' + c.tope + ')</span><span>Vence ' + navFecha(c.vence) + '</span></div>'; }).join('');
+    if(r.historial && r.historial.length) cuerpo += '<h3>Tus giros</h3><table>' + r.historial.map(function(h){ return '<tr><td>' + cmEsc(h.premio) + ' · ' + navFecha(h.fecha) + '</td><td>' + (h.reembolso != null ? '+$' + Number(h.reembolso).toFixed(2) : (h.estado === 'activo' ? 'Por usar' : (h.estado === 'vencido' ? 'Vencido' : '—'))) + '</td></tr>'; }).join('') + '</table>';
+  }
+  var probs = (cfg.premios || []).map(function(p){ return '<tr><td>' + cmEsc(p.nombre) + (p.tope ? ' (hasta $' + p.tope + ')' : '') + '</td><td>' + p.prob + '%</td></tr>'; }).join('');
+  o.innerHTML = '<div class="nv"><button type="button" class="nv-x" aria-label="Cerrar" onclick="navCerrar()">×</button><h2>' + NAV_ICO.arbol + 'Ruleta Navideña</h2><p>Gana cupones de reembolso para tu siguiente compra. 1 giro por cada compra completada de $' + cfg.minimo + ' o más.</p>' + cuerpo +
+    (probs ? '<h3>Probabilidades</h3><table>' + probs + '</table>' : '') +
+    '<div class="nv-reglas">El cupón se aplica solo: cuando completes tu siguiente compra de $' + cfg.minimo + ' o más, te regresamos ese porcentaje a tu saldo (con el tope indicado). Un cupón por compra. Vigencia: ' + cfg.dias + ' días desde que lo ganas. Las compras rechazadas o reembolsadas no cuentan.</div></div>';
+}
+function navAbrir(){
+  navCss();
+  var o = document.getElementById('nav-ov'); if(!o){ o = document.createElement('div'); o.id = 'nav-ov'; o.onclick = function(e){ if(e.target === o) navCerrar(); }; document.body.appendChild(o); }
+  document.body.style.overflow = 'hidden';
+  navPintar(); navEstado().then(function(){ if(!NAV.girando) navPintar(); });
+}
+function navCerrar(){ if(NAV.girando) return; var o = document.getElementById('nav-ov'); if(o) o.remove(); document.body.style.overflow = ''; }
+function navGirar(){
+  if(NAV.girando) return; var b = document.getElementById('nv-girar'); if(b) b.disabled = true;
+  NAV.girando = true;
+  pfApi('ruleta_girar').then(function(r){
+    if(!r || !r.ok){ NAV.girando = false; var res = document.getElementById('nv-res'); if(res){ res.className = 'nv-res on'; res.innerHTML = '<b>Ups</b>' + cmEsc((r && r.message) || 'No se pudo girar'); } if(b) b.disabled = false; return; }
+    var n = (NAV.r.config.casillas || []).length || 8, paso = 360 / n;
+    var destino = 360 - r.segmento * paso;                                   // la casilla ganadora queda bajo la flecha
+    var vueltas = 5 + Math.floor(Math.random() * 2), jitter = (Math.random() - 0.5) * paso * 0.6;
+    NAV.rot = NAV.rot - (NAV.rot % 360) + vueltas * 360 + destino + jitter;
+    var w = document.getElementById('nv-rueda'); if(w) w.style.transform = 'rotate(' + NAV.rot + 'deg)';
+    setTimeout(function(){
+      NAV.girando = false;
+      Object.assign(NAV.r, { disponibles:r.disponibles, cupones:r.cupones, historial:r.historial });
+      var res = document.getElementById('nv-res'), gi = document.getElementById('nv-giros');
+      if(res){ res.className = 'nv-res on'; res.innerHTML = r.premio.pct ? '<b>¡Ganaste ' + r.premio.pct + '% de reembolso!</b>En tu próxima compra de $' + NAV.r.config.minimo + ' o más te regresamos el ' + r.premio.pct + '% a tu saldo (hasta $' + r.premio.tope + '). Vence en ' + NAV.r.config.dias + ' días.' : '<b>¡Casi!</b>Esta vez no tocó premio. Sigue comprando y gana más giros.'; }
+      if(gi) gi.innerHTML = r.disponibles ? 'Tienes <b>' + r.disponibles + '</b> giro' + (r.disponibles === 1 ? '' : 's') : 'No te quedan giros por ahora.';
+      var bb = document.getElementById('nv-girar'); if(bb){ bb.disabled = !r.disponibles; bb.textContent = r.disponibles ? 'Girar otra vez' : 'Girar'; }
+      navTarjeta(); navCobrados(r.cobrados);
+    }, 4800);
+  });
+}
+// arranque: decoración + estado (al entrar y después de comprar)
+(function(){
+  if(!navTemporada()) return;
+  var ini = function(){ navCss(); navNieve(); navTarjeta(); };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
+  setInterval(navTarjeta, 4000);
+  var visto = '';
+  setInterval(function(){ var u = (typeof authSession !== 'undefined' && authSession) ? authSession.username : ''; if(u && u !== visto){ visto = u; navEstado(); } }, 3000);
+  if(typeof window.registrarPedido === 'function'){
+    var _regNav = window.registrarPedido;
+    window.registrarPedido = function(){ var r = _regNav.apply(this, arguments); setTimeout(navEstado, 30000); setTimeout(navEstado, 150000); return r; };
+    try{ registrarPedido = window.registrarPedido; }catch(e){}
+  }
+})();
+
+
+/* ═══════════ BONOS POR RECARGA (cliente) ═══════════
+   El servidor manda la tabla de bonos junto con las cuentas; aquí solo se muestra. El bono lo calcula y abona el servidor. */
+BW.bonos = BW.bonos || [];
+(function(){
+  var _bwApiB = bwApi;
+  bwApi = function(a, x){ return _bwApiB(a, x).then(function(r){ if(a === 'cuentas' && r && Array.isArray(r.bonos)){ BW.bonos = r.bonos; bwBonosTabla(); } return r; }); };
+})();
+function bwBonoDe(usd, credito){
+  var t = (BW.bonos || []).filter(function(x){ return usd >= x.desde; }); if(!t.length) return null;
+  var pct = t[t.length - 1].pct; return { pct:pct, monto: Math.round(Number(credito) * pct) / 100 };
+}
+function bwBonoSig(usd){ var t = (BW.bonos || []).filter(function(x){ return x.desde > usd; }); return t.length ? t[0] : null; }
+function bwBonosTabla(){
+  var h = bwEl('bw-min'); if(!h || !(BW.bonos || []).length) return;
+  var b = document.getElementById('bw-bonos');
+  if(!b){ b = document.createElement('div'); b.id = 'bw-bonos'; b.style.cssText = 'margin:.5rem 0 .2rem;padding:.6rem .75rem;border-radius:10px;background:rgba(234,179,8,.08);border:1px solid rgba(234,179,8,.25);font-size:.82rem;line-height:1.5'; h.parentNode.insertBefore(b, h.nextSibling); }
+  b.innerHTML = '<b style="color:#fde68a">Bonos por recarga</b><div style="display:flex;flex-wrap:wrap;gap:.35rem .5rem;margin-top:.3rem">' + BW.bonos.map(function(x){ return '<span style="padding:.15rem .5rem;border-radius:999px;background:rgba(255,255,255,.06)">Desde ' + bwNum(x.desde) + ' USD <b style="color:#fde68a">+' + bwNum(x.pct) + '%</b></span>'; }).join('') + '</div>';
+}
+(function(){
+  var _bwCot = bwCotizar;
+  bwCotizar = function(){
+    _bwCot.apply(this, arguments);
+    var b = bwEl('bw-cot'); if(!b || b.style.display === 'none') return;
+    var c = bwCuentaSel(), usd = parseFloat((bwEl('bw-monto') || {}).value), q = bwCot(c, usd); if(!q) return;
+    var bo = bwBonoDe(usd, q.credito), sig = bwBonoSig(usd), html = '';
+    if(bo && bo.monto > 0) html += '<div class="bw-kv" style="color:#fde68a"><span>🎁 Bonus +' + bwEsc(bwNum(bo.pct)) + '%</span><b>+' + bwEsc(bwMXN(bo.monto)) + '</b></div><div class="bw-kv bw-acr"><span>Total a tu saldo al aprobarse</span><b>' + bwEsc(bwMXN(q.credito + bo.monto)) + '</b></div>';
+    if(sig) html += '<p class="bw-cn" style="color:#fde68a">Recarga desde ' + bwEsc(bwNum(sig.desde)) + ' USD y obtén +' + bwEsc(bwNum(sig.pct)) + '% de bonus.</p>';
+    if(html) b.insertAdjacentHTML('beforeend', html);
+  };
+  var _bwRes = bwResumen;
+  bwResumen = function(){
+    _bwRes.apply(this, arguments);
+    var e2 = document.getElementById('bw-e2'); if(!e2) return;
+    var d = bwDatos(); if(d.e || !d.q) return;
+    var bo = bwBonoDe(d.usd, d.q.credito); if(!bo || !(bo.monto > 0)) return;
+    e2.insertAdjacentHTML('beforebegin', '<div class="bw-kv" style="color:#fde68a"><span>🎁 Aplica bonus del ' + bwEsc(bwNum(bo.pct)) + '%</span><b>+' + bwEsc(bwMXN(bo.monto)) + '</b></div><div class="bw-kv"><span>Total a tu saldo al aprobarse</span><b>' + bwEsc(bwMXN(d.q.credito + bo.monto)) + '</b></div>');
+  };
+  var _bwDet = bwDetalle;
+  bwDetalle = function(i){
+    _bwDet.apply(this, arguments);
+    var x = (BW.mis || [])[i], cv = document.getElementById('bw-cv'); if(!x || !cv || !(x.bono_monto > 0)) return;
+    cv.insertAdjacentHTML('beforebegin', '<div class="bw-kv" style="color:#fde68a"><span>🎁 Bonus ' + bwEsc(bwNum(x.bono_pct)) + '%</span><b>+' + bwEsc(bwMXN(x.bono_monto)) + (x.bono_abonado ? ' (abonado)' : (x.estado === 'pendiente' ? ' (al aprobarse)' : '')) + '</b></div>');
+  };
+})();
+
+/* ═══════════ AVISO DE PRIVACIDAD: lectura en ventana + aviso de actualización ═══════════ */
+var AVP_VERSION = '2026-12-23';
+function avpVer(){
+  var src = document.querySelector('#page-privacidad > div:last-child'); if(!src) return;
+  var o = document.getElementById('avp-ov'); if(o) o.remove();
+  o = document.createElement('div'); o.id = 'avp-ov';
+  o.style.cssText = 'position:fixed;inset:0;z-index:2147483001;background:rgba(8,10,14,.92);display:flex;justify-content:center;align-items:flex-start;padding:16px;overflow-y:auto';
+  o.innerHTML = '<div style="position:relative;width:100%;max-width:720px;margin:auto;background:#121620;border:1px solid #262c38;border-radius:14px;padding:1.4rem 0 .5rem">' +
+    '<button type="button" aria-label="Cerrar" onclick="avpCerrar()" style="position:absolute;top:10px;right:12px;background:none;border:0;color:#9ca3af;font-size:24px;cursor:pointer">×</button>' +
+    '<div style="padding:0 5vw .2rem;font:800 1.2rem Saira,sans-serif;color:#fff">Aviso de Privacidad</div><div style="padding:0 5vw .8rem;font-size:.8rem;color:#9ca3af">Última actualización: 23 de diciembre de 2026</div>' +
+    src.outerHTML + '</div>';
+  o.onclick = function(e){ if(e.target === o) avpCerrar(); };
+  document.body.appendChild(o);
+}
+function avpCerrar(){ var o = document.getElementById('avp-ov'); if(o) o.remove(); }
+function auPrivacidad(){ avpVer(); }
+function avpEntendido(leer){
+  try{ localStorage.setItem('avp_v', AVP_VERSION); }catch(e){}
+  var b = document.getElementById('avp-ban'); if(b) b.remove();
+  if(leer) avpVer();
+}
+function avpAvisar(){
+  var visto = ''; try{ visto = localStorage.getItem('avp_v') || ''; }catch(e){}
+  if(visto === AVP_VERSION || document.getElementById('avp-ban') || !document.getElementById('page-privacidad')) return;
+  if(document.getElementById('cm-ov') || document.getElementById('nav-ov') || document.getElementById('rcp')){ return setTimeout(avpAvisar, 8000); }
+  var b = document.createElement('div'); b.id = 'avp-ban'; b.setAttribute('role', 'dialog');
+  b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:99980;max-width:460px;margin:0 auto;background:#151922;border:1px solid #2b3240;border-radius:14px;padding:14px 16px;color:#e5e7eb;font-family:Inter,Barlow,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45)';
+  b.innerHTML = '<div style="display:flex;gap:12px;align-items:flex-start"><div style="flex:0 0 38px;height:38px;border-radius:10px;background:#1e2533;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div>' +
+    '<div style="flex:1;min-width:0"><b style="display:block;font-size:.95rem;color:#fff">Actualizamos nuestro Aviso de Privacidad</b><span style="display:block;font-size:.82rem;line-height:1.45;color:#9ca3af;margin-top:3px">Desde el 23 de diciembre de 2026 incluye la verificación de correo, los comprobantes por correo y nuevas medidas de seguridad. Al seguir usando CIBERSTORE aceptas el aviso actualizado.</span>' +
+    '<div style="display:flex;gap:8px;margin-top:10px"><button type="button" onclick="avpEntendido(true)" style="flex:1;border:0;border-radius:9px;padding:9px;font-weight:700;cursor:pointer;background:#2563eb;color:#fff">Leer aviso</button><button type="button" onclick="avpEntendido(false)" style="flex:1;border:1px solid #2b3240;border-radius:9px;padding:9px;font-weight:700;cursor:pointer;background:transparent;color:#e5e7eb">Entendido</button></div></div></div>';
+  document.body.appendChild(b);
+}
+setTimeout(avpAvisar, 4000);
