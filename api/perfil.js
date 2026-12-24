@@ -221,14 +221,14 @@ async function ruletaSincronizar(uid, username){
   const desde = new Date(Math.max(Date.parse(RULETA.desde()), Date.now() - 20 * 86400000)).toISOString();
   const rp = await rest('pedidos?username=eq.' + encodeURIComponent(username) + '&estado=eq.completado&precio=gte.' + RULETA.minimo() + '&created_at=gte.' + desde + '&created_at=lt.' + RULETA.hasta() + '&select=id,precio&order=id.asc&limit=200');
   if(rp.status >= 400 || !Array.isArray(rp.json) || !rp.json.length) return;
-  await rest('ruleta_giros?on_conflict=pedido_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+  await rest('ruleta_navidad?on_conflict=pedido_id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
     body: J(rp.json.map(x => ({ user_id: String(uid), username, pedido_id: Number(x.id), compra: Number(x.precio) || 0 }))) });
 }
 // usa los cupones activos en compras hechas DESPUÉS de girar (abona el reembolso al saldo)
 async function ruletaCobrar(uid, username){
-  const rc = await rest('ruleta_giros?user_id=eq.' + encodeURIComponent(uid) + '&cupon_estado=eq.activo&vence=gt.' + new Date().toISOString() + '&select=id,pct,tope,girado_at&order=girado_at.asc&limit=20');
+  const rc = await rest('ruleta_navidad?user_id=eq.' + encodeURIComponent(uid) + '&cupon_estado=eq.activo&vence=gt.' + new Date().toISOString() + '&select=id,pct,tope,girado_at&order=girado_at.asc&limit=20');
   const cupones = Array.isArray(rc.json) ? rc.json : []; if(!cupones.length) return [];
-  const ru = await rest('ruleta_giros?user_id=eq.' + encodeURIComponent(uid) + '&usado_pedido_id=not.is.null&select=usado_pedido_id&limit=500');
+  const ru = await rest('ruleta_navidad?user_id=eq.' + encodeURIComponent(uid) + '&usado_pedido_id=not.is.null&select=usado_pedido_id&limit=500');
   const usados = new Set((Array.isArray(ru.json) ? ru.json : []).map(x => Number(x.usado_pedido_id)));
   const rp = await rest('pedidos?username=eq.' + encodeURIComponent(username) + '&estado=eq.completado&precio=gte.' + RULETA.minimo() + '&created_at=gte.' + encodeURIComponent(cupones[0].girado_at) + '&select=id,precio,producto,created_at&order=id.asc&limit=100');
   const peds = (Array.isArray(rp.json) ? rp.json : []).filter(x => !usados.has(Number(x.id)));
@@ -240,7 +240,7 @@ async function ruletaCobrar(uid, username){
     const ped = peds.splice(i, 1)[0];
     const monto = Math.round(Math.min(Number(ped.precio) * Number(c.pct) / 100, Number(c.tope)) * 100) / 100;
     if(!(monto > 0)) continue;
-    const r = await rest('rpc/ruleta_reembolsar', { method: 'POST', body: J({ p_giro: c.id, p_pedido: Number(ped.id), p_monto: monto }) });
+    const r = await rest('rpc/ruleta_nav_reembolsar', { method: 'POST', body: J({ p_giro: c.id, p_pedido: Number(ped.id), p_monto: monto }) });
     const v = Array.isArray(r.json) ? r.json[0] : r.json;
     if(r.status < 400 && Number(v) > 0){
       hechos.push({ monto, pct: Number(c.pct), producto: String(ped.producto || '').replace(/\s*\((AUTO|MANUAL)\)|\s*#\d+$/g, '').slice(0, 80) });
@@ -250,7 +250,7 @@ async function ruletaCobrar(uid, username){
   return hechos;
 }
 async function ruletaResumen(uid){
-  const r = await rest('ruleta_giros?user_id=eq.' + encodeURIComponent(uid) + '&select=id,estado,premio,pct,tope,cupon_estado,vence,reembolso,girado_at&order=id.desc&limit=60');
+  const r = await rest('ruleta_navidad?user_id=eq.' + encodeURIComponent(uid) + '&select=id,estado,premio,pct,tope,cupon_estado,vence,reembolso,girado_at&order=id.desc&limit=60');
   if(r.status >= 400) return null;
   const l = Array.isArray(r.json) ? r.json : [], ahora = Date.now();
   return {
@@ -482,7 +482,7 @@ module.exports = async function handler(req, res){
       }
       if(!ruletaActiva()) return enviar(res, { ok: false, code: 'fuera', message: 'La Ruleta Navideña ya terminó. ¡Gracias por participar!' });
       const { pr, seg } = ruletaSortear();
-      const rg = await rest('rpc/ruleta_girar', { method: 'POST', body: J({ p_user: String(uid), p_premio: pr.nombre, p_pct: pr.pct, p_tope: pr.tope, p_seg: seg, p_dias: RULETA.dias() }) });
+      const rg = await rest('rpc/ruleta_nav_girar', { method: 'POST', body: J({ p_user: String(uid), p_premio: pr.nombre, p_pct: pr.pct, p_tope: pr.tope, p_seg: seg, p_dias: RULETA.dias() }) });
       if(rg.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'Falta ejecutar navidad_ruleta.sql en Supabase' });
       const gid = Array.isArray(rg.json) ? rg.json[0] : rg.json;
       if(!gid) return enviar(res, { ok: false, code: 'sin_giros', message: 'No tienes giros. Gana uno con cada compra de $' + RULETA.minimo() + ' o más.' });
