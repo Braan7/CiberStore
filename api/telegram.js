@@ -34,6 +34,16 @@ async function resolver(id, accion, adm, motivo){
   let j = null; try{ j = await r.json(); }catch(e){}
   return { status: r.status, json: j };
 }
+// bono por recarga: se abona una sola vez después de aprobar (función recarga_bono_abonar de bonos_recarga.sql)
+async function abonarBono(id){
+  try{
+    const c = cfg();
+    const r = await fetch(c.url + '/rest/v1/rpc/recarga_bono_abonar', { method: 'POST', headers: { apikey: c.key, Authorization: 'Bearer ' + c.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_id: id }) });
+    let j = null; try{ j = await r.json(); }catch(e){}
+    const v = Array.isArray(j) ? j[0] : j;
+    return r.status < 400 && Number(v) > 0 ? Number(v) : 0;
+  }catch(e){ return 0; }
+}
 async function reemplazar(m, texto, botones){
   const base = { chat_id: m.chat.id, message_id: m.message_id, parse_mode: 'HTML', reply_markup: { inline_keyboard: botones || [] } };
   if(m.photo || m.document || m.caption !== undefined) return tg('editMessageCaption', Object.assign(base, { caption: texto.slice(0, 1000) }));
@@ -80,8 +90,9 @@ module.exports = async function handler(req, res){
       const r = await resolver(id, acc, 'telegram ' + quien, acc === 'rechazar' ? 'No se pudo confirmar el pago (rechazada desde Telegram)' : null);
       let msg = String((r.json && (r.json.message || r.json.hint)) || '');
       if(r.status < 400){
-        await tg('answerCallbackQuery', { callback_query_id: cb.id, text: acc === 'aprobar' ? 'Aprobada y abonada' : 'Rechazada' });
-        await reemplazar(m, txt + '\n\n' + (acc === 'aprobar' ? '✅ <b>APROBADA</b>' : '❌ <b>RECHAZADA</b>') + ' por ' + esc(quien));
+        const bono = acc === 'aprobar' ? await abonarBono(id) : 0;
+        await tg('answerCallbackQuery', { callback_query_id: cb.id, text: acc === 'aprobar' ? 'Aprobada y abonada' + (bono ? ' + bonus $' + bono.toFixed(2) : '') : 'Rechazada' });
+        await reemplazar(m, txt + '\n\n' + (acc === 'aprobar' ? '✅ <b>APROBADA</b>' : '❌ <b>RECHAZADA</b>') + ' por ' + esc(quien) + (bono ? '\n🎁 <b>BONUS ABONADO:</b> +$' + bono.toFixed(2) : ''));
       } else if(/ya_resuelta:(\w+)/.test(msg)){
         await tg('answerCallbackQuery', { callback_query_id: cb.id, text: 'Ya estaba ' + /ya_resuelta:(\w+)/.exec(msg)[1] + '. No se abonó de nuevo.', show_alert: true });
         await reemplazar(m, txt + '\n\nℹ️ Ya estaba ' + esc(/ya_resuelta:(\w+)/.exec(msg)[1]));
