@@ -269,6 +269,22 @@ const COLS_CAT = 'clave,nombre,grupo,precio,mayoreo_min,mayoreo_precio,max_cant,
 // Lee el catálogo real. Si la tabla existe pero está vacía, la llena con los productos integrados (una sola vez, sin pisar nada).
 // ── Servidor 2 (Hexz): configuración de precios (+% sobre el precio de distribuidor) y sincronización con la tabla catalogo_checkout ──
 //    Se guarda en estado_config (clave "hexz_cfg"): { markup: 10, auto: true, t: última sincronización }
+// ── MÓDULOS de la tienda (se prenden/apagan desde el panel admin → Módulos). Por defecto, lo que no se usa queda apagado. ──
+const MODS_DEF = { catalogo: false, craftland: false, likes: false, likescred: false, roblox: false, rank_productos: false, d50: 'mantenimiento' };
+function modsLimpios(v){
+  const o = Object.assign({}, MODS_DEF);
+  if(v && typeof v === 'object') Object.keys(MODS_DEF).forEach(k => {
+    if(k === 'd50'){ if(['on', 'mantenimiento', 'off'].indexOf(v[k]) >= 0) o[k] = v[k]; }
+    else if(typeof v[k] === 'boolean') o[k] = v[k];
+  });
+  return o;
+}
+async function modsLeer(forzar){
+  if(!forzar && global.__mods && Date.now() - global.__mods.t < 60000) return global.__mods.v;
+  let v = null;
+  try{ const r = await rest('estado_config?clave=eq.modulos&select=valor'); if(Array.isArray(r.json) && r.json[0]) v = JSON.parse(r.json[0].valor); }catch(e){}
+  const m = modsLimpios(v); global.__mods = { t: Date.now(), v: m }; return m;
+}
 async function hzCfg(){
   try{ const r = await rest('estado_config?clave=eq.hexz_cfg&select=valor'); const v = Array.isArray(r.json) && r.json[0] ? JSON.parse(r.json[0].valor) : {}; return { markup: isFinite(Number(v.markup)) && v.markup !== null ? Number(v.markup) : 10, auto: v.auto !== false, t: Number(v.t) || 0, precios: hzPreciosDe(v.precios) }; }
   catch(e){ return { markup: 10, auto: true, t: 0, precios: hzPreciosDe(null) }; }
@@ -558,6 +574,10 @@ module.exports = async function handler(req, res){
       if(!sk.ok) return enviar(res, { ok: false, code: 'proveedor' });
       return enviar(res, { ok: true, productos: hzPublico(sk, await hzCfg()) });
     }
+    if(a === 'modulos'){
+      if(limite('mod|' + ip, 60, 60000)) return enviar(res, { ok: true, modulos: MODS_DEF });
+      return enviar(res, { ok: true, modulos: await modsLeer(false) });
+    }
     // ── Compras en vivo (público): últimas compras entregadas. Solo producto, ID del jugador CENSURADO y hora; nunca usuario, precio ni proveedor ──
     if(a === 'en_vivo'){
       if(limite('viv|' + ip, 30, 60000)) return enviar(res, { ok: false, code: 'limite' }, 429);
@@ -565,11 +585,14 @@ module.exports = async function handler(req, res){
         const tapa = id => { const d = String(id || '').replace(/\D/g, ''); return d.length >= 6 ? d.slice(0, 3) + '•'.repeat(d.length - 5) + d.slice(-2) : (d ? '•••' : ''); };
         const tipoDe = t => { t = String(t || '').toLowerCase(); return /diamant/.test(t) ? 'diamantes' : /fragment|token/.test(t) ? 'fragmentos' : /caja/.test(t) ? 'cajas' : /booyah|pase/.test(t) ? 'pases' : /like/.test(t) ? 'likes' : /tarjeta|semanal|mensual/.test(t) ? 'tarjetas' : /nivel/.test(t) ? 'niveles' : /robux|roblox/.test(t) ? 'robux' : 'otros'; };
         const limpio = t => String(t || '').replace(/\s*\((?:[^)]*\d{5,}[^)]*)\)/g, '').replace(/\b\d{7,}\b/g, '').replace(/\s+/g, ' ').trim().slice(0, 70);
+        // "1.060 Diamantes + 106 Bono (AUTO) #12" → "1,060 + 106 de bonus"; sin etiquetas internas (AUTO, MANUAL, VERIFICAR…)
+        const diamTxt = t => { const m = /(\d[\d.,]*)\s*diamantes?\s*\+\s*(\d[\d.,]*)\s*(?:de\s*)?(?:bono|bonus)/i.exec(t); if(m){ const n = x => Number(String(x).replace(/[.,]/g, '')).toLocaleString('en-US'); return n(m[1]) + ' + ' + n(m[2]) + ' de bonus'; } const s2 = /(\d[\d.,]*)\s*diamantes?/i.exec(t); return s2 ? Number(String(s2[1]).replace(/[.,]/g, '')).toLocaleString('en-US') + ' diamantes' : null; };
+        const quitaEtq = t => String(t || '').replace(/\s*\((?:AUTO|MANUAL|SIN VERIFICAR|ID NO VERIFICADO|[^)]*VERIFICAR[^)]*|DUPLICADA[^)]*)\)/gi, '').replace(/\s*#\d+\s*$/, '').replace(/\s*·\s*\d+\/\d+\s*$/, '').trim();
         const out = [];
         try{ const r = await rest('pedidos?estado=eq.completado&select=producto,cantidad,ff_id,created_at&order=created_at.desc&limit=25');
-          (Array.isArray(r.json) ? r.json : []).forEach(x => { const n = limpio(x.producto); if(n) out.push({ producto: n, cantidad: Number(x.cantidad) > 1 ? Number(x.cantidad) : null, tipo: tipoDe(n), id: tapa(x.ff_id), t: x.created_at }); }); }catch(e){}
+          (Array.isArray(r.json) ? r.json : []).forEach(x => { const n = limpio(quitaEtq(x.producto)); if(!n) return; const tp = tipoDe(n); if(tp === 'likes') return; const dt = tp === 'diamantes' ? diamTxt(n) : null; out.push({ producto: dt || n, cantidad: !dt && Number(x.cantidad) > 1 ? Number(x.cantidad) : null, tipo: tp, id: tapa(x.ff_id), t: x.created_at }); }); }catch(e){}
         try{ const r = await rest('ordenes_saldo_items?estado=eq.completada&select=nombre,grupo,ff_id,actualizada&order=actualizada.desc&limit=25');
-          (Array.isArray(r.json) ? r.json : []).forEach(x => { const n = limpio(x.nombre); if(n) out.push({ producto: n, cantidad: null, tipo: tipoDe(n + ' ' + (x.grupo || '')), id: tapa(x.ff_id), t: x.actualizada }); }); }catch(e){}
+          (Array.isArray(r.json) ? r.json : []).forEach(x => { const n = limpio(quitaEtq(x.nombre)); if(n) out.push({ producto: n, cantidad: null, tipo: tipoDe(n + ' ' + (x.grupo || '')), id: tapa(x.ff_id), t: x.actualizada }); }); }catch(e){}
         out.sort((m, n) => Date.parse(n.t || 0) - Date.parse(m.t || 0));
         global.__viv = { t: Date.now(), l: out.filter(x => x.t).slice(0, 20) };
       }
@@ -580,7 +603,8 @@ module.exports = async function handler(req, res){
       if(adm && !S.verificar(b.token)) return enviar(res, { ok: false, code: 'sesion_invalida', message: 'Tu sesión del panel venció. Entra de nuevo.' }, 401);
       if(!adm && limite('stk|' + ip, 40, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento.' }, 429);
       if(!global.__stk || Date.now() - global.__stk.t > (adm ? 8000 : 45000) || global.__stk.adm !== adm){
-        const tj = Date.now(), [lk, cf, pj, hx, co] = await Promise.all([LK.creditos().catch(() => ({ ok: false })), CRAFT.stockInfo().catch(() => ({ ok: false })), paseStock(!!process.env.LOJAFF_API_KEY).catch(() => ({ ok: false, ms: Date.now() - tj })), HZ.stock().catch(() => ({ ok: false })), llamarProveedor({ action: 'stock_regalos' }, req).catch(() => ({ ok: false }))]);
+        const md = await modsLeer(false), apag = Promise.resolve({ ok: false, code: 'apagado' });
+        const tj = Date.now(), [lk, cf, pj, hx, co] = await Promise.all([(md.likescred || md.likes || adm) ? LK.creditos().catch(() => ({ ok: false })) : apag, (md.craftland || adm) ? CRAFT.stockInfo().catch(() => ({ ok: false })) : apag, paseStock(!!process.env.LOJAFF_API_KEY).catch(() => ({ ok: false, ms: Date.now() - tj })), HZ.stock().catch(() => ({ ok: false })), llamarProveedor({ action: 'stock_regalos' }, req).catch(() => ({ ok: false }))]);
         // Servidor 2: precios automáticos (como máximo cada 10 min y solo si "auto" está activo)
         try{ if(HZ.configurado() && Date.now() - (global.__hzSyncT || 0) > 600000){ global.__hzSyncT = Date.now(); const hc = await hzCfg(); if(hc.auto) await hzSync().catch(() => {}); } }catch(e){}
         // Servidor 1 de cajas y fragmentos: total y disponibilidad (del proveedor actual)
@@ -651,6 +675,18 @@ module.exports = async function handler(req, res){
         }catch(e){ out.stock = null; }
         try{ const m = await agotadoMapa(true), kc = await leerCatalogo().catch(() => ({ productos: [] })); out.agotados = Object.keys(m).filter(k => agotadoVigente(m, k)).map(k => ({ srv: k, nombre: ((kc.productos || []).filter(x => x.srv === k).map(x => x.nombre)[0]) || k, hasta: m[k].hasta, motivo: m[k].motivo || '' })); }catch(e){ out.agotados = []; }
         return enviar(res, out);
+      }
+      if(a === 'admin_modulos'){
+        if(b.modulos && typeof b.modulos === 'object'){
+          const m = modsLimpios(b.modulos);
+          const w = await rest('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J([{ clave: 'modulos', valor: JSON.stringify(m), actualizado: new Date().toISOString() }]) });
+          if(w.status >= 400){
+            const w2 = await rest('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J([{ clave: 'modulos', valor: JSON.stringify(m) }]) });
+            if(w2.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'No se pudo guardar (tabla estado_config)' });
+          }
+          global.__mods = { t: Date.now(), v: m };
+        }
+        return enviar(res, { ok: true, modulos: await modsLeer(!b.modulos) });
       }
       if(a === 'admin_hexz'){
         if(limite('hz|' + adm, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
