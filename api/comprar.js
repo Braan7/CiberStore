@@ -28,7 +28,8 @@ const LJ = require('./_lojaff.js');   // Lojaff: envío automático del Pase Boo
 const P2 = require('./_pase2.js');    // Proveedor 2 (respaldo) del Pase Booyah: si el primero falla definitivamente, el pedido se manda por aquí
 const AV1 = require('./_api_v1.js');   // API de revendedores (/api/v1/*)
 const CRAFT = require('./_craft.js');   // Craftland · Nick color (llave: CRAFT_API_KEY)
-const HZ = require('./_hexz.js');   // Servidor 2 (Hexz, vía el puente) de Pase Booyah, Cajas y Fragmentos
+const HZ = require('./_hexz.js');
+const PA = require('./_provadm.js');   // panel admin: saldo, catálogo y pases de Hexz, Central One y Lojaff (solo lectura)   // Servidor 2 (Hexz, vía el puente) de Pase Booyah, Cajas y Fragmentos
 
 function enviar(res, body, status){ res.statusCode = status || 200; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(body)); }
 function ipDe(req){ return String((req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || 'x')).split(',')[0].trim(); }
@@ -47,7 +48,7 @@ async function db(path, opts){
   try{
     const r = await fetch(c.url + path, Object.assign({ signal: ctrl.signal }, opts, { headers: Object.assign({ apikey: c.key, Authorization: 'Bearer ' + c.key, 'Content-Type': 'application/json' }, (opts && opts.headers) || {}) }));
     let j = null; try{ j = await r.json(); }catch(e){}
-    return { status: r.status, json: j };
+    return { status: r.status, json: j, headers: r.headers };
   } finally { clearTimeout(t); }
 }
 const rest = (path, opts) => db('/rest/v1/' + path, opts);
@@ -687,6 +688,65 @@ module.exports = async function handler(req, res){
           global.__mods = { t: Date.now(), v: m };
         }
         return enviar(res, { ok: true, modulos: await modsLeer(!b.modulos) });
+      }
+      // ───────── Panel admin 2.0: proveedores, catálogos, pases y costos (solo lectura, salvo el costo manual) ─────────
+      if(a === 'admin_proveedores'){
+        if(limite('pv|' + adm, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
+        return enviar(res, await PA.resumen().catch(() => ({ ok: false, message: 'No se pudo consultar a los proveedores' })));
+      }
+      if(a === 'admin_prov_catalogo'){
+        if(limite('pc|' + adm, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
+        const pv = ['hexz', 'co', 'lojaff'].includes(b.prov) ? b.prov : 'hexz';
+        const c = await PA.catalogo(pv, b.forzar === true).catch(() => ({ ok: false, code: 'proveedor' }));
+        return enviar(res, Object.assign({ prov: pv, configurado: PA.configurado(pv) }, c));
+      }
+      if(a === 'admin_pases_prov'){
+        if(limite('pb|' + adm, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
+        const [ps, rc] = await Promise.all([PA.pases().catch(() => ({ ok: false })), rest('catalogo_checkout?grupo=eq.pase&select=clave,nombre,precio,activo,srv&order=orden.asc')]);
+        return enviar(res, Object.assign({}, ps, { tc: HZ.TC(), venta: Array.isArray(rc.json) ? rc.json.map(x => ({ clave: x.clave, nombre: x.nombre, precio: Number(x.precio), activo: x.activo !== false, srv: x.srv || null })) : [] }));
+      }
+      if(a === 'admin_costos'){
+        if(limite('ct|' + adm, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
+        const [dm, cat, hs, man] = await Promise.all([
+          PA.costosDiamantes().catch(() => ({ ok: false })),
+          rest('catalogo_checkout?select=clave,nombre,grupo,precio,activo,srv,orden&order=orden.asc'),
+          HZ.configurado() ? HZ.stock().catch(() => ({ ok: false })) : Promise.resolve({ ok: false }),
+          rest('estado_config?clave=eq.costos_manuales&select=valor&limit=1')
+        ]);
+        let manual = {}; try{ const v = Array.isArray(man.json) && man.json[0] ? man.json[0].valor : null; manual = v ? (typeof v === 'string' ? JSON.parse(v) : v) : {}; }catch(e){ manual = {}; }
+        const prods = (Array.isArray(cat.json) ? cat.json : []).map(x => {
+          let costo = null, fuente = null; const sp = HZ.spDe(x.clave);
+          if(sp && hs && hs.ok && hs[sp[0]] && hs[sp[0]].ok && hs[sp[0]].precio_usd > 0){ costo = Math.round(hs[sp[0]].precio_usd * sp[1] * 10000) / 10000; fuente = 'Hexz'; }
+          if(manual[x.clave] != null){ costo = Number(manual[x.clave]); fuente = 'manual'; }
+          return { clave: x.clave, nombre: x.nombre, grupo: x.grupo, precio: Number(x.precio), activo: x.activo !== false, costo_usd: costo, fuente, unidad: sp ? (hs && hs.ok && hs[sp[0]] && hs[sp[0]].precio_usd) || null : null, cantidad: sp ? sp[1] : null };
+        });
+        return enviar(res, { ok: true, diamantes: dm, productos: prods, manual, tc_respaldo: TC_GAN });
+      }
+      if(a === 'admin_costo_manual'){
+        const k = String(b.clave || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); if(!k) return enviar(res, { ok: false, code: 'solicitud', message: 'Producto inválido' });
+        const v = b.usd === null || b.usd === '' ? null : Number(b.usd); if(v !== null && !(isFinite(v) && v >= 0 && v < 10000)) return enviar(res, { ok: false, code: 'solicitud', message: 'Costo inválido' });
+        const rm = await rest('estado_config?clave=eq.costos_manuales&select=valor&limit=1'); let m = {}; try{ const x = Array.isArray(rm.json) && rm.json[0] ? rm.json[0].valor : null; m = x ? (typeof x === 'string' ? JSON.parse(x) : x) : {}; }catch(e){ m = {}; }
+        if(v === null) delete m[k]; else m[k] = Math.round(v * 10000) / 10000;
+        const w = await rest('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J([{ clave: 'costos_manuales', valor: JSON.stringify(m) }]) });
+        return enviar(res, w.status >= 400 ? { ok: false, code: 'db', message: 'No se pudo guardar (tabla estado_config)' } : { ok: true, manual: m });
+      }
+      if(a === 'admin_pedidos'){
+        // Búsqueda en TODOS los pedidos: número (#1003), usuario, ID de Free Fire o producto. Paginado de 50 en 50.
+        if(limite('pd|' + adm, 90, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
+        const q = String(b.q || '').trim().replace(/^#/, '').slice(0, 60), est = ['pendiente', 'procesando', 'enviado', 'completado', 'rechazado'].includes(b.estado) ? b.estado : '';
+        const lim = 50, off = Math.max(0, Math.min(100000, Math.floor(Number(b.offset) || 0)));
+        let f = est ? '&estado=eq.' + est : '';
+        if(q){
+          const t = q.replace(/[,()*%\\"]/g, ' ').trim(), like = encodeURIComponent('*' + t + '*');
+          if(/^\d{1,9}$/.test(t)) f += '&or=(id.eq.' + t + ',ff_id.eq.' + t + ')';
+          else if(/^\d{10,22}$/.test(t)) f += '&ff_id=eq.' + t;
+          else if(t) f += '&or=(username.ilike.' + like + ',producto.ilike.' + like + ')';
+        }
+        const sel = 'id,username,producto,cantidad,tipo,ff_id,precio,estado,created_at';
+        const r = await db('/rest/v1/pedidos?select=' + sel + f + '&order=id.desc&limit=' + lim + '&offset=' + off, { headers: { Prefer: 'count=exact' } });
+        if(r.status >= 400 || !Array.isArray(r.json)) return enviar(res, { ok: false, code: 'db', message: 'No se pudieron leer los pedidos' });
+        let total = null; try{ const cr = r.headers && (r.headers.get ? r.headers.get('content-range') : r.headers['content-range']); if(cr) total = Number(String(cr).split('/')[1]); }catch(e){}
+        return enviar(res, { ok: true, pedidos: r.json, total: isFinite(total) ? total : null, offset: off, mas: r.json.length === lim });
       }
       if(a === 'admin_hexz'){
         if(limite('hz|' + adm, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento' }, 429);
