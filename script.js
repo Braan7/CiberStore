@@ -23619,7 +23619,7 @@ function rcpCss(){
 }
 
 /* ── datos ── */
-function rcpValido(p){ return p && p.estado !== 'rechazado' && !/RECHAZAD|devuelt|NO DISPONIBLE|REEMBOLS|cancelad/i.test(String(p.producto || '')); }
+function rcpValido(p){ return p && (p.estado === 'completado' || p.estado === 'enviado') && !/RECHAZAD|devuelt|NO DISPONIBLE|REEMBOLS|cancelad|VERIFICAR|DUPLICAD/i.test(String(p.producto || '')) && rcpCat(p) !== 'otros'; }
 function rcpDiam(p){
   if(String(p.tipo) !== 'diamantes' || /fragment/i.test(p.producto || '')) return 0;
   var m = /(\d[\d.,]*)\s*diamantes?\s*\+\s*(\d[\d.,]*)\s*(?:bono|bonus)/i.exec(String(p.producto || ''));
@@ -23630,13 +23630,19 @@ function rcpDiam(p){
 function rcpCat(p){
   var n = String(p.producto || '').toLowerCase(), t = String(p.tipo || '');
   if(t === 'diamantes' && !/fragment/.test(n)) return 'diamantes';
-  if(t === 'likes' || /like/.test(n)) return 'likes';
+  if(t === 'likes' || /like/.test(n)) return 'otros';
   if(/pase|booyah|boyaah|elite|élite/.test(n) || t === 'pasesff') return 'pases';
   if(/caja|fragment|token|evo/.test(n)) return 'evo';
   if(t === 'membresia' || /membres|tarjeta semanal|tarjeta mensual/.test(n)) return 'membresias';
+  if(/diamante/.test(n)) return 'diamantes';
   return 'otros';
 }
-function rcpLimpio(p){ var s = (typeof mcLimpio === 'function') ? mcLimpio(p.producto) : String(p.producto || 'Pedido'); return s.replace(/\s*#\d+\s*$/, '').replace(/\s*\(OS\d+\)/, '').trim() || 'Pedido'; }
+function rcpLimpio(p){
+  var s = String(p.producto || '').replace(/\s*\((?:AUTO|MANUAL|OS\d+|[^)]*VERIFICAR[^)]*)\)/gi, '').replace(/\s*#\d+\s*$/, '').replace(/\s*·\s*\d+\/\d+\s*$/, '').replace(/\s*[-–]\s*ID:.*$/i, '').trim();
+  var m = /(\d[\d.,]*)\s*diamantes?\s*\+\s*(\d[\d.,]*)\s*(?:de\s*)?(?:bono|bonus)/i.exec(s);
+  if(m) return Number(m[1].replace(/[.,]/g, '')).toLocaleString('es-MX') + ' + ' + Number(m[2].replace(/[.,]/g, '')).toLocaleString('es-MX') + ' 💎';
+  return s.replace(/\s*[x×]\s*\d+\s*$/i, '').slice(0, 40) || 'Pedido';
+}
 function rcpCalcular(peds, anio){
   var v = (peds || []).filter(function(p){ var d = new Date(p.created_at); return d.getFullYear() === anio && rcpValido(p); });
   v.sort(function(a, b){ return new Date(a.created_at) - new Date(b.created_at); });
@@ -24598,3 +24604,429 @@ function avpAvisar(){
   document.body.appendChild(b);
 }
 setTimeout(avpAvisar, 4000);
+
+/* ═══════════ PEDIDOS POR LOTE · diamantes a 1–10 IDs en una sola orden ═══════════
+   Cada ID puede llevar un paquete distinto. Cada línea pasa por el MISMO flujo que una compra normal
+   (precio de su rango, cobro en el servidor, recarga automática y reembolso si falla), una tras otra. */
+var LOTE = { filas:[], corriendo:false, max:10 };
+var LOTE_ICO = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg>';
+function loteProductos(){
+  var l = (typeof _getDiamProductos === 'function') ? _getDiamProductos('ilim') : [];
+  return l.filter(function(p){ return p.package_id && p.tipo !== 'manual' && !p.esPase && Number(p.precio) > 0; });
+}
+function loteMXN(n){ return (typeof fmt === 'function') ? fmt(n) : '$' + Number(n || 0).toFixed(2); }
+function loteE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function loteInyectar(){
+  if(document.getElementById('page-lote')) return;
+  var home = document.getElementById('page-home'); if(!home) return;
+  var pg = document.createElement('div'); pg.className = 'page'; pg.id = 'page-lote';
+  pg.innerHTML = '<div class="ph"><div class="stag">Diamantes</div><h2 class="ptitle">Pedidos <span>por lote</span></h2><p class="psub">Envía diamantes a varios IDs de Free Fire en una sola orden (de 1 a 10). Cada ID puede llevar un paquete distinto.</p></div>' +
+    '<div id="lote-box" style="max-width:720px;margin:0 auto;padding:0 5vw 3rem"></div>';
+  home.parentNode.insertBefore(pg, home.nextSibling);
+  var ref = document.getElementById('ni-freefire');
+  if(ref && !document.getElementById('ni-lote')){
+    var ni = document.createElement('div'); ni.className = 'nav-item'; ni.id = 'ni-lote';
+    ni.onclick = function(){ goPage('lote'); try{ closeSB(); }catch(e){} };
+    ni.innerHTML = '<div class="nav-ico">' + LOTE_ICO + '</div> Pedidos por lote';
+    ref.parentNode.insertBefore(ni, ref);
+  }
+  var st = document.createElement('style'); st.textContent =
+    '#lote-box .lt-row{display:grid;grid-template-columns:26px 1fr 1.2fr 34px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07)}' +
+    '#lote-box .lt-n{font-weight:700;opacity:.6;text-align:center}' +
+    '#lote-box input,#lote-box select{width:100%;box-sizing:border-box;background:#0f131a;border:1px solid #2b3240;border-radius:9px;padding:10px;color:#fff;font-size:.9rem;outline:none}#lote-box input:focus,#lote-box select:focus{border-color:#3b82f6}' +
+    '#lote-box .lt-x{background:none;border:1px solid #2b3240;color:#9ca3af;border-radius:8px;height:38px;cursor:pointer;font-size:18px}' +
+    '#lote-box .lt-st{grid-column:2/5;font-size:.8rem;line-height:1.35;color:#9ca3af;min-height:0}#lote-box .lt-st:empty{display:none}#lote-box .lt-st.ok{color:#86efac}#lote-box .lt-st.err{color:#fca5a5}#lote-box .lt-st.pen{color:#fde68a}' +
+    '#lote-box .lt-add{margin-top:12px;background:transparent;border:1px dashed #3b4252;color:#cbd5e1;border-radius:10px;padding:11px;width:100%;cursor:pointer;font-weight:600}' +
+    '#lote-box .lt-tot{display:flex;justify-content:space-between;align-items:center;margin-top:18px;padding:14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}#lote-box .lt-tot b{font-size:1.25rem;color:#fff}' +
+    '#lote-box .lt-btns{display:flex;gap:10px;margin-top:12px}#lote-box .lt-btns button{flex:1;border:0;border-radius:11px;padding:13px;font-weight:700;font-size:.95rem;cursor:pointer}#lote-box .lt-btns button:disabled{opacity:.55;cursor:default}' +
+    '#lote-box .lt-v{background:rgba(255,255,255,.08);color:#fff}#lote-box .lt-p{background:#2563eb;color:#fff}' +
+    '#lote-box .lt-msg{margin-top:12px;font-size:.86rem;line-height:1.45;padding:10px 12px;border-radius:10px;display:none}#lote-box .lt-msg.on{display:block;background:rgba(255,255,255,.05)}' +
+    '#lote-box .lt-help{font-size:.78rem;color:#6b7280;line-height:1.5;margin-top:14px}' +
+    '@media(max-width:520px){#lote-box .lt-row{grid-template-columns:22px 1fr 34px}#lote-box .lt-row select{grid-column:2/3}#lote-box .lt-row .lt-x{grid-row:1;grid-column:3}#lote-box .lt-st{grid-column:2/4}}';
+  document.head.appendChild(st);
+  if(!LOTE.filas.length) LOTE.filas = [{ id:'', pk:'' }, { id:'', pk:'' }];
+  lotePintar();
+}
+function loteTotal(){ var prods = loteProductos(), t = 0; LOTE.filas.forEach(function(f){ var p = prods.filter(function(x){ return String(x.package_id) === String(f.pk); })[0]; if(p && f.id) t += Number(p.precio); }); return Math.round(t * 100) / 100; }
+function lotePintar(){
+  var box = document.getElementById('lote-box'); if(!box) return;
+  var logged = typeof authSession !== 'undefined' && !!authSession && !(typeof isGuest !== 'undefined' && isGuest);
+  if(!logged){ box.innerHTML = '<div class="lt-msg on">Inicia sesión para hacer pedidos por lote.</div><div class="lt-btns"><button class="lt-p" type="button" onclick="if(typeof showAuthModal===\'function\')showAuthModal()">Iniciar sesión</button></div>'; return; }
+  var prods = loteProductos();
+  var opts = '<option value="">Elige paquete</option>' + prods.map(function(p){ return '<option value="' + p.package_id + '">' + loteE(p.nombre) + ' · ' + loteE(loteMXN(p.precio)) + '</option>'; }).join('');
+  box.innerHTML = LOTE.filas.map(function(f, i){
+    return '<div class="lt-row" data-i="' + i + '"><div class="lt-n">' + (i + 1) + '</div>' +
+      '<input type="text" inputmode="numeric" maxlength="13" placeholder="ID de Free Fire" value="' + loteE(f.id) + '" oninput="loteSet(' + i + ',\'id\',this.value)"' + (LOTE.corriendo ? ' disabled' : '') + '>' +
+      '<select onchange="loteSet(' + i + ',\'pk\',this.value)"' + (LOTE.corriendo ? ' disabled' : '') + '>' + opts.replace('value="' + f.pk + '"', 'value="' + f.pk + '" selected') + '</select>' +
+      '<button type="button" class="lt-x" aria-label="Quitar" onclick="loteQuitar(' + i + ')"' + (LOTE.corriendo || LOTE.filas.length <= 1 ? ' disabled' : '') + '>×</button>' +
+      '<div class="lt-st ' + (f.cls || '') + '" id="lt-st-' + i + '">' + (f.st || '') + '</div></div>';
+  }).join('') +
+    (LOTE.filas.length < LOTE.max && !LOTE.corriendo ? '<button type="button" class="lt-add" onclick="loteAgregar()">+ Agregar otro ID (' + LOTE.filas.length + '/' + LOTE.max + ')</button>' : '') +
+    '<div class="lt-tot"><span>Total (' + LOTE.filas.filter(function(f){ return f.id && f.pk; }).length + ' recargas)</span><b id="lt-total">' + loteE(loteMXN(loteTotal())) + '</b></div>' +
+    '<div class="lt-btns"><button type="button" class="lt-v" id="lt-ver" onclick="loteVerificar()"' + (LOTE.corriendo ? ' disabled' : '') + '>Verificar IDs</button><button type="button" class="lt-p" id="lt-pagar" onclick="lotePagar()"' + (LOTE.corriendo ? ' disabled' : '') + '>Pagar y enviar</button></div>' +
+    '<div class="lt-msg" id="lt-msg"></div>' +
+    '<div class="lt-help">Se cobra de tu saldo con el precio de tu rango. Primero verificamos todos los IDs; las recargas salen una tras otra. Si alguna no se puede entregar, ese monto vuelve a tu saldo automáticamente. Cada recarga cuenta para el ranking y la Ruleta Navideña como una compra normal.</div>';
+}
+function loteSet(i, k, v){
+  var f = LOTE.filas[i]; if(!f) return;
+  if(k === 'id') v = String(v).replace(/\D/g, '').slice(0, 13);
+  if(f[k] !== v){ f[k] = v; f.ok = false; f.nombre = ''; f.st = ''; f.cls = ''; var s = document.getElementById('lt-st-' + i); if(s){ s.textContent = ''; s.className = 'lt-st'; } }
+  if(k === 'id'){ var inp = document.querySelector('#lote-box .lt-row[data-i="' + i + '"] input'); if(inp && inp.value !== v) inp.value = v; }
+  var t = document.getElementById('lt-total'); if(t) t.textContent = loteMXN(loteTotal());
+}
+function loteAgregar(){ if(LOTE.filas.length >= LOTE.max) return; var u = LOTE.filas[LOTE.filas.length - 1]; LOTE.filas.push({ id:'', pk: u ? u.pk : '' }); lotePintar(); var r = document.querySelectorAll('#lote-box .lt-row input'); if(r.length) r[r.length - 1].focus(); }
+function loteQuitar(i){ if(LOTE.filas.length <= 1) return; LOTE.filas.splice(i, 1); lotePintar(); }
+function loteMsg(t, cls){ var m = document.getElementById('lt-msg'); if(!m) return; m.className = 'lt-msg' + (t ? ' on' : ''); m.style.color = cls === 'err' ? '#fca5a5' : (cls === 'ok' ? '#86efac' : ''); m.innerHTML = t || ''; }
+function loteFilaSt(i, txt, cls){ var f = LOTE.filas[i]; if(!f) return; f.st = txt; f.cls = cls; var s = document.getElementById('lt-st-' + i); if(s){ s.innerHTML = txt; s.className = 'lt-st ' + cls; } }
+function loteValidas(){
+  var prods = loteProductos(), err = '';
+  var usadas = LOTE.filas.filter(function(f){ return f.id || f.pk; });
+  if(!usadas.length) return { err:'Agrega al menos un ID con su paquete.' };
+  usadas.forEach(function(f){ if(!err && (!/^\d{6,13}$/.test(f.id) || !f.pk)) err = 'Revisa que cada fila tenga un ID válido (6 a 13 números) y un paquete.'; });
+  return { err:err, filas:usadas, prods:prods };
+}
+// 1) verificar todos los IDs
+function loteVerificar(){
+  var v = loteValidas(); if(v.err){ loteMsg(v.err, 'err'); return Promise.resolve(false); }
+  loteMsg('Verificando IDs…');
+  var b = document.getElementById('lt-ver'); if(b) b.disabled = true;
+  var tareas = LOTE.filas.map(function(f, i){
+    if(!f.id || !f.pk) return Promise.resolve(true);
+    if(f.ok) return Promise.resolve(true);
+    loteFilaSt(i, 'Verificando…', 'pen');
+    return fetchRecargaAuto(COMPRAR_RECARGA_URL, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ action:'validar', product_id: Number(f.pk) >= 8000000 ? 351 : Number(f.pk), service_user_id: f.id }) })
+      .then(function(r){ return r.json(); }).then(function(val){
+        if(val && val.success && val.motivo === 'region'){ f.ok = false; loteFilaSt(i, 'Ese ID es de otra región (' + loteE(val.region_txt || val.region || '') + '). No se puede recargar.', 'err'); return false; }
+        if(!val || !val.success || !val.valido){ f.ok = false; loteFilaSt(i, 'No pudimos verificar este ID. Revisa que esté bien escrito.', 'err'); return false; }
+        f.ok = true; f.nombre = val.nombre || 'Jugador'; loteFilaSt(i, '✓ ' + loteE(f.nombre), 'ok'); return true;
+      }).catch(function(){ f.ok = false; loteFilaSt(i, 'Error de conexión al verificar.', 'err'); return false; });
+  });
+  return Promise.all(tareas).then(function(rs){
+    if(b) b.disabled = false;
+    var bien = rs.every(Boolean);
+    loteMsg(bien ? 'Todos los IDs están verificados. Revisa el total y toca "Pagar y enviar".' : 'Hay IDs con problema. Corrígelos o quita esas filas para continuar.', bien ? 'ok' : 'err');
+    return bien;
+  });
+}
+// 2) pagar y enviar, una por una, con el flujo normal de compra
+function loteEsperarFin(ms){
+  return new Promise(function(ok){ var t0 = Date.now(); (function mira(){ if(!_comprandoDiam || Date.now() - t0 > ms) return ok(); setTimeout(mira, 300); })(); });
+}
+function lotePagar(){
+  if(LOTE.corriendo) return;
+  var v = loteValidas(); if(v.err){ loteMsg(v.err, 'err'); return; }
+  var pend = LOTE.filas.some(function(f){ return f.id && f.pk && !f.ok; });
+  (pend ? loteVerificar() : Promise.resolve(true)).then(function(bien){
+    if(!bien) return;
+    var filas = LOTE.filas.map(function(f, i){ return { f:f, i:i }; }).filter(function(x){ return x.f.id && x.f.pk && x.f.ok; });
+    var total = loteTotal();
+    if(!confirm('¿Enviar ' + filas.length + ' recarga' + (filas.length === 1 ? '' : 's') + ' por ' + loteMXN(total) + '?\nSe cobrará de tu saldo.')) return;
+    LOTE.corriendo = true; lotePintar(); loteMsg('Revisando tu saldo…');
+    verificarSaldoFresco(total, function(alcanza, saldoReal){
+      if(!alcanza){ LOTE.corriendo = false; lotePintar(); loteMsg('Saldo insuficiente: tienes ' + loteMXN(saldoReal) + ' y el lote cuesta ' + loteMXN(total) + '. <span style="text-decoration:underline;cursor:pointer" onclick="goPage(\'saldo\')">Recargar saldo</span>', 'err'); return; }
+      // durante el lote no se abren los recibos ni se cierra el detalle de diamantes en cada recarga
+      var recibo = window._mostrarReciboRecarga, cerrar = window.cerrarDiamDetalle;
+      window._mostrarReciboRecarga = function(pp, id, nom, status){ LOTE.ultimo = status || 'COMPLETED'; }; window.cerrarDiamDetalle = function(){};
+      try{ _mostrarReciboRecarga = window._mostrarReciboRecarga; cerrarDiamDetalle = window.cerrarDiamDetalle; }catch(e){}
+      var res = { ok:0, pen:0, err:0 }, k = 0, prods = loteProductos();
+      var btnStub = document.createElement('button');
+      (function siguiente(){
+        if(k >= filas.length){
+          window._mostrarReciboRecarga = recibo; window.cerrarDiamDetalle = cerrar;
+          try{ _mostrarReciboRecarga = recibo; cerrarDiamDetalle = cerrar; }catch(e){}
+          LOTE.corriendo = false; var guard = LOTE.filas.map(function(f){ return { st:f.st, cls:f.cls }; }); lotePintar();
+          LOTE.filas.forEach(function(f, i){ loteFilaSt(i, guard[i].st, guard[i].cls); });
+          loteMsg('Lote terminado: <b>' + res.ok + '</b> entregada' + (res.ok === 1 ? '' : 's') + (res.pen ? ' · <b>' + res.pen + '</b> en verificación' : '') + (res.err ? ' · <b>' + res.err + '</b> rechazada' + (res.err === 1 ? '' : 's') + ' (su monto vuelve a tu saldo)' : '') + '. Puedes verlas en Mis compras.', res.err ? '' : 'ok');
+          try{ if(typeof refreshUserBalance === 'function') refreshUserBalance(); }catch(e){}
+          return;
+        }
+        var x = filas[k++], p = prods.filter(function(q){ return String(q.package_id) === String(x.f.pk); })[0];
+        if(!p){ res.err++; loteFilaSt(x.i, 'Paquete no disponible.', 'err'); return setTimeout(siguiente, 200); }
+        loteMsg('Enviando ' + k + ' de ' + filas.length + '…');
+        loteFilaSt(x.i, '<span class="rc-spin"></span> Enviando ' + loteE(p.nombre) + '…', 'pen');
+        var msg = document.createElement('div');
+        LOTE.ultimo = null; _comprandoDiam = true;
+        try{ window._ejecutarRecargaVerificada(p, x.f.id, x.f.nombre, 'verified', btnStub, msg); }catch(e){ _comprandoDiam = false; }
+        loteEsperarFin(180000).then(function(){
+          var h = msg.innerHTML;
+          if(LOTE.ultimo === 'COMPLETED' || /rc-state--ok/.test(h)){ res.ok++; loteFilaSt(x.i, '✓ Entregado a ' + loteE(x.f.nombre) + ' · ' + loteE(p.nombre), 'ok'); }
+          else if(LOTE.ultimo === 'PENDING'){ res.ok++; loteFilaSt(x.i, '✓ Enviado a ' + loteE(x.f.nombre) + ' · llega en unos minutos', 'ok'); }
+          else if(/rc-state--err/.test(h)){ res.err++; var sub = (msg.querySelector('.rc-state-title') || {}).textContent || 'Rechazada'; loteFilaSt(x.i, '✗ ' + loteE(sub) + ' · si se cobró, vuelve a tu saldo', 'err'); }
+          else { res.pen++; loteFilaSt(x.i, 'En verificación · si no llega en unos minutos, contacta a soporte', 'pen'); }
+          setTimeout(siguiente, 900);
+        });
+      })();
+    });
+  });
+}
+(function(){
+  var ini = function(){ loteInyectar(); };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
+  setTimeout(loteInyectar, 1500);
+  var _goLote = goPage;
+  goPage = function(id){ var r = _goLote.apply(this, arguments); if(id === 'lote'){ loteInyectar(); try{ if(typeof VIP !== 'undefined' && !VIP.precios && typeof vipCargarPrecios === 'function') vipCargarPrecios(); }catch(e){} setTimeout(function(){ if(!LOTE.corriendo) lotePintar(); }, 50); } return r; };
+})();
+
+/* ═══════════ MANTENIMIENTO 2026 · MÓDULOS (se prenden/apagan desde Admin → Módulos) ═══════════
+   Por defecto se ocultan: Catálogo (y "Explora por juego"), Craftland, Likes, Likes 2K · Créditos, Roblox (en construcción)
+   y los rankings por producto. Diamantes al 50% queda "En mantenimiento". Nada se borra: todo vuelve con un interruptor. */
+var MODS_DEF = { catalogo:false, craftland:false, likes:false, likescred:false, roblox:false, rank_productos:false, d50:'mantenimiento' };
+var MODS = (function(){ try{ var v = JSON.parse(localStorage.getItem('cs_mods') || 'null'); if(v && typeof v === 'object') return Object.assign({}, MODS_DEF, v); }catch(e){} return Object.assign({}, MODS_DEF); })();
+var MODS_PAG = { catalogo:'catalogo', craftland:'craftland', likes2k:'likes', likescred:'likescred' };
+function modsCss(){
+  var r = [];
+  if(!MODS.catalogo) r.push('#ni-catalogo', '[data-mod="catalogo"]');
+  if(!MODS.craftland) r.push('#ni-craftland', '[data-mod="craftland"]');
+  if(!MODS.likes) r.push('#ni-likes', '[data-mod="likes"]');
+  if(!MODS.likescred) r.push('#ni-likescred', '[data-mod="likescred"]');
+  if(!MODS.roblox) r.push('[data-mod="roblox"]', '#page-catalogo .ctg-card.ctg-obra');
+  if(!MODS.rank_productos) r.push('[data-mod="rank_productos"]', '#rkp');
+  if(MODS.d50 === 'off') r.push('#dtab-d50');
+  var s = document.getElementById('mods-css'); if(!s){ s = document.createElement('style'); s.id = 'mods-css'; (document.head || document.documentElement).appendChild(s); }
+  // con el prefijo gana a las reglas del menú (#sidebar .nav-item{display:flex!important})
+  s.textContent = r.length ? r.map(function(x){ return 'html body #sidebar ' + x + ',html body ' + x; }).join(',') + '{display:none!important}' : '';
+}
+// marca los bloques que se pueden ocultar (algunos se arman después con JavaScript)
+function modsMarcar(){
+  var q = function(sel, mod){ document.querySelectorAll(sel).forEach(function(e){ if(!e.getAttribute('data-mod')) e.setAttribute('data-mod', mod); }); };
+  q('#page-ffhub .ff-acc-card[onclick*="\'craftland\'"], #page-home .ip-game[onclick*="\'craftland\'"]', 'craftland');
+  q('#page-ffhub .ff-acc-card[onclick*="\'likes2k\'"]', 'likes');
+  q('#page-ffhub .ff-acc-card[onclick*="\'likescred\'"]', 'likescred');
+  document.querySelectorAll('#page-home .ip-sec2').forEach(function(s){ var h = s.querySelector('h2'); if(h && /Explora por juego/i.test(h.textContent) && !s.getAttribute('data-mod')) s.setAttribute('data-mod', 'catalogo'); });
+  // ranking de diamantes: Hoy · Semana · Mes · Todo el tiempo
+  var tabs = document.querySelectorAll('#rk-nuevo [onclick^="rkTab("]');
+  if(tabs.length){
+    var h = null; tabs.forEach(function(t){ if(/rkTab\('historico'\)/.test(t.getAttribute('onclick'))) h = t; });
+    if(h && h.getAttribute('data-ok') !== '1'){ h.setAttribute('data-ok', '1'); h.textContent = 'Todo el tiempo'; var last = tabs[tabs.length - 1]; if(last !== h) last.parentNode.insertBefore(h, last.nextSibling); }
+  }
+  // Free Fire: textos y botón de regreso según lo que esté activo
+  var ff = document.getElementById('page-ffhub');
+  if(ff){
+    var back = ff.querySelector('.sop-back'); if(back && !MODS.catalogo && back.getAttribute('data-m') !== '1'){ back.setAttribute('data-m', '1'); back.setAttribute('onclick', "goPage('home')"); back.innerHTML = '&#8592; Volver al inicio'; }
+    ff.querySelectorAll('div').forEach(function(d){ if(d.children.length === 0 && /^Diamantes, regalos por correo, Craftland y likes$/.test(d.textContent)){ var x = ['Diamantes', 'regalos por correo']; if(MODS.craftland) x.push('Craftland'); if(MODS.likes || MODS.likescred) x.push('likes'); d.textContent = x.length > 2 ? x.slice(0, -1).join(', ') + ' y ' + x[x.length - 1] : x.join(' y '); } });
+  }
+  // Diamantes al 50%: etiqueta de mantenimiento
+  var t50 = document.getElementById('dtab-d50');
+  if(t50){ var esM = MODS.d50 === 'mantenimiento'; if(esM && !t50.getAttribute('data-mt')){ t50.setAttribute('data-mt', '1'); t50.setAttribute('data-txt', t50.innerHTML); t50.innerHTML = 'Diamantes al 50% <span style="font-size:.7em;padding:.1rem .4rem;border-radius:6px;background:rgba(234,179,8,.15);color:#fde68a;margin-left:.25rem">MANTENIMIENTO</span>'; } else if(!esM && t50.getAttribute('data-mt')){ t50.innerHTML = t50.getAttribute('data-txt'); t50.removeAttribute('data-mt'); } }
+  // Pedidos por lote: siempre junto a Free Fire en el menú
+  var lo = document.getElementById('ni-lote'), ffi = document.getElementById('ni-ffhub');
+  if(lo && ffi && lo.previousElementSibling !== ffi){ ffi.parentNode.insertBefore(lo, ffi.nextSibling); lo.style.display = ''; }
+}
+function modsAplicar(){ modsCss(); modsMarcar(); }
+function modsCargar(){
+  return fetch('/api/comprar', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ action:'modulos' }) })
+    .then(function(r){ return r.json(); }).then(function(j){ if(j && j.ok && j.modulos){ MODS = Object.assign({}, MODS_DEF, j.modulos); try{ localStorage.setItem('cs_mods', JSON.stringify(MODS)); }catch(e){} modsAplicar(); } return MODS; })
+    .catch(function(){ return MODS; });
+}
+(function(){
+  modsCss();
+  var ini = function(){ modsAplicar(); };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
+  setTimeout(modsCargar, 1200);
+  setInterval(modsMarcar, 2500);
+  // páginas apagadas: se regresa a Free Fire
+  var _goMods = goPage;
+  goPage = function(id){
+    var m = MODS_PAG[id];
+    if(m && !MODS[m]){ if(typeof showToast === 'function') showToast('Esta sección no está disponible por ahora', 2500); return _goMods.call(this, id === 'catalogo' ? 'home' : 'ffhub'); }
+    var r = _goMods.apply(this, arguments); setTimeout(modsMarcar, 60); return r;
+  };
+  // Diamantes al 50% en mantenimiento
+  var _sdt = setDiamTipo;
+  setDiamTipo = function(tipo){
+    var r = _sdt.apply(this, arguments);
+    if(tipo === 'd50' && MODS.d50 === 'mantenimiento'){
+      var g = document.getElementById('diam-grid'), c = document.getElementById('diam-count'); if(c) c.textContent = '0';
+      if(g) g.innerHTML = '<div style="grid-column:1/-1;padding:1.4rem 1.2rem;border-radius:12px;border:1px solid rgba(234,179,8,.3);background:rgba(234,179,8,.07);text-align:center;line-height:1.5"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fde68a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:.4rem"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><div style="font-weight:800;color:#fff;font-size:1rem">Diamantes al 50% en mantenimiento</div><div style="font-size:.85rem;color:#cbd5e1;margin-top:.3rem">Esta modalidad está desconectada por ahora. Mientras tanto puedes recargar con <b>Diamantes ilimitados</b> o con los <b>Combos</b>.</div><button type="button" onclick="setDiamTipo(\'ilim\')" style="margin-top:.9rem;border:0;border-radius:10px;padding:.65rem 1.1rem;background:#2563eb;color:#fff;font-weight:700;cursor:pointer">Ver diamantes ilimitados</button></div>';
+    }
+    return r;
+  };
+})();
+
+/* ── Admin → Módulos ── */
+var AMO = { m:null, msg:'' };
+var AMO_LISTA = [
+  ['catalogo', 'Catálogo de juegos', 'Página "Catálogo" del menú y la sección "Explora por juego" del inicio'],
+  ['roblox', 'Roblox (en construcción)', 'Tarjeta de Roblox dentro del catálogo'],
+  ['craftland', 'Craftland', 'Nick color de Craftland (menú, Free Fire e inicio)'],
+  ['likes', 'Likes', 'Likes para la cuenta del jugador'],
+  ['likescred', 'Likes 2K · Créditos', 'Compra y uso de créditos de likes'],
+  ['rank_productos', 'Rankings por producto', 'Rankings de pases, fragmentos y cajas (el de diamantes siempre se ve)']
+];
+function amoInyectar(){
+  if(document.getElementById('admn-modulos')) return;
+  var ref = document.getElementById('admn-correos') || document.getElementById('admn-inactivos'), sref = document.getElementById('adms-correos') || document.getElementById('adms-inactivos');
+  if(!ref || !sref) return;
+  var b = document.createElement('button'); b.className = 'adm-nav-btn'; b.id = 'admn-modulos'; b.onclick = function(){ admFullTab('modulos'); };
+  b.innerHTML = '<svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="3"/><circle cx="16" cy="7" r="1.6"/><rect x="3" y="14" width="18" height="6" rx="3"/><circle cx="8" cy="17" r="1.6"/></svg> Módulos';
+  ref.parentNode.insertBefore(b, ref.nextSibling);
+  var s = document.createElement('div'); s.className = 'adm-section'; s.id = 'adms-modulos';
+  s.innerHTML = '<div class="adm-card-title">Módulos de la tienda</div><div id="amo-body"><div style="opacity:.7;padding:1rem 0">Cargando…</div></div>';
+  sref.parentNode.insertBefore(s, sref.nextSibling);
+  var st = document.createElement('style'); st.textContent =
+    '#adms-modulos .amo-r{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.85rem 1rem;border:1px solid rgba(255,255,255,.08);border-radius:11px;background:rgba(255,255,255,.03);margin-bottom:.55rem}' +
+    '#adms-modulos .amo-r b{display:block;color:#fff;font-size:.92rem}#adms-modulos .amo-r small{display:block;opacity:.65;font-size:.78rem;margin-top:.15rem}' +
+    '#adms-modulos .amo-sw{position:relative;width:46px;height:26px;flex:0 0 46px;border-radius:13px;background:#374151;border:0;cursor:pointer;transition:background .2s}#adms-modulos .amo-sw:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s}#adms-modulos .amo-sw.on{background:#16a34a}#adms-modulos .amo-sw.on:after{left:23px}' +
+    '#adms-modulos select{background:#0f131a;border:1px solid #2b3240;border-radius:8px;color:#fff;padding:.45rem .55rem}';
+  document.head.appendChild(st);
+}
+function amoApi(m){
+  var tok = (typeof csAdminSesionToken === 'function') ? csAdminSesionToken() : '';
+  return fetch('/api/comprar', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(Object.assign({ action:'admin_modulos', token:tok }, m ? { modulos:m } : {})) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta no válida (' + r.status + ')' }; }); }).catch(function(){ return { ok:false, message:'Sin conexión' }; });
+}
+function amoPintar(){
+  var body = document.getElementById('amo-body'); if(!body) return;
+  var m = AMO.m;
+  if(!m){ body.innerHTML = '<div style="opacity:.7;padding:1rem 0">' + cmEsc(AMO.msg || 'Cargando…') + '</div>'; return; }
+  body.innerHTML = '<p style="opacity:.75;font-size:.85rem;margin:0 0 .9rem;line-height:1.45">Lo apagado no se borra: desaparece del menú y de la tienda hasta que lo vuelvas a prender. Los cambios se ven en las páginas de los clientes en menos de 1 minuto.</p>' +
+    AMO_LISTA.map(function(x){ return '<div class="amo-r"><div><b>' + x[1] + '</b><small>' + x[2] + '</small></div><button type="button" class="amo-sw' + (m[x[0]] ? ' on' : '') + '" aria-label="' + x[1] + '" onclick="amoCambiar(\'' + x[0] + '\')"></button></div>'; }).join('') +
+    '<div class="amo-r"><div><b>Diamantes al 50%</b><small>Activo, en mantenimiento (se ve pero no se puede comprar) u oculto</small></div><select onchange="amoCambiar(\'d50\', this.value)">' +
+      [['on', 'Activo'], ['mantenimiento', 'Mantenimiento'], ['off', 'Oculto']].map(function(o){ return '<option value="' + o[0] + '"' + (m.d50 === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+    (AMO.msg ? '<div style="margin-top:.6rem;font-size:.85rem;opacity:.85">' + cmEsc(AMO.msg) + '</div>' : '');
+}
+function amoCargar(){ AMO.msg = ''; amoApi(null).then(function(r){ if(r && r.ok){ AMO.m = r.modulos; } else AMO.msg = (r && r.message) || 'No se pudo cargar'; amoPintar(); }); }
+function amoCambiar(k, v){
+  if(!AMO.m) return; var n = Object.assign({}, AMO.m); n[k] = (k === 'd50') ? v : !n[k];
+  AMO.m = n; AMO.msg = 'Guardando…'; amoPintar();
+  amoApi(n).then(function(r){ if(r && r.ok){ AMO.m = r.modulos; AMO.msg = 'Guardado ✓'; MODS = Object.assign({}, MODS_DEF, r.modulos); try{ localStorage.setItem('cs_mods', JSON.stringify(MODS)); }catch(e){} modsAplicar(); } else { AMO.msg = (r && r.message) || 'No se pudo guardar'; amoCargar(); } amoPintar(); });
+}
+(function(){
+  var _aft = admFullTab;
+  admFullTab = function(tab){
+    amoInyectar(); _aft(tab);
+    var b = document.getElementById('admn-modulos'), s = document.getElementById('adms-modulos');
+    if(b) b.className = 'adm-nav-btn' + (tab === 'modulos' ? ' active' : '');
+    if(s) s.className = 'adm-section' + (tab === 'modulos' ? ' active' : '');
+    if(tab === 'modulos') amoCargar();
+  };
+  setInterval(amoInyectar, 3000); setTimeout(amoInyectar, 1500);
+})();
+
+/* ═══════════ DIAMANTES MÁS RÁPIDOS ═══════════
+   1) Los precios de tu rango se guardan en el celular: al abrir la tienda ya salen bien, sin esperar al servidor.
+   2) Precios y disponibilidad se piden al cargar la página (antes solo al entrar a Diamantes).
+   3) Las imágenes de los paquetes se piden antes de que se necesiten. */
+(function(){
+  var K = 'cs_vip_precios';
+  function clave(){ try{ return (authSession && authSession.username ? authSession.username.toLowerCase() : 'visitante'); }catch(e){ return 'visitante'; } }
+  try{
+    var c = JSON.parse(localStorage.getItem(K) || 'null');
+    if(c && c.u === clave() && Array.isArray(c.precios) && Date.now() - c.t < 24 * 3600e3 && typeof VIP !== 'undefined' && !VIP.precios){
+      VIP.precios = c.precios; VIP.rango = c.rango === 'VIP' ? 'VIP' : 'CLIENTE'; vipAplicarPrecios();
+    }
+  }catch(e){}
+  if(typeof vipCargarPrecios === 'function'){
+    var _vcp = vipCargarPrecios;
+    vipCargarPrecios = function(){ return _vcp.apply(this, arguments).then(function(j){ try{ if(j && j.ok && Array.isArray(j.precios)) localStorage.setItem(K, JSON.stringify({ u: clave(), t: Date.now(), rango: j.rango, precios: j.precios })); }catch(e){} return j; }); };
+  }
+  // al cargar: precios de tu rango y disponibilidad, sin esperar a que entres a Diamantes
+  setTimeout(function(){ try{ if(typeof vipCargarPrecios === 'function') vipCargarPrecios(); }catch(e){} }, 700);
+  setTimeout(function(){ try{ if(typeof provRevisar === 'function') provRevisar(true); }catch(e){} }, 1000);
+  // imágenes de los paquetes: se precargan cuando el navegador está libre
+  var pre = function(){ try{ (RECARGAS_AUTO || []).forEach(function(r){ if(r.img){ var i = new Image(); i.decoding = 'async'; i.src = r.img; } }); }catch(e){} };
+  if('requestIdleCallback' in window) requestIdleCallback(pre, { timeout: 3000 }); else setTimeout(pre, 1500);
+})();
+
+/* ── Compras en vivo: "Diamantes 310 + 31 de bonus", fragmentos, cajas y pases con su nombre limpio ── */
+ipvNombre = function(n){
+  n = String(n || '').replace(/\s*\((?:AUTO|MANUAL|[^)]*VERIFICAR[^)]*)\)/gi, '').replace(/\s*#\d+\s*$/, '').trim();
+  var f = function(x){ return Number(String(x).replace(/[.,]/g, '')).toLocaleString('en-US'); };
+  var m = /^(\d[\d.,]*)\s*\+\s*(\d[\d.,]*)\s*de bonus$/i.exec(n) || /(\d[\d.,]*)\s*diamantes?\s*\+\s*(\d[\d.,]*)\s*(?:de\s*)?(?:bono|bonus)/i.exec(n);
+  if(m) return 'Diamantes ' + f(m[1]) + ' + ' + f(m[2]) + ' de bonus';
+  m = /^(\d[\d.,]*)\s*diamantes?$/i.exec(n); if(m) return 'Diamantes ' + f(m[1]);
+  return n;
+};
+
+/* ═══════════ CIBER · asistente que explica cómo usar la tienda ═══════════
+   Personaje con menú de temas: responde dudas frecuentes y lleva al cliente a la sección correcta.
+   También entiende preguntas escritas (busca palabras clave). No usa servicios externos. */
+var ASIS = { abierto:false, hist:[] };
+var ASIS_AV = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3l4 5h-8z" fill="#7dd3fc"/><rect x="22.5" y="7" width="3" height="5" rx="1.5" fill="#93c5fd"/><rect x="8" y="12" width="32" height="26" rx="11" fill="#1e3a8a"/><rect x="12" y="17" width="24" height="15" rx="7.5" fill="#0b1220"/><circle cx="19" cy="24.5" r="2.6" fill="#7dd3fc"/><circle cx="29" cy="24.5" r="2.6" fill="#7dd3fc"/><path d="M20.5 29.2q3.5 2.3 7 0" stroke="#7dd3fc" stroke-width="1.6" fill="none" stroke-linecap="round"/><rect x="4" y="21" width="4" height="9" rx="2" fill="#2563eb"/><rect x="40" y="21" width="4" height="9" rx="2" fill="#2563eb"/><rect x="17" y="38" width="14" height="5" rx="2.5" fill="#1e3a8a"/></svg>';
+// [id, título del menú, respuesta, [botones: texto, acción JS], palabras clave]
+var ASIS_TEMAS = [
+  ['saldo', 'Cómo recargar saldo', 'Para comprar necesitas saldo en tu billetera:<br>1. Abre <b>Recargar saldo</b>.<br>2. Elige el método (transferencia, etc.) y el monto (mínimo 5 USD).<br>3. Haz el pago y sube tu comprobante.<br>4. Cuando lo aprobamos, el saldo aparece en tu cuenta. Desde 25 USD te damos <b>bonus extra</b>.', [['Recargar saldo', "goPage('saldo')"]], /saldo|recarg(ar|o) saldo|deposit|transfer|pagar|pago|comprobante|billetera|oxxo|spei/],
+  ['diamantes', 'Cómo comprar diamantes', 'Es automático:<br>1. Entra a <b>Diamantes</b> y elige un paquete.<br>2. Escribe tu <b>ID de Free Fire</b> y toca verificar: te mostramos tu nombre y foto para confirmar.<br>3. Paga con tu saldo. La recarga llega en segundos.<br>Si algo falla, el saldo vuelve solo a tu cuenta.', [['Ver diamantes', "goPage('diamantes')"]], /diamante|recarga(r)? (de )?ff|free ?fire|paquete|combo|ilimitad/],
+  ['lote', 'Recargar varios IDs a la vez', 'Con <b>Pedidos por lote</b> envías diamantes a <b>1 hasta 10 IDs</b> en una sola orden, cada uno con su paquete. Primero verificamos todos los IDs, después se envían uno por uno y ves el resultado de cada uno.', [['Ir a Pedidos por lote', "goPage('lote')"]], /lote|varios|muchos ids|amigos|clan|10 ids|varias cuentas/],
+  ['regalos', 'Pases, cajas y fragmentos', 'En <b>Regalos por correo</b> compras el Pase Booyah, Cajas EVO y Fragmentos (de 1 a 500 unidades). Llegan al <b>correo del juego</b> de esa cuenta. Revisa siempre que tu ID sea de la región correcta antes de pagar.', [['Ver regalos por correo', "goPage('regalos')"]], /pase|booyah|caja|fragment|token|evo|regalo|correo del juego/],
+  ['tiempo', '¿Cuánto tarda?', 'Los diamantes automáticos suelen llegar en <b>segundos o pocos minutos</b>. Los regalos por correo pueden tardar un poco más y las cajas grandes salen de 100 en 100. Puedes ver el estado en <b>Mis compras</b>.', [['Ver mis compras', "goPage('miscompras')"]], /tarda|cuanto tiempo|cuándo llega|cuando llega|demora|no (me )?ha llegado|no llega|lleg/],
+  ['compras', 'Seguir mis pedidos', 'En <b>Mis compras</b> ves todos tus pedidos con su estado: en proceso, entregado o rechazado. Si un pedido fue rechazado, el monto ya regresó a tu saldo. Si quedó en verificación, escríbenos con tu ID y lo revisamos.', [['Mis compras', "goPage('miscompras')"]], /pedido|mis compras|estado|seguimiento|rechaz|reembols|devoluci/],
+  ['cuenta', 'Correo y contraseña', 'Tu cuenta usa un <b>correo verificado</b> con código: así puedes recuperar tu contraseña si la olvidas. Si no te llega el código, revisa spam o promociones. ¿Olvidaste tu contraseña? En el inicio de sesión toca <b>¿Olvidaste tu contraseña?</b>.', [['Mi perfil', "goPage('perfil')"]], /contraseñ|password|correo|gmail|código|codigo|verific|olvid|cuenta/],
+  ['bonos', 'Bonos y promociones', '<b>Bonos por recarga:</b> desde 25 USD +0.5%, 50 USD +1%, 100 USD +1.5%, 250 USD +2% y 500 USD +2.5% de saldo extra.<br><b>Ruleta Navideña:</b> cada compra de $100 o más te da un giro para ganar cupones de reembolso.', [['Recargar saldo', "goPage('saldo')"], ['Ruleta', "if(typeof navAbrir==='function')navAbrir()"]], /bono|bonus|promo|descuento|ruleta|cupon|cupón|regal(o|a)s? de navidad/],
+  ['ranking', 'Ranking y premios', 'En <b>Ranking & Premios</b> ves a los que más diamantes compran hoy, en la semana, en el mes y de todo el tiempo. Los 3 primeros del mes ganan premios.', [['Ver ranking', "goPage('ranking')"]], /ranking|top|premio|clasifica/],
+  ['soporte', 'Hablar con soporte', 'Si necesitas ayuda de una persona, escríbenos. Ten a la mano tu usuario y el ID del jugador para atenderte más rápido.', [['WhatsApp', "window.open('https://wa.me/'+(typeof WA!=='undefined'?WA:''),'_blank','noopener')"], ['Centro de soporte', "goPage('soporte')"]], /soporte|ayuda|humano|persona|whats|contacto|hablar|asesor/]
+];
+function asisCss(){
+  if(document.getElementById('asis-css')) return;
+  var s = document.createElement('style'); s.id = 'asis-css';
+  s.textContent =
+  '#asis-btn{position:fixed;right:.9rem;bottom:calc(1rem + 58px + env(safe-area-inset-bottom));z-index:95;width:50px;height:50px;border-radius:50%;border:1px solid #2b3a55;background:#111827;padding:5px;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.4)}#asis-btn svg{width:100%;height:100%}' +
+  '#asis-tip{position:fixed;right:4.2rem;bottom:calc(1.6rem + 58px + env(safe-area-inset-bottom));z-index:95;background:#111827;border:1px solid #2b3a55;color:#e5e7eb;border-radius:12px;padding:.5rem .75rem;font:600 .8rem Inter,Barlow,sans-serif;max-width:200px;box-shadow:0 8px 22px rgba(0,0,0,.35);cursor:pointer}' +
+  '#asis-pan{position:fixed;right:.9rem;bottom:calc(1rem + 58px + env(safe-area-inset-bottom));z-index:2147482990;width:min(370px,calc(100vw - 1.8rem));height:min(560px,calc(100vh - 120px));display:flex;flex-direction:column;background:#0f141d;border:1px solid #263248;border-radius:16px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.55);font-family:Inter,Barlow,system-ui,sans-serif;color:#e5e7eb}' +
+  '#asis-pan .as-h{display:flex;align-items:center;gap:.65rem;padding:.8rem .9rem;border-bottom:1px solid #1f2937;background:#111827}#asis-pan .as-h .av{width:38px;height:38px;flex:0 0 38px}#asis-pan .as-h b{display:block;color:#fff;font-size:.95rem}#asis-pan .as-h small{display:block;color:#86efac;font-size:.72rem}#asis-pan .as-x{margin-left:auto;background:none;border:0;color:#9ca3af;font-size:22px;cursor:pointer}' +
+  '#asis-pan .as-b{flex:1;overflow-y:auto;padding:.9rem;display:flex;flex-direction:column;gap:.6rem}' +
+  '#asis-pan .as-m{max-width:88%;padding:.6rem .75rem;border-radius:12px;font-size:.86rem;line-height:1.5}#asis-pan .as-m.bot{background:#1a2333;align-self:flex-start;border-top-left-radius:4px}#asis-pan .as-m.yo{background:#2563eb;color:#fff;align-self:flex-end;border-top-right-radius:4px}' +
+  '#asis-pan .as-acc{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}#asis-pan .as-acc button{border:1px solid #3b82f6;background:transparent;color:#93c5fd;border-radius:999px;padding:.3rem .7rem;font-size:.78rem;font-weight:600;cursor:pointer}' +
+  '#asis-pan .as-ch{display:flex;flex-wrap:wrap;gap:.4rem}#asis-pan .as-ch button{border:1px solid #2b3a55;background:#141c2a;color:#e5e7eb;border-radius:10px;padding:.45rem .65rem;font-size:.8rem;cursor:pointer;text-align:left}' +
+  '#asis-pan .as-f{display:flex;gap:.5rem;padding:.65rem;border-top:1px solid #1f2937}#asis-pan .as-f input{flex:1;min-width:0;background:#0b0f16;border:1px solid #2b3240;border-radius:10px;padding:.6rem .7rem;color:#fff;font-size:.88rem;outline:none}#asis-pan .as-f button{border:0;border-radius:10px;background:#2563eb;color:#fff;font-weight:700;padding:0 .9rem;cursor:pointer}';
+  document.head.appendChild(s);
+}
+function asisBoton(){
+  if(document.getElementById('asis-btn')) return;
+  asisCss();
+  var b = document.createElement('button'); b.id = 'asis-btn'; b.type = 'button'; b.setAttribute('aria-label', 'Asistente Ciber: ¿te ayudo?'); b.innerHTML = ASIS_AV; b.onclick = asisAbrir;
+  document.body.appendChild(b);
+  var visto = false; try{ visto = localStorage.getItem('asis_tip') === '1'; }catch(e){}
+  if(!visto) setTimeout(function(){
+    if(ASIS.abierto || document.getElementById('asis-tip')) return;
+    var t = document.createElement('div'); t.id = 'asis-tip'; t.textContent = 'Hola, soy Ciber. ¿Te explico cómo recargar?'; t.onclick = asisAbrir;
+    document.body.appendChild(t); setTimeout(function(){ if(t.parentNode) t.remove(); }, 9000);
+    try{ localStorage.setItem('asis_tip', '1'); }catch(e){}
+  }, 6000);
+}
+function asisNombre(){ try{ return authSession && authSession.username ? authSession.username : ''; }catch(e){ return ''; } }
+function asisAbrir(){
+  var tip = document.getElementById('asis-tip'); if(tip) tip.remove();
+  if(document.getElementById('asis-pan')){ asisCerrar(); return; }
+  asisCss(); ASIS.abierto = true;
+  var p = document.createElement('div'); p.id = 'asis-pan'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Asistente Ciber');
+  p.innerHTML = '<div class="as-h"><span class="av">' + ASIS_AV + '</span><div><b>Ciber</b><small>Asistente de CIBERSTORE</small></div><button type="button" class="as-x" aria-label="Cerrar" onclick="asisCerrar()">×</button></div>' +
+    '<div class="as-b" id="as-b"></div><form class="as-f" onsubmit="asisPreguntar(event)"><input id="as-in" type="text" maxlength="200" placeholder="Escribe tu pregunta…" autocomplete="off"><button type="submit">Enviar</button></form>';
+  document.body.appendChild(p);
+  var n = asisNombre();
+  asisDecir('¡Hola' + (n ? ' ' + cmEsc(n) : '') + '! Soy <b>Ciber</b> y te ayudo a usar la tienda. Elige un tema o escribe tu pregunta:');
+  asisMenu();
+}
+function asisCerrar(){ var p = document.getElementById('asis-pan'); if(p) p.remove(); ASIS.abierto = false; }
+function asisDecir(html, acciones, quien){
+  var b = document.getElementById('as-b'); if(!b) return;
+  var d = document.createElement('div'); d.className = 'as-m ' + (quien || 'bot'); d.innerHTML = html;
+  if(acciones && acciones.length){ var a = document.createElement('div'); a.className = 'as-acc'; acciones.forEach(function(x){ var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = x[0]; bt.onclick = function(){ try{ (new Function(x[1]))(); }catch(e){} if(window.innerWidth < 700) asisCerrar(); }; a.appendChild(bt); }); d.appendChild(a); }
+  b.appendChild(d); b.scrollTop = b.scrollHeight;
+}
+function asisMenu(){
+  var b = document.getElementById('as-b'); if(!b) return;
+  var c = document.createElement('div'); c.className = 'as-ch';
+  ASIS_TEMAS.forEach(function(t){ var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = t[1]; bt.onclick = function(){ asisTema(t[0], true); }; c.appendChild(bt); });
+  b.appendChild(c); b.scrollTop = b.scrollHeight;
+}
+function asisTema(id, conPregunta){
+  var t = ASIS_TEMAS.filter(function(x){ return x[0] === id; })[0]; if(!t) return;
+  if(conPregunta) asisDecir(cmEsc(t[1]), null, 'yo');
+  setTimeout(function(){ asisDecir(t[2], t[3]); asisDecir('¿Algo más? Toca un tema o escribe tu pregunta.'); }, 250);
+}
+function asisPreguntar(ev){
+  if(ev) ev.preventDefault();
+  var i = document.getElementById('as-in'); if(!i) return; var q = String(i.value || '').trim(); if(!q) return; i.value = '';
+  asisDecir(cmEsc(q), null, 'yo');
+  var n = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  var hit = ASIS_TEMAS.filter(function(t){ return t[4].test(n) || t[4].test(q.toLowerCase()); });
+  if(/^(hola|buenas|hey|que tal|buen dia|buenas tardes|buenas noches)\b/.test(n) && !hit.length){ setTimeout(function(){ asisDecir('¡Hola! ¿En qué te ayudo? Puedes preguntarme cómo recargar saldo, comprar diamantes, pedidos por lote o cuánto tarda tu pedido.'); }, 250); return; }
+  if(/gracias|grax|thanks/.test(n) && !hit.length){ setTimeout(function(){ asisDecir('¡Con gusto! Aquí estoy si necesitas algo más.'); }, 250); return; }
+  if(!hit.length){ setTimeout(function(){ asisDecir('No estoy seguro de entender tu pregunta. Elige uno de estos temas o habla con soporte:'); asisMenu(); }, 250); return; }
+  asisTema(hit[0][0], false);
+}
+(function(){
+  var ini = function(){ asisBoton(); };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(ini, 800); }); else setTimeout(ini, 800);
+})();
