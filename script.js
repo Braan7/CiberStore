@@ -22268,6 +22268,46 @@ function ccaVaciar(){
   });
 }
 
+/* ═══════════ PANEL ADMIN 2.0 · STICKERS planos (la figura sola, sin cuadro de color) ═══════════
+   Cada sticker es la forma misma (diamante, caja, moneda…) en colores planos, con un contorno claro de "recorte".
+   Las piezas con clase "in" son detalles internos (no llevan contorno); "ln" son trazos abiertos (el contorno no se rellena). */
+var ADMSTK = {
+  gem: '<path d="M12 8h16l7 9-15 16L5 17z" fill="#38bdf8"/><path d="M5 17h30L20 33z" fill="#0284c7"/><path class="in" d="M12 8l3 9h10l3-9z" fill="#7dd3fc"/><path class="in" d="M15 17l5 16 5-16z" fill="#0ea5e9"/>',
+  chart: '<rect x="5" y="19" width="8" height="15" rx="2.2" fill="#60a5fa"/><rect x="16" y="7" width="8" height="27" rx="2.2" fill="#3b82f6"/><rect x="27" y="13" width="8" height="21" rx="2.2" fill="#1d4ed8"/>',
+  box: '<path d="M20 5l14 7v16l-14 7-14-7V12z" fill="#d97706"/><path class="in" d="M6 12l14 7 14-7-14-7z" fill="#fbbf24"/><path class="in" d="M20 19v16l14-7V12z" fill="#b45309"/><path class="in" d="M12.6 8.7l14 7v4.6l-3.2 1.6v-4.6l-14-7z" fill="#fde68a"/>',
+  wallet: '<path d="M8 11L26 5.5l2.2 5.5z" fill="#86efac"/><rect x="5" y="10" width="30" height="23" rx="5" fill="#16a34a"/><rect class="in" x="23" y="17" width="12" height="9" rx="3" fill="#15803d"/><circle class="in" cx="28.5" cy="21.5" r="2" fill="#dcfce7"/>',
+  coin: '<circle cx="20" cy="20" r="15" fill="#f59e0b"/><circle class="in" cx="20" cy="20" r="11" fill="#fbbf24"/><path class="in" d="M24 15.3c-1-1.3-7-1.8-7 1.5s7.4 1.7 7.4 5.1-5.9 3.4-7.8 1.7M20.3 12.2v15.6" stroke="#92400e" stroke-width="2.3" fill="none" stroke-linecap="round"/>',
+  tag: '<path d="M5 8a3 3 0 013-3h11.2l16 16-14.2 14.2-16-16z" fill="#ec4899"/><path class="in" d="M19.2 5l16 16-7.1 7.1-16-16z" fill="#db2777"/><circle class="in" cx="12.5" cy="12.5" r="3.2" fill="#fdf2f8"/>',
+  monitor: '<rect x="4" y="6" width="32" height="23" rx="4.5" fill="#0f766e"/><rect x="14" y="28" width="12" height="6" rx="2" fill="#0f766e"/><rect class="in" x="7.5" y="9.5" width="25" height="16" rx="2.2" fill="#14b8a6"/><path class="in" d="M10 18h5l2.2-4.5 3.4 9 2.3-4.5h7" stroke="#f0fdfa" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  plug: '<rect x="12" y="4" width="5" height="11" rx="2.5" fill="#6d28d9"/><rect x="23" y="4" width="5" height="11" rx="2.5" fill="#6d28d9"/><path d="M8 13h24v5.5a12 12 0 01-24 0z" fill="#8b5cf6"/><rect x="17" y="27" width="6" height="9" rx="2.4" fill="#6d28d9"/><rect class="in" x="12" y="17" width="16" height="2.6" rx="1.3" fill="#c4b5fd"/>',
+  ticket: '<path d="M4 11a3 3 0 013-3h26a3 3 0 013 3v4.2a4.8 4.8 0 000 9.6V29a3 3 0 01-3 3H7a3 3 0 01-3-3v-4.2a4.8 4.8 0 000-9.6z" fill="#f59e0b"/><path class="in" d="M14 9v22" stroke="#fde68a" stroke-width="2" stroke-dasharray="2.6 2.6"/><path class="in" d="M25 13.6l1.7 3.5 3.8.6-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.6z" fill="#fffbeb"/>',
+  receipt: '<path d="M8 4h24v31l-4-2.7-4 2.7-4-2.7-4 2.7-4-2.7L8 35z" fill="#cbd5e1"/><rect class="in" x="12.5" y="10" width="15" height="2.8" rx="1.4" fill="#475569"/><rect class="in" x="12.5" y="16" width="15" height="2.8" rx="1.4" fill="#475569"/><rect class="in" x="12.5" y="22" width="9" height="2.8" rx="1.4" fill="#475569"/>',
+  crown: '<path d="M5 13l8 6.5L20 8l7 11.5 8-6.5-3 16.5H8z" fill="#fbbf24"/><rect x="8" y="28" width="24" height="6" rx="2.2" fill="#d97706"/><circle class="in" cx="20" cy="22" r="2.6" fill="#fef3c7"/>',
+  server: '<rect x="5" y="4.5" width="30" height="9" rx="3" fill="#6366f1"/><rect x="5" y="15.5" width="30" height="9" rx="3" fill="#4f46e5"/><rect x="5" y="26.5" width="30" height="9" rx="3" fill="#4338ca"/><circle class="in" cx="10.5" cy="9" r="1.8" fill="#4ade80"/><circle class="in" cx="10.5" cy="20" r="1.8" fill="#4ade80"/><circle class="in" cx="10.5" cy="31" r="1.8" fill="#fbbf24"/><rect class="in" x="21" y="8" width="10" height="2" rx="1" fill="#c7d2fe"/><rect class="in" x="21" y="19" width="10" height="2" rx="1" fill="#c7d2fe"/><rect class="in" x="21" y="30" width="10" height="2" rx="1" fill="#c7d2fe"/>',
+  grid: '<rect x="5" y="5" width="13.5" height="13.5" rx="3.4" fill="#3b82f6"/><rect x="21.5" y="5" width="13.5" height="13.5" rx="3.4" fill="#f59e0b"/><rect x="5" y="21.5" width="13.5" height="13.5" rx="3.4" fill="#22c55e"/><rect x="21.5" y="21.5" width="13.5" height="13.5" rx="3.4" fill="#ec4899"/>',
+  gift: '<path d="M20 14c-3.2-6.6-10.8-6.4-8.6-1.8 1.4 2.9 8.6 1.8 8.6 1.8zM20 14c3.2-6.6 10.8-6.4 8.6-1.8-1.4 2.9-8.6 1.8-8.6 1.8z" fill="#fde047"/><rect x="5" y="14" width="30" height="8" rx="2.2" fill="#ef4444"/><rect x="7.5" y="22" width="25" height="13" rx="2.2" fill="#dc2626"/><rect class="in" x="18" y="14" width="4" height="21" fill="#fde047"/>',
+  chat: '<path d="M8 6h24a4 4 0 014 4v14a4 4 0 01-4 4H18l-7.5 6.5V28H8a4 4 0 01-4-4V10a4 4 0 014-4z" fill="#3b82f6"/><circle class="in" cx="13" cy="17" r="2.3" fill="#eff6ff"/><circle class="in" cx="20" cy="17" r="2.3" fill="#eff6ff"/><circle class="in" cx="27" cy="17" r="2.3" fill="#eff6ff"/>',
+  chatadm: '<path d="M8 6h24a4 4 0 014 4v14a4 4 0 01-4 4H18l-7.5 6.5V28H8a4 4 0 01-4-4V10a4 4 0 014-4z" fill="#8b5cf6"/><path class="in" d="M13.5 17.5l4 4 9-9" stroke="#f5f3ff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  review: '<path d="M8 6h24a4 4 0 014 4v14a4 4 0 01-4 4H18l-7.5 6.5V28H8a4 4 0 01-4-4V10a4 4 0 014-4z" fill="#f97316"/><path class="in" d="M20 9.6l2.4 4.9 5.4.8-3.9 3.8.9 5.4L20 22l-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z" fill="#fff7ed"/>',
+  trophy: '<path class="ln" d="M12 9H7v3a5.5 5.5 0 005.5 5.5M28 9h5v3a5.5 5.5 0 01-5.5 5.5" stroke="#d97706" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M11.5 5h17v10.5a8.5 8.5 0 01-17 0z" fill="#fbbf24"/><rect x="18" y="22" width="4" height="7" fill="#d97706"/><rect x="11" y="28.5" width="18" height="6" rx="2.2" fill="#b45309"/>',
+  users: '<circle cx="27.5" cy="13" r="5.2" fill="#a5b4fc"/><path d="M21 32.5a9.5 9.5 0 0115.5-7.4V32.5z" fill="#818cf8"/><circle cx="15" cy="14" r="6.4" fill="#60a5fa"/><path d="M3.5 34a11.5 11.5 0 0123 0z" fill="#3b82f6"/>',
+  clock: '<circle cx="20" cy="20" r="15" fill="#94a3b8"/><circle class="in" cx="20" cy="20" r="11.3" fill="#f1f5f9"/><path class="in" d="M20 12.5v8l5.4 3.2" stroke="#334155" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  star: '<path d="M20 3.8l4.8 9.8 10.8 1.6-7.8 7.6 1.8 10.7L20 28.4l-9.6 5.1 1.8-10.7-7.8-7.6 10.8-1.6z" fill="#facc15"/><path class="in" d="M20 3.8v24.6l-9.6 5.1 1.8-10.7-7.8-7.6 10.8-1.6z" fill="#eab308"/>',
+  code: '<path d="M4 11a3 3 0 013-3h26a3 3 0 013 3v4.2a4.8 4.8 0 000 9.6V29a3 3 0 01-3 3H7a3 3 0 01-3-3v-4.2a4.8 4.8 0 000-9.6z" fill="#14b8a6"/><path class="in" d="M28.5 13.5l-9 13" stroke="#f0fdfa" stroke-width="2.6" stroke-linecap="round"/><circle class="in" cx="19.5" cy="15" r="2.4" fill="#f0fdfa"/><circle class="in" cx="28.5" cy="25" r="2.4" fill="#f0fdfa"/><path class="in" d="M12 9v22" stroke="#99f6e4" stroke-width="2" stroke-dasharray="2.6 2.6"/>',
+  headset: '<path class="ln" d="M8 23v-3.5a12 12 0 0124 0V23" stroke="#475569" stroke-width="3.4" fill="none" stroke-linecap="round"/><rect x="4.5" y="19.5" width="8.5" height="13" rx="3.2" fill="#3b82f6"/><rect x="27" y="19.5" width="8.5" height="13" rx="3.2" fill="#3b82f6"/><path class="ln" d="M31 32c0 2.4-3.2 3.6-7.5 3.6" stroke="#475569" stroke-width="2.4" fill="none" stroke-linecap="round"/><rect x="18.5" y="33" width="6.5" height="4" rx="2" fill="#1d4ed8"/>',
+  shield: '<path d="M20 3.5l14 5.4v9.5c0 9-6 15.3-14 18.1-8-2.8-14-9.1-14-18.1V8.9z" fill="#22c55e"/><path class="in" d="M20 3.5l14 5.4v9.5c0 9-6 15.3-14 18.1z" fill="#16a34a"/><path class="in" d="M13.8 19.6l4.4 4.4 8.2-8.8" stroke="#f0fdf4" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  mail: '<rect x="4" y="8.5" width="32" height="23" rx="4.5" fill="#60a5fa"/><path class="in" d="M6.5 11.5L20 22l13.5-10.5" stroke="#eff6ff" stroke-width="2.8" fill="none" stroke-linejoin="round" stroke-linecap="round"/>',
+  toggle: '<rect x="4" y="6" width="32" height="12" rx="6" fill="#22c55e"/><rect x="4" y="22" width="32" height="12" rx="6" fill="#94a3b8"/><circle class="in" cx="29.5" cy="12" r="4.2" fill="#fff"/><circle class="in" cx="10.5" cy="28" r="4.2" fill="#fff"/>',
+  gear: '<path d="M17.6 3.5h4.8l.9 4.3 2.6 1.1 3.7-2.4 3.4 3.4-2.4 3.7 1.1 2.6 4.3.9v4.8l-4.3.9-1.1 2.6 2.4 3.7-3.4 3.4-3.7-2.4-2.6 1.1-.9 4.3h-4.8l-.9-4.3-2.6-1.1-3.7 2.4-3.4-3.4 2.4-3.7-1.1-2.6-4.3-.9v-4.8l4.3-.9 1.1-2.6-2.4-3.7 3.4-3.4 3.7 2.4 2.6-1.1z" fill="#64748b"/><circle class="in" cx="20" cy="20" r="5.6" fill="#e2e8f0"/>',
+  bolt: '<path d="M23 3L7 22h10l-3 15 17-20H21z" fill="#facc15"/><path class="in" d="M23 3L17 22h-1L7 22z" fill="#eab308"/>',
+  user: '<circle cx="20" cy="13" r="7.5" fill="#60a5fa"/><path d="M6 35a14 14 0 0128 0z" fill="#3b82f6"/>'
+};
+// pestaña del panel → sticker
+var ADMSTK_TAB = { stats:'chart', pedidos:'box', depositos:'wallet', ganancias:'coin', cuentas:'users', productos:'tag', likescred:'ticket', precios:'gem', sistema:'monitor', apirev:'plug', pases:'ticket', osaldo:'receipt', vip:'crown', prime:'crown', recargas:'bolt', proveedores:'server', catalogo:'grid', premios:'gift', chatadm:'chatadm', saldos:'wallet', top:'trophy', users:'users', inactivos:'clock', puntos:'star', codigos:'code', resenas:'review', chat:'chat', soporte:'headset', seguridad:'shield', correos:'mail', modulos:'toggle', config:'gear', lote:'box' };
+function admStk(nombre, px){
+  var s = ADMSTK[nombre] || ADMSTK[ADMSTK_TAB[nombre]] || ADMSTK.star; px = px || 24;
+  return '<span class="adm-stk a2-stk" aria-hidden="true" style="width:' + px + 'px;height:' + px + 'px"><svg viewBox="-1 -1 42 42" width="' + px + '" height="' + px + '"><g class="o">' + s + '</g><g>' + s + '</g></svg></span>';
+}
 /* ═══ STICKERS SVG en todo el panel admin: cada pestaña del menú y cada título de sección lleva su sticker (borde blanco, degradado) ═══ */
 (function(){
   var P = { gem:'M7 4h10l4 5-9 11L3 9zM3 9h18', chart:'M5 19v-8M12 19V5M19 19v-9', user:'M12 4.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM5 20c0-4 3-6 7-6s7 2 7 6', chat:'M4 5h16v11H9l-5 4z', shield:'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z',
@@ -22279,13 +22319,7 @@ function ccaVaciar(){
   var T = { stats:'chart', pedidos:'box', depositos:'wallet', ganancias:'coin', cuentas:'pad', precios:'gem', productos:'tag', sistema:'gear', apirev:'plug', osaldo:'receipt', vip:'crown', prime:'crown', recargas:'bolt', catalogo:'tag', premios:'gift', chatadm:'chat', chat:'chat', saldos:'wallet', top:'trophy', users:'user', inactivos:'clock', puntos:'star', codigos:'code', resenas:'star', soporte:'head', seguridad:'shield', config:'gear', dash:'chart', codes:'key' };
   var C = [['#ffd24a','#f08a00'],['#4aa3ff','#1b5fd0'],['#b266ff','#6a2fd6'],['#4ade80','#16a34a'],['#ff7a9c','#e11d48'],['#2dd4bf','#0e8f86'],['#ff9f43','#e0560f'],['#7c8cff','#4338ca']];
   var n = 0;
-  function stk(tab, px){
-    var g = P[T[tab]] || P.star, h = 0, i; for(i = 0; i < tab.length; i++) h += tab.charCodeAt(i);
-    var c = C[h % C.length], id = 'as' + (++n);
-    return '<span class="adm-stk" aria-hidden="true" style="width:' + px + 'px;height:' + px + 'px"><svg viewBox="0 0 40 40" width="' + px + '" height="' + px + '"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c[0] + '"/><stop offset="1" stop-color="' + c[1] + '"/></linearGradient></defs>'
-      + '<g transform="rotate(-6 20 20)"><rect x="4" y="4" width="32" height="32" rx="10" fill="url(#' + id + ')" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M8 11q12-6 24 0" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2" stroke-linecap="round"/>'
-      + '<g transform="translate(8 8) scale(1)"><path d="' + g + '" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 0)"/></g></g></svg></span>';
-  }
+  function stk(tab, px){ return admStk(tab, px); }
   function sinEmoji(node){ if(node && node.nodeType === 3) node.nodeValue = node.nodeValue.replace(/^[^A-Za-z0-9À-ɏ]+/, ''); }
   function decorar(){
     var bs = document.querySelectorAll('.adm-nav-btn[id^="admn-"]'), i;
@@ -25029,4 +25063,476 @@ function asisPreguntar(ev){
 (function(){
   var ini = function(){ asisBoton(); };
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(ini, 800); }); else setTimeout(ini, 800);
+})();
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   PANEL ADMIN 2.0 · menú ordenado, Pedidos con búsqueda en TODOS, Proveedores, Catálogo de proveedores,
+   Pases Booyah (Hexz + Lojaff), costo y ganancia por producto, Precios de diamantes y Ganancias rediseñados.
+   Se quitan del menú: Cuentas, Créditos de likes, Clientes y VIP, Recargas (manuales) y el Pase del proveedor 2.
+   ═════════════════════════════════════════════════════════════════════════════ */
+var A2 = { tc:null, ped:{ q:'', est:'', off:0, filas:[], total:null, mas:false, busy:false }, prov:null, cat:{ prov:'hexz', q:'', f:'', items:null, lim:150, busy:false }, pb:null, cost:null, costTab:'ilim', gn:null };
+var A2_QUITAR = ['cuentas', 'likescred', 'vip', 'recargas'];
+var A2_MENU = [
+  ['Resumen', ['stats']],
+  ['Ventas', ['pedidos', 'depositos', 'osaldo', 'ganancias']],
+  ['Productos', ['productos', 'precios', 'pases', 'prime']],
+  ['Proveedores', ['proveedores', 'catalogo', 'sistema', 'apirev']],
+  ['Comunidad', ['premios', 'top', 'puntos', 'codigos', 'resenas']],
+  ['Clientes', ['users', 'inactivos', 'saldos', 'correos']],
+  ['Atención', ['chat', 'chatadm', 'soporte']],
+  ['Sistema', ['modulos', 'seguridad']]
+];
+var A2_NOMBRE = { premios:'Ranking y premios', saldos:'Billetera y saldos', sistema:'Estado del sistema', apirev:'API de revendedores', osaldo:'Órdenes de saldo', catalogo:'Catálogo de proveedores', puntos:'Puntos y premios' };
+function a2E(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function a2N(n, d){ n = Number(n); if(!isFinite(n)) return '—'; return n.toLocaleString('es-MX', { minimumFractionDigits:d || 0, maximumFractionDigits:d || 0 }); }
+function a2M(n){ n = Number(n); return isFinite(n) ? (n < 0 ? '−' : '') + '$' + a2N(Math.abs(n), 2) : '—'; }
+function a2U(n, d){ n = Number(n); return isFinite(n) ? 'US$ ' + a2N(n, d == null ? 2 : d) : '—'; }
+function a2F(iso){ try{ return new Date(iso).toLocaleString('es-MX', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'America/Mexico_City' }).replace('.', ''); }catch(e){ return ''; } }
+function a2Api(action, extra){
+  var tok = (typeof csAdminSesionToken === 'function') ? csAdminSesionToken() : '';
+  if(!tok) return Promise.resolve({ ok:false, code:'sesion_invalida', message:'Entra de nuevo al panel.' });
+  var body = { action:action, token:tok }; for(var k in (extra || {})) body[k] = extra[k];
+  return fetch('/api/comprar', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) })
+    .then(function(r){ return r.json().catch(function(){ return { ok:false, message:'Respuesta inválida (' + r.status + ')' }; }); })
+    .catch(function(){ return { ok:false, message:'Sin conexión' }; })
+    .then(function(r){ if(r && r.code === 'sesion_invalida' && typeof csAdminCaducada === 'function') try{ csAdminCaducada(r.message); }catch(e){} return r || { ok:false }; });
+}
+// Dólar del día (el mismo con el que se calculan los precios en MXN). Se pide una vez por sesión del panel.
+function a2Tc(){
+  if(A2.tc) return Promise.resolve(A2.tc);
+  if(typeof vipAdmApi !== 'function') return Promise.resolve(19.5);
+  return vipAdmApi('admin_precios').then(function(r){ A2.precios = r && r.ok ? r : null; A2.tc = (r && r.tc && r.tc.mxn > 0) ? Number(r.tc.mxn) : 19.5; return A2.tc; }).catch(function(){ return 19.5; });
+}
+function a2Chip(t, c){ return '<span class="a2-chip ' + (c || '') + '">' + a2E(t) + '</span>'; }
+function a2Vacio(t){ return '<div class="a2-vacio">' + a2E(t) + '</div>'; }
+function a2Err(t){ return '<div class="a2-err">' + a2E(t) + '</div>'; }
+function a2Sec(id){
+  var s = document.getElementById('adms-' + id);
+  if(!s){
+    var ref = document.getElementById('adms-stats'); if(!ref) return null;
+    s = document.createElement('div'); s.className = 'adm-section'; s.id = 'adms-' + id; ref.parentNode.appendChild(s);
+  }
+  return s;
+}
+
+/* ── Menú: quitar lo que ya no se usa, agregar Proveedores, ordenar por grupos y poner stickers ── */
+function a2Menu(){
+  var sc = document.querySelector('#adm-nav .adm-nav-scroll'); if(!sc) return;
+  A2_QUITAR.forEach(function(t){ var b = document.getElementById('admn-' + t); if(b) b.style.display = 'none'; });
+  if(!document.getElementById('admn-proveedores')){
+    var nb = document.createElement('button'); nb.className = 'adm-nav-btn'; nb.id = 'admn-proveedores'; nb.type = 'button';
+    nb.setAttribute('onclick', "admFullTab('proveedores')"); nb.innerHTML = 'Proveedores'; sc.appendChild(nb);
+  }
+  a2Sec('proveedores');
+  if(sc.getAttribute('data-a2') === '1' && document.getElementById('admn-correos') && document.getElementById('admn-modulos') && sc.querySelector('[data-a2sec="Sistema"]') && document.getElementById('admn-modulos').previousElementSibling) {
+    // ya ordenado: solo revisar que nada nuevo haya quedado fuera
+    var fuera = Array.prototype.filter.call(sc.querySelectorAll('.adm-nav-btn[id^="admn-"]'), function(b){ return !b.getAttribute('data-a2'); });
+    if(!fuera.length) return;
+  }
+  var colocados = {};
+  Array.prototype.forEach.call(sc.querySelectorAll('.adm-nav-sec'), function(x){ x.parentNode.removeChild(x); });
+  A2_MENU.forEach(function(g){
+    var h = document.createElement('div'); h.className = 'adm-nav-sec'; h.textContent = g[0]; h.setAttribute('data-a2sec', g[0]); sc.appendChild(h);
+    g[1].forEach(function(t){
+      var b = document.getElementById('admn-' + t); if(!b) return;
+      b.setAttribute('data-a2', '1'); colocados[t] = 1; sc.appendChild(b);
+      if(A2_NOMBRE[t]){ var tx = null; for(var i = 0; i < b.childNodes.length; i++){ var n = b.childNodes[i]; if(n.nodeType === 3 && n.nodeValue.trim()){ tx = n; break; } } if(tx) tx.nodeValue = ' ' + A2_NOMBRE[t] + ' '; }
+    });
+  });
+  // lo que no está en ningún grupo (y no se quitó) va al final de Sistema
+  Array.prototype.forEach.call(sc.querySelectorAll('.adm-nav-btn[id^="admn-"]'), function(b){ var t = b.id.slice(5); if(colocados[t] || A2_QUITAR.indexOf(t) >= 0) return; b.setAttribute('data-a2', '1'); sc.appendChild(b); });
+  sc.setAttribute('data-a2', '1');
+}
+/* Encabezado de cada pestaña con su sticker grande */
+function a2Cabeza(tab){
+  var ph = document.getElementById('adm-ph'); if(!ph) return;
+  var st = ph.querySelector('.a2-ph-stk');
+  if(!st){
+    st = document.createElement('div'); st.className = 'a2-ph-stk'; ph.insertBefore(st, ph.firstChild); ph.classList.add('a2-ph');
+    var w = document.createElement('div'); w.className = 'a2-ph-wrap'; var k = document.getElementById('adm-ph-k'), t0 = document.getElementById('adm-ph-t');
+    if(k) w.appendChild(k); if(t0) w.appendChild(t0); ph.appendChild(w);
+  }
+  st.innerHTML = admStk(tab, 44);
+  if(A2_NOMBRE[tab]){ var t = document.getElementById('adm-ph-t'); if(t) t.textContent = A2_NOMBRE[tab]; }
+}
+/* Dashboard: stickers sin cuadro en las tarjetas y fuera la tarjeta de likes */
+function a2Dash(){
+  var M = { 'adm-s-users':'users', 'adm-s-saldo':'wallet', 'adm-s-movs':'receipt', 'adm-s-diamonds':'gem', 'adm-s-admins':'shield' };
+  Array.prototype.forEach.call(document.querySelectorAll('#adms-stats .adm-stat-card'), function(c){
+    var v = c.querySelector('.adm-stat-val'), w = c.querySelector('.adm-stat-ico-wrap'); if(!w || w.getAttribute('data-a2')) return;
+    var id = v ? v.id : '', k = M[id] || (/ticket|soporte/i.test(c.textContent) ? 'headset' : null);
+    if(id === 'adm-s-likes'){ c.style.display = 'none'; return; }
+    if(!k) return; w.setAttribute('data-a2', '1'); w.classList.add('a2-ico'); w.innerHTML = admStk(k, 34);
+  });
+}
+
+/* ═══════════ PEDIDOS · todos los pedidos, con búsqueda por número, usuario, ID o producto ═══════════ */
+var A2_EST = { pendiente:['Recibido','pe'], procesando:['Preparando','in'], enviado:['Enviado','in'], completado:['Entregado','ok'], rechazado:['Rechazado','ko'] };
+function a2PedMontar(){
+  var s = document.getElementById('adms-pedidos'); if(!s) return;
+  if(s.getAttribute('data-a2') === '1') return;
+  s.setAttribute('data-a2', '1');
+  var ch = [['','Todos'],['pendiente','Recibidos'],['procesando','Preparando'],['enviado','Enviados'],['completado','Entregados'],['rechazado','Rechazados']];
+  s.innerHTML = '<div class="a2-card">'
+    + '<form class="a2-bar" onsubmit="a2PedBuscar();return false"><div class="a2-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>'
+    + '<input id="a2-ped-q" type="search" autocomplete="off" placeholder="#pedido, usuario, ID de Free Fire o producto"></div><button type="submit" class="a2-btn">Buscar</button><button type="button" class="a2-btn sec" onclick="a2PedLimpiar()">Limpiar</button></form>'
+    + '<div class="a2-seg" id="a2-ped-est">' + ch.map(function(c){ return '<button type="button" data-v="' + c[0] + '" class="' + (c[0] === '' ? 'on' : '') + '" onclick="a2PedEstado(\'' + c[0] + '\')">' + c[1] + '</button>'; }).join('') + '</div>'
+    + '<div class="a2-meta" id="a2-ped-meta"></div></div>'
+    + '<div id="a2-ped-body"></div><div class="a2-mas" id="a2-ped-mas"></div>';
+}
+function a2PedEstado(v){ A2.ped.est = v; Array.prototype.forEach.call(document.querySelectorAll('#a2-ped-est button'), function(b){ b.classList.toggle('on', b.getAttribute('data-v') === v); }); a2PedCargar(true); }
+function a2PedBuscar(){ A2.ped.q = ((document.getElementById('a2-ped-q') || {}).value || '').trim(); a2PedCargar(true); }
+function a2PedLimpiar(){ var i = document.getElementById('a2-ped-q'); if(i) i.value = ''; A2.ped.q = ''; a2PedEstado(''); }
+function a2PedCargar(nuevo){
+  a2PedMontar(); var P = A2.ped; if(P.busy) return;
+  if(nuevo){ P.off = 0; P.filas = []; P.total = null; }
+  var b = document.getElementById('a2-ped-body'); if(b && nuevo) b.innerHTML = a2Vacio('Cargando pedidos…');
+  P.busy = true; a2PedPie();
+  a2Api('admin_pedidos', { q:P.q, estado:P.est, offset:P.off }).then(function(r){
+    if(r && r.code === 'accion' || (r && !r.ok && /acci[oó]n/i.test(r.message || ''))) return a2PedRespaldo();
+    return r;
+  }).then(function(r){
+    P.busy = false;
+    if(!r || !r.ok){ if(b) b.innerHTML = a2Err((r && r.message) || 'No se pudieron cargar los pedidos'); a2PedPie(); return; }
+    P.filas = P.filas.concat(r.pedidos || []); P.total = r.total; P.mas = !!r.mas; P.off = P.filas.length;
+    a2PedPintar(); a2PedPie();
+  });
+}
+// Si el servidor todavía no tiene la búsqueda nueva, se lee directo (como antes)
+function a2PedRespaldo(){
+  var P = A2.ped, f = P.est ? '&estado=eq.' + P.est : '', q = P.q.replace(/^#/, '').replace(/[,()*%"]/g, ' ').trim();
+  if(q){ if(/^\d{1,9}$/.test(q)) f += '&or=(id.eq.' + q + ',ff_id.eq.' + q + ')'; else if(/^\d+$/.test(q)) f += '&ff_id=eq.' + q; else f += '&or=(username.ilike.*' + encodeURIComponent(q) + '*,producto.ilike.*' + encodeURIComponent(q) + '*)'; }
+  return sb.get('pedidos', 'select=id,username,producto,cantidad,tipo,ff_id,precio,estado,created_at' + f + '&order=id.desc&limit=50&offset=' + P.off)
+    .then(function(rows){ return { ok:true, pedidos:rows || [], total:null, mas:(rows || []).length === 50 }; })
+    .catch(function(){ return { ok:false, message:'No se pudieron cargar los pedidos' }; });
+}
+function a2Prod(t){
+  t = String(t || 'Pedido'); var m = t.match(/\s*\(([^)]*)\)\s*$/), extra = '';
+  if(m){ extra = m[1].replace(/\b(AUTO|MANUAL|SALDO)\b/g, function(x){ return x.charAt(0) + x.slice(1).toLowerCase(); }); t = t.slice(0, m.index); }
+  t = t.replace(/(\d)\.(\d{3})/g, '$1,$2').replace(/\s*\+\s*([\d,.]+)\s*Bono/i, ' + $1 de bonus');
+  return '<b>' + a2E(t) + '</b>' + (extra ? '<small>' + a2E(extra) + '</small>' : '');
+}
+function a2PedPintar(){
+  var b = document.getElementById('a2-ped-body'); if(!b) return; var L = A2.ped.filas;
+  if(!L.length){ b.innerHTML = a2Vacio(A2.ped.q ? 'No hay pedidos que coincidan con «' + A2.ped.q + '».' : 'No hay pedidos con este filtro.'); return; }
+  b.innerHTML = '<div class="a2-tw"><table class="a2-t a2-ped"><thead><tr><th>Pedido</th><th>Cliente</th><th>Producto</th><th class="r">Total</th><th>Estado</th><th>Cambiar a</th></tr></thead><tbody>'
+    + L.map(function(p){
+      var e = A2_EST[p.estado] || [p.estado || '—', 'pe'];
+      return '<tr id="a2-pr-' + a2E(p.id) + '"><td data-l="Pedido"><b class="a2-num">#' + a2E(p.id) + '</b><small>' + a2E(a2F(p.created_at)) + '</small></td>'
+        + '<td data-l="Cliente"><b>' + a2E(p.username || '—') + '</b>' + (p.ff_id ? '<small>ID ' + a2E(p.ff_id) + '</small>' : '') + '</td>'
+        + '<td data-l="Producto" class="a2-pn">' + a2Prod(p.producto) + '</td>'
+        + '<td data-l="Total" class="r a2-mono">' + a2M(p.precio) + '</td>'
+        + '<td data-l="Estado">' + a2Chip(e[0], e[1]) + '</td>'
+        + '<td data-l="Cambiar a"><select class="a2-sel" onchange="a2PedCambiar(' + JSON.stringify(String(p.id)).replace(/"/g, '&quot;') + ',this)"><option value="">—</option>'
+        + ['pendiente','procesando','enviado','completado','rechazado'].filter(function(x){ return x !== p.estado; }).map(function(x){ return '<option value="' + x + '">' + A2_EST[x][0] + '</option>'; }).join('') + '</select></td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
+function a2PedPie(){
+  var P = A2.ped, m = document.getElementById('a2-ped-meta'), mas = document.getElementById('a2-ped-mas');
+  if(m) m.innerHTML = P.busy && !P.filas.length ? '' : (P.total != null ? '<b>' + a2N(P.total) + '</b> pedidos' + (P.q || P.est ? ' encontrados' : ' en total') + ' · mostrando ' + a2N(P.filas.length) : 'Mostrando <b>' + a2N(P.filas.length) + '</b> pedidos') + (P.q ? ' · búsqueda «' + a2E(P.q) + '»' : '');
+  if(mas) mas.innerHTML = P.mas ? '<button type="button" class="a2-btn sec" onclick="a2PedCargar(false)"' + (P.busy ? ' disabled' : '') + '>' + (P.busy ? 'Cargando…' : 'Ver 50 más') + '</button>' : '';
+}
+function a2PedCambiar(id, sel){
+  var v = sel.value; if(!v) return;
+  var msg = v === 'rechazado' ? '¿Marcar el pedido #' + id + ' como RECHAZADO?\n\nEsto solo cambia el estado: si el cliente pagó con saldo, devuélvelo desde «Órdenes de saldo» o «Billetera y saldos».' : '¿Cambiar el pedido #' + id + ' a «' + A2_EST[v][0] + '»?';
+  if(!confirm(msg)){ sel.value = ''; return; }
+  sel.disabled = true;
+  sb.patch('pedidos', { estado:v }, 'id=eq.' + encodeURIComponent(id)).then(function(){
+    A2.ped.filas.forEach(function(p){ if(String(p.id) === String(id)) p.estado = v; }); a2PedPintar();
+    if(typeof showToast === 'function') showToast('Pedido #' + id + ' → ' + A2_EST[v][0], 2500);
+  }).catch(function(){ sel.disabled = false; sel.value = ''; if(typeof showToast === 'function') showToast('No se pudo cambiar el estado', 3500); });
+}
+
+/* ═══════════ PROVEEDORES · Hexz, Central One y Lojaff: conexión, saldo y catálogo ═══════════ */
+function a2ProvCargar(forzar){
+  var s = a2Sec('proveedores'); if(!s) return;
+  if(!s.getAttribute('data-a2')){ s.setAttribute('data-a2', '1'); s.innerHTML = '<div class="a2-bar end"><span class="a2-meta" id="a2-pv-hora"></span><button type="button" class="a2-btn sec" onclick="a2ProvCargar(true)">Actualizar</button></div><div id="a2-pv-body">' + a2Vacio('Consultando a los proveedores…') + '</div>'; }
+  if(A2.prov && !forzar){ a2ProvPintar(); return; }
+  var b = document.getElementById('a2-pv-body'); if(b && forzar) b.innerHTML = a2Vacio('Consultando a los proveedores…');
+  a2Api('admin_proveedores').then(function(r){ A2.prov = r; a2ProvPintar(); });
+}
+var A2_PV_COD = { sin_configurar:['Sin configurar','mu'], llave:['Llave rechazada','ko'], proveedor:['No responde','ko'] };
+function a2ProvPintar(){
+  var b = document.getElementById('a2-pv-body'), r = A2.prov; if(!b) return;
+  if(!r || !r.ok){ b.innerHTML = a2Err((r && r.message) || 'No se pudo consultar a los proveedores'); return; }
+  var hz = document.getElementById('a2-pv-hora'); if(hz) hz.textContent = 'Consultado ' + new Date(r.ts).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', hour12:false });
+  b.innerHTML = '<div class="a2-pv">' + r.proveedores.map(function(p){
+    var s = p.saldo || {}, est = !p.configurado ? A2_PV_COD.sin_configurar : s.ok ? ['Conectado','ok'] : (A2_PV_COD[s.code] || ['No responde','ko']);
+    var act = (p.k === 'hexz' && r.activo_ff === 'Hexz') || (p.k === 'co' && r.activo_ff === 'Central One');
+    var saldo = s.ok ? (p.k === 'lojaff' ? a2N(s.saldo, 2) : a2U(s.saldo)) : '—';
+    var filas = [['Respuesta', s.ms != null ? a2N(s.ms) + ' ms' : '—']];
+    if(p.k === 'lojaff') filas.push(['Precio por envío', s.ok && s.precio != null ? a2N(s.precio, 2) : '—'], ['Pases que alcanza el saldo', s.ok && s.unidades != null ? a2N(s.unidades) : '—']);
+    else filas.push(['Productos de Free Fire', p.productos != null ? a2N(p.productos) : (p.configurado ? 'No se pudo leer' : '—')], ['Agotados ahora', p.sin_stock != null ? a2N(p.sin_stock) : '—']);
+    return '<div class="a2-pvc' + (act ? ' act' : '') + '"><div class="a2-pvh">' + admStk(p.k === 'lojaff' ? 'ticket' : 'server', 36) + '<div><b>' + a2E(p.nombre) + '</b><small>' + a2E(p.que) + '</small></div>' + a2Chip(est[0], est[1]) + '</div>'
+      + (act ? '<div class="a2-pvact">Atiende Free Fire en tu tienda</div>' : '')
+      + '<div class="a2-pvs"><small>' + (p.k === 'lojaff' ? 'Saldo de la billetera' : 'Saldo disponible') + '</small><b>' + a2E(saldo) + '</b></div>'
+      + '<dl class="a2-dl">' + filas.map(function(f){ return '<div><dt>' + a2E(f[0]) + '</dt><dd>' + a2E(f[1]) + '</dd></div>'; }).join('') + '</dl>'
+      + '<div class="a2-pvb">' + (p.k === 'lojaff' ? '<button type="button" class="a2-btn sec" onclick="admFullTab(\'pases\')">Ver Pases Booyah</button>' : '<button type="button" class="a2-btn sec" onclick="a2CatIr(\'' + p.k + '\')">Ver catálogo</button>') + '</div></div>';
+  }).join('') + '</div><div class="a2-nota">Los clientes nunca ven el nombre de ningún proveedor. Las llaves viven solo en Vercel: Hexz <code>HEXZ_API_KEY</code>, Central One <code>CO_API_KEY</code>, Lojaff <code>LOJAFF_API_KEY</code>.</div>';
+}
+
+/* ═══════════ CATÁLOGO DE PROVEEDORES · qué vende cada uno, a cuánto y con cuánto stock ═══════════ */
+function a2CatIr(p){ A2.cat.prov = p; A2.cat.items = null; admFullTab('catalogo'); }
+function a2CatCargar(forzar){
+  var s = document.getElementById('adms-catalogo'); if(!s) return; var C = A2.cat;
+  if(s.getAttribute('data-a2') !== '1'){
+    s.setAttribute('data-a2', '1');
+    s.innerHTML = '<div class="a2-card"><div class="a2-seg" id="a2-cat-pv">' + [['hexz','Hexz'],['co','Central One'],['lojaff','Lojaff']].map(function(x){ return '<button type="button" data-v="' + x[0] + '" onclick="a2CatProv(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>'
+      + '<div class="a2-bar"><div class="a2-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="a2-cat-q" type="search" autocomplete="off" placeholder="Buscar producto o región (ej. 1060, pase, US)" oninput="a2CatFiltro()"></div>'
+      + '<select id="a2-cat-f" class="a2-sel" onchange="a2CatFiltro()"><option value="">Todos</option><option value="si">Con stock</option><option value="no">Agotados</option></select><button type="button" class="a2-btn sec" onclick="a2CatCargar(true)">Actualizar</button></div><div class="a2-meta" id="a2-cat-meta"></div></div><div id="a2-cat-body"></div>';
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#a2-cat-pv button'), function(b){ b.classList.toggle('on', b.getAttribute('data-v') === C.prov); });
+  if(C.items && !forzar){ a2CatPintar(); return; }
+  var b = document.getElementById('a2-cat-body'); if(b) b.innerHTML = a2Vacio('Leyendo el catálogo…');
+  C.busy = true; var pv = C.prov;
+  Promise.all([a2Api('admin_prov_catalogo', { prov:pv, forzar:!!forzar }), a2Tc()]).then(function(x){
+    var r = x[0]; C.busy = false; if(pv !== C.prov) return;
+    C.r = r; C.items = r && r.ok ? r.items : []; C.lim = 150; a2CatPintar();
+  });
+}
+function a2CatProv(p){ if(A2.cat.prov === p) return; A2.cat.prov = p; A2.cat.items = null; a2CatCargar(false); }
+function a2CatFiltro(){ A2.cat.lim = 150; a2CatPintar(); }
+function a2CatPintar(){
+  var C = A2.cat, b = document.getElementById('a2-cat-body'), m = document.getElementById('a2-cat-meta'); if(!b) return;
+  var r = C.r;
+  if(!r || !r.ok){ b.innerHTML = a2Err(r && r.code === 'sin_configurar' ? 'Este proveedor no está configurado en Vercel.' : r && r.code === 'llave' ? 'El proveedor rechazó la llave. Revísala en Vercel.' : ((r && r.message) || 'No se pudo leer el catálogo del proveedor.')); if(m) m.textContent = ''; return; }
+  var q = ((document.getElementById('a2-cat-q') || {}).value || '').toLowerCase().trim(), f = (document.getElementById('a2-cat-f') || {}).value || '';
+  var L = C.items.filter(function(i){ if(f === 'si' && !i.disponible) return false; if(f === 'no' && i.disponible) return false; return !q || (i.nombre + ' ' + i.region + ' ' + i.id + ' ' + i.familia).toLowerCase().indexOf(q) >= 0; });
+  if(m) m.innerHTML = '<b>' + a2N(L.length) + '</b> de ' + a2N(C.items.length) + ' productos · ' + a2N(C.items.filter(function(i){ return !i.disponible; }).length) + ' agotados' + (A2.tc ? ' · 1 USD = ' + A2.tc.toFixed(2) + ' MXN' : '');
+  if(!L.length){ b.innerHTML = a2Vacio('Ningún producto coincide.'); return; }
+  var lj = C.prov === 'lojaff';
+  b.innerHTML = '<div class="a2-tw"><table class="a2-t"><thead><tr><th>Producto</th><th>Región</th><th class="r">' + (lj ? 'Precio por envío' : 'Costo (USD)') + '</th>' + (lj ? '' : '<th class="r">≈ MXN</th>') + '<th class="r">Stock</th><th>Estado</th></tr></thead><tbody>'
+    + L.slice(0, C.lim).map(function(i){
+      var rg = i.regiones ? Object.keys(i.regiones).map(function(k){ return k + ' ' + a2N(i.regiones[k]); }).join(' · ') : '';
+      return '<tr><td data-l="Producto"><b>' + a2E(i.nombre) + '</b><small>' + a2E(i.id) + (i.max > 1 ? ' · hasta ' + a2N(i.max) + ' por pedido' : '') + '</small></td><td data-l="Región">' + a2E(i.region || '—') + '</td>'
+        + '<td data-l="Costo" class="r a2-mono">' + (i.precio_usd == null ? '—' : (lj ? a2N(i.precio_usd, 2) : a2U(i.precio_usd, 4))) + '</td>'
+        + (lj ? '' : '<td data-l="≈ MXN" class="r a2-mono">' + (i.precio_usd == null || !A2.tc ? '—' : a2M(i.precio_usd * A2.tc)) + '</td>')
+        + '<td data-l="Stock" class="r a2-mono">' + (i.stock == null ? '<span class="a2-mu">no lo informa</span>' : a2N(i.stock)) + (rg ? '<small>' + a2E(rg) + '</small>' : '') + '</td>'
+        + '<td data-l="Estado">' + (i.disponible ? a2Chip('Disponible', 'ok') : a2Chip('Agotado', 'ko')) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' + (L.length > C.lim ? '<div class="a2-mas"><button type="button" class="a2-btn sec" onclick="A2.cat.lim+=150;a2CatPintar()">Ver más (' + a2N(L.length - C.lim) + ' restantes)</button></div>' : '')
+    + (lj ? '<div class="a2-nota">Lojaff no informa stock de pases: el número es cuántos envíos alcanza tu saldo de la billetera.</div>' : '');
+}
+
+/* ═══════════ PASES BOOYAH · los de Hexz (cada tipo y región) y Lojaff, con stock y ganancia ═══════════ */
+function a2PbCargar(forzar){
+  var s = document.getElementById('adms-pases'); if(!s) return;
+  if(s.getAttribute('data-a2') !== '1'){ s.setAttribute('data-a2', '1'); s.innerHTML = '<div class="a2-bar end"><span class="a2-meta">Costo y stock en vivo de los dos proveedores de pases</span><button type="button" class="a2-btn sec" onclick="a2PbCargar(true)">Actualizar</button></div><div id="a2-pb-body">' + a2Vacio('Consultando a los proveedores…') + '</div>'; }
+  if(A2.pb && !forzar){ a2PbPintar(); return; }
+  var b = document.getElementById('a2-pb-body'); if(b && forzar) b.innerHTML = a2Vacio('Consultando a los proveedores…');
+  Promise.all([a2Api('admin_pases_prov'), a2Tc()]).then(function(x){ A2.pb = x[0]; a2PbPintar(); });
+}
+function a2PbPintar(){
+  var b = document.getElementById('a2-pb-body'), r = A2.pb; if(!b) return;
+  if(!r || !r.ok){ b.innerHTML = a2Err((r && r.message) || 'No se pudo consultar a los proveedores de pases'); return; }
+  var tc = A2.tc || r.tc || 19.5, V = r.venta || [];
+  var vHz = V.filter(function(v){ return /^hz_/.test(v.clave); })[0], vNor = V.filter(function(v){ return v.clave === 'pase'; })[0] || V[0];
+  var h = '<div class="a2-kpis">'
+    + V.map(function(v){ return '<div class="a2-kpi">' + admStk('ticket', 26) + '<div><small>' + a2E(v.nombre) + (/^hz_/.test(v.clave) ? ' · Servidor 2' : v.clave === 'pase_oferta' ? ' · oferta' : '') + '</small><b>' + a2M(v.precio) + '</b>' + (v.activo ? '' : '<em>oculto</em>') + '</div></div>'; }).join('')
+    + '</div>';
+  // Hexz
+  var H = r.hexz || {};
+  h += '<div class="a2-card"><div class="a2-ct">' + admStk('server', 28) + '<div><b>Hexz</b><small>Todos sus Pases Booyah, por tipo y región</small></div>' + (H.ok ? a2Chip('Conectado', 'ok') : a2Chip(H.code === 'sin_configurar' ? 'Sin configurar' : 'No responde', H.code === 'sin_configurar' ? 'mu' : 'ko')) + '</div>';
+  if(!H.ok) h += a2Err(H.code === 'sin_configurar' ? 'Falta HEXZ_API_KEY en Vercel.' : H.code === 'llave' ? 'Hexz rechazó la llave.' : 'No se pudo leer el catálogo de Hexz.');
+  else if(!H.items.length) h += a2Vacio('Hexz no tiene pases en su catálogo ahora mismo.');
+  else {
+    var ref = vHz || vNor;
+    h += '<div class="a2-tw"><table class="a2-t"><thead><tr><th>Pase</th><th>Región</th><th class="r">Costo</th><th class="r">≈ MXN</th><th class="r">Stock</th><th class="r">Ganancia por pase' + (ref ? '<small>vendiéndolo a ' + a2M(ref.precio) + '</small>' : '') + '</th><th>Estado</th></tr></thead><tbody>'
+      + H.items.map(function(i){
+        var mx = i.precio_usd != null ? i.precio_usd * tc : null, g = ref && mx != null ? ref.precio - mx : null;
+        var rg = i.regiones ? Object.keys(i.regiones).map(function(k){ return k + ' ' + a2N(i.regiones[k]); }).join(' · ') : '';
+        return '<tr><td data-l="Pase"><b>' + a2E(i.nombre) + '</b><small>' + a2E(i.id) + '</small></td><td data-l="Región">' + a2E(i.region || '—') + '</td><td data-l="Costo" class="r a2-mono">' + a2U(i.precio_usd, 4) + '</td><td data-l="≈ MXN" class="r a2-mono">' + a2M(mx) + '</td>'
+          + '<td data-l="Stock" class="r a2-mono">' + (i.stock == null ? '<span class="a2-mu">—</span>' : a2N(i.stock)) + (rg ? '<small>' + a2E(rg) + '</small>' : '') + '</td>'
+          + '<td data-l="Ganancia" class="r a2-mono ' + (g == null ? '' : g < 0 ? 'a2-neg' : 'a2-pos') + '">' + (g == null ? '—' : a2M(g) + '<small>' + (ref.precio > 0 ? a2N(g / ref.precio * 100, 1) + ' %' : '') + '</small>') + '</td>'
+          + '<td data-l="Estado">' + (i.disponible ? a2Chip('Disponible', 'ok') : a2Chip('Agotado', 'ko')) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  h += '</div>';
+  // Lojaff
+  var J = r.lojaff || {};
+  h += '<div class="a2-card"><div class="a2-ct">' + admStk('ticket', 28) + '<div><b>Lojaff</b><small>Pase Booyah por regalo, cobrado de tu billetera</small></div>' + (J.ok ? a2Chip('Conectado', 'ok') : a2Chip(J.code === 'sin_configurar' ? 'Sin configurar' : J.code === 'llave' ? 'Llave rechazada' : 'No responde', J.code === 'sin_configurar' ? 'mu' : 'ko')) + '</div>';
+  if(!J.ok) h += a2Err(J.code === 'sin_configurar' ? 'Falta LOJAFF_API_KEY en Vercel.' : J.code === 'llave' ? 'Lojaff rechazó la llave (LOJAFF_API_KEY).' : 'Lojaff no respondió. Intenta de nuevo en un momento.');
+  else h += '<div class="a2-kpis in"><div class="a2-kpi"><div><small>Saldo de la billetera</small><b>' + a2N(J.saldo, 2) + '</b></div></div><div class="a2-kpi"><div><small>Precio por envío</small><b>' + a2N(J.precio, 2) + '</b></div></div><div class="a2-kpi' + (J.unidades === 0 ? ' mal' : J.unidades != null && J.unidades < 10 ? ' poco' : '') + '"><div><small>Pases que alcanza</small><b>' + (J.unidades == null ? '—' : a2N(J.unidades)) + '</b></div></div><div class="a2-kpi"><div><small>Respuesta</small><b>' + (J.ms != null ? a2N(J.ms) + ' ms' : '—') + '</b></div></div></div>'
+    + '<div class="a2-nota">Lojaff no tiene consulta de stock: tu límite es el saldo de la billetera. Montos en la moneda de tu billetera de lojaff.com. Si se queda sin saldo, la tienda devuelve el pase al cliente y te avisa por Telegram.</div>';
+  h += '</div>';
+  b.innerHTML = h;
+}
+
+/* ═══════════ COSTO Y GANANCIA por producto (Productos y precios) ═══════════ */
+function a2CostCargar(){
+  var s = document.getElementById('adms-productos'); if(!s) return;
+  var c = document.getElementById('a2-cost');
+  if(!c){ c = document.createElement('div'); c.id = 'a2-cost'; c.className = 'a2-card'; s.insertBefore(c, s.firstChild); }
+  c.innerHTML = '<div class="a2-ct">' + admStk('coin', 28) + '<div><b>Costo y ganancia</b><small>Lo que te cobra el proveedor, lo que paga el cliente y lo que te queda</small></div></div>' + a2Vacio('Calculando…');
+  A2.tc = null;
+  Promise.all([a2Api('admin_costos'), a2Tc()]).then(function(x){ A2.cost = x[0]; a2CostPintar(); });
+}
+function a2CostTab(t){ A2.costTab = t; a2CostPintar(); }
+function a2CostFilas(){
+  var r = A2.cost, tc = A2.tc || 19.5, out = { ilim:[], combos:[], regalos:[], d50:[] };
+  var D = r.diamantes && r.diamantes.ok ? r.diamantes.paquetes : {}, PR = (A2.precios && A2.precios.precios) || [];
+  var cUsd = function(d){ var x = D[d]; if(x && x.usd > 0) return x.usd; var ra = (typeof RECARGAS_AUTO !== 'undefined') ? RECARGAS_AUTO.filter(function(a){ return Number(a.diamantes) === Number(d) && a.costoUSD; })[0] : null; return ra ? Number(ra.costoUSD) : null; };
+  var fuenteD = r.diamantes && r.diamantes.ok ? r.diamantes.nombre + ' (en vivo)' : 'referencia';
+  PR.filter(function(p){ return Number(p.package_id) < 8000000; }).forEach(function(p){
+    var u = cUsd(Number(p.diamantes)); out.ilim.push({ nombre:a2N(p.diamantes) + ' 💎', sub:p.nombre, costo:u != null ? u * tc : null, cu:u, venta:Number(p.precio_cliente), fuente:u != null ? fuenteD : null, activo:p.activo !== false });
+  });
+  if(typeof COMBOS_DIAM !== 'undefined' && typeof comboPartesDe === 'function') COMBOS_DIAM.forEach(function(c){
+    var d = c[0], pz = comboPartesDe(d) || [], pr = c[1], u = 0, ok = pz.length > 0;
+    PR.forEach(function(x){ if(Number(x.package_id) === 9000000 + d && Number(x.precio_cliente) > 0) pr = Number(x.precio_cliente); });
+    pz.forEach(function(q){ var v = cUsd(q); if(v == null) ok = false; else u += v; });
+    out.combos.push({ nombre:a2N(d) + ' 💎', sub:(typeof comboTxt === 'function' ? comboTxt(d) : pz.length + ' recargas'), costo:ok ? u * tc : null, cu:ok ? u : null, venta:pr, fuente:ok ? fuenteD : null, activo:true });
+  });
+  (r.productos || []).forEach(function(p){
+    var g = p.grupo === 'd50' || /^d50_/.test(p.clave) ? 'd50' : (p.grupo === 'caja' || p.grupo === 'fragmento' || p.grupo === 'pase' || /^hz_/.test(p.clave)) ? 'regalos' : null; if(!g) return;
+    out[g].push({ clave:p.clave, nombre:p.nombre, sub:p.clave + (p.unidad ? ' · ' + a2U(p.unidad, 4) + ' c/u × ' + p.cantidad : ''), costo:p.costo_usd != null ? p.costo_usd * tc : null, cu:p.costo_usd, venta:p.precio, fuente:p.fuente, activo:p.activo, editable:true });
+  });
+  return out;
+}
+function a2CostPintar(){
+  var c = document.getElementById('a2-cost'), r = A2.cost; if(!c) return;
+  var head = '<div class="a2-ct">' + admStk('coin', 28) + '<div><b>Costo y ganancia</b><small>Lo que te cobra el proveedor, lo que paga el cliente y lo que te queda · 1 USD = ' + (A2.tc ? A2.tc.toFixed(2) : '—') + ' MXN</small></div><button type="button" class="a2-btn sec sm" onclick="a2CostCargar()">Actualizar</button></div>';
+  if(!r || !r.ok){ c.innerHTML = head + a2Err((r && r.message) || 'No se pudo calcular (sube el api/comprar.js nuevo)'); return; }
+  var F = a2CostFilas(), T = [['ilim','Diamantes ilimitados'],['combos','Combos'],['regalos','Cajas, fragmentos y pases'],['d50','Diamantes al 50 % (1 vez por ID)']];
+  var L = F[A2.costTab] || [];
+  var tot = L.filter(function(x){ return x.costo != null && x.activo; }), gm = tot.length ? tot.reduce(function(a, x){ return a + (x.venta - x.costo) / x.venta; }, 0) / tot.length * 100 : null;
+  var h = head + '<div class="a2-seg">' + T.map(function(t){ return '<button type="button" class="' + (A2.costTab === t[0] ? 'on' : '') + '" onclick="a2CostTab(\'' + t[0] + '\')">' + t[1] + ' <em>' + (F[t[0]] || []).length + '</em></button>'; }).join('') + '</div>';
+  if(!L.length){ c.innerHTML = h + a2Vacio('No hay productos en este grupo.'); return; }
+  h += '<div class="a2-meta">' + (gm != null ? 'Margen promedio: <b class="' + (gm < 0 ? 'a2-neg' : 'a2-pos') + '">' + a2N(gm, 1) + ' %</b> · ' : '') + (A2.costTab === 'd50' || A2.costTab === 'regalos' ? 'Toca «Costo manual» para escribir el costo de un producto que el proveedor no informa.' : 'Costo del proveedor que atiende Free Fire, convertido con el dólar de hoy.') + '</div>';
+  h += '<div class="a2-tw"><table class="a2-t a2-cost"><thead><tr><th>Producto</th><th class="r">Costo proveedor</th><th class="r">Cliente paga</th><th class="r">Te queda</th><th>Margen</th>' + (A2.costTab === 'regalos' || A2.costTab === 'd50' ? '<th></th>' : '') + '</tr></thead><tbody>'
+    + L.map(function(x){
+      var g = x.costo != null ? x.venta - x.costo : null, pc = g != null && x.venta > 0 ? g / x.venta * 100 : null, w = pc == null ? 0 : Math.max(2, Math.min(100, Math.abs(pc) * 2.5));
+      return '<tr' + (x.activo ? '' : ' class="off"') + '><td data-l="Producto"><b>' + a2E(x.nombre) + '</b>' + (x.sub ? '<small>' + a2E(x.sub) + '</small>' : '') + '</td>'
+        + '<td data-l="Costo" class="r a2-mono">' + (x.costo == null ? '<span class="a2-mu">sin costo</span>' : a2M(x.costo) + '<small>' + a2U(x.cu, 4) + (x.fuente ? ' · ' + a2E(x.fuente) : '') + '</small>') + '</td>'
+        + '<td data-l="Cliente paga" class="r a2-mono">' + a2M(x.venta) + '</td>'
+        + '<td data-l="Te queda" class="r a2-mono ' + (g == null ? '' : g < 0 ? 'a2-neg' : 'a2-pos') + '">' + (g == null ? '—' : a2M(g)) + '</td>'
+        + '<td data-l="Margen"><div class="a2-mg' + (pc != null && pc < 0 ? ' neg' : '') + '"><i style="width:' + w + '%"></i></div><span class="a2-mgt">' + (pc == null ? '—' : a2N(pc, 1) + ' %') + '</span></td>'
+        + (x.editable ? '<td><button type="button" class="a2-btn sec sm" onclick="a2CostManual(\'' + a2E(x.clave) + '\')">Costo manual</button></td>' : (A2.costTab === 'regalos' || A2.costTab === 'd50' ? '<td></td>' : ''))
+        + '</tr>';
+    }).join('') + '</tbody></table></div>';
+  c.innerHTML = h;
+}
+function a2CostManual(k){
+  var r = A2.cost, act = r && r.manual && r.manual[k] != null ? r.manual[k] : '';
+  var v = prompt('Costo del proveedor en USD para «' + k + '» (por unidad de venta).\nDéjalo vacío para quitar el costo manual.', act);
+  if(v === null) return; v = String(v).replace(',', '.').trim();
+  if(v !== '' && !(Number(v) >= 0)){ alert('Escribe un número, por ejemplo 0.85'); return; }
+  a2Api('admin_costo_manual', { clave:k, usd:v === '' ? null : Number(v) }).then(function(x){ if(x && x.ok){ if(typeof showToast === 'function') showToast('Costo guardado', 2000); a2CostCargar(); } else alert((x && x.message) || 'No se pudo guardar'); });
+}
+
+/* ═══════════ PRECIOS DE DIAMANTES (rediseño: tabla con costo en vivo, ganancia y margen) ═══════════ */
+preciosAdmCargar = function(){
+  var s = document.getElementById('adms-precios'); if(!s) return;
+  s.innerHTML = '<div class="a2-card"><div class="a2-ct">' + admStk('gem', 28) + '<div><b>Precio de cada paquete</b><small>Lo fijas en dólares (USD); el MXN se calcula con el dólar del día. Aplica a las compras nuevas.</small></div></div><div id="prd-body">' + a2Vacio('Cargando…') + '</div></div>';
+  Promise.all([vipAdmApi('admin_precios'), a2Api('admin_costos').catch(function(){ return null; })]).then(function(x){
+    var r = x[0], co = x[1], b = document.getElementById('prd-body'); if(!b) return;
+    if(!r || !r.ok){ if(r && r.code === 'sesion_invalida') return; b.innerHTML = a2Err((r && r.message) || 'No se pudo cargar'); return; }
+    A2.precios = r; PRD.filas = (r.precios || []).filter(function(p){ return Number(p.package_id) < 8000000; }); PRD.tc = (r.tc && r.tc.mxn > 0) ? Number(r.tc.mxn) : 0; A2.tc = PRD.tc || A2.tc;
+    if(!PRD.filas.length){ b.innerHTML = a2Err('No hay paquetes en la base de datos. Ejecuta vip.sql en Supabase.'); return; }
+    if(PRD.filas.some(function(p){ return p.precio_usd == null; })){ b.innerHTML = a2Err('Falta ejecutar precios_usd.sql en Supabase (agrega los precios en dólares).'); return; }
+    var D = co && co.ok && co.diamantes && co.diamantes.ok ? co.diamantes.paquetes : {}, vivo = co && co.ok && co.diamantes && co.diamantes.ok;
+    var hora = ''; try{ hora = r.tc && r.tc.hora ? new Date(r.tc.hora).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'America/Mexico_City' }) : ''; }catch(e){}
+    b.innerHTML = '<div class="a2-kpis in"><div class="a2-kpi">' + admStk('coin', 26) + '<div><small>Dólar de hoy</small><b>' + (PRD.tc ? PRD.tc.toFixed(4) : '—') + ' MXN</b><em>' + (r.tc && r.tc.fuente === 'respaldo' ? 'valor de respaldo' : (hora ? 'actualizado ' + a2E(hora) : '')) + '</em></div></div>'
+      + '<div class="a2-kpi">' + admStk('server', 26) + '<div><small>Costo del proveedor</small><b>' + (vivo ? a2E(co.diamantes.nombre) + ' · en vivo' : 'Referencia guardada') + '</b><em>' + (vivo ? 'precio de distribuidor de hoy' : 'no se pudo leer el catálogo en vivo') + '</em></div></div></div>'
+      + '<div class="a2-tw"><table class="a2-t a2-prd"><thead><tr><th>Paquete</th><th>Precio de venta (USD)</th><th class="r">Se cobra en MXN</th><th class="r">Costo proveedor</th><th class="r">Ganancia</th><th>Margen</th></tr></thead><tbody>'
+      + PRD.filas.map(function(p){
+        var v = D[p.diamantes] && D[p.diamantes].usd > 0 ? D[p.diamantes].usd : (typeof prdCosto === 'function' ? prdCosto(p.package_id) : null), pk = p.package_id;
+        return '<tr data-pk="' + pk + '"><td data-l="Paquete"><div class="a2-pk"><img src="' + a2E((typeof _imgPorDiamantes === 'function' ? _imgPorDiamantes(p.diamantes) : 'img/diam-100.png')) + '" alt="" loading="lazy"><div><b>' + a2N(p.diamantes) + ' 💎</b><small>' + a2E(p.nombre) + ' · ID ' + pk + '</small></div></div></td>'
+          + '<td data-l="Precio (USD)"><div class="a2-in"><span>US$</span><input id="prd-' + pk + '" type="number" inputmode="decimal" step="0.0001" min="0.0001" value="' + Number(p.precio_usd).toFixed(4) + '" oninput="prdMargen(' + pk + ')"></div></td>'
+          + '<td data-l="En MXN" class="r a2-mono" id="prd-mx-' + pk + '">' + a2M(p.precio_cliente) + '</td>'
+          + '<td data-l="Costo" class="r a2-mono">' + (v ? a2U(v, 4) + '<small>≈ ' + (PRD.tc ? a2M(v * PRD.tc) : '—') + '</small>' : '—') + '</td>'
+          + '<td data-l="Ganancia" class="r a2-mono" id="prd-m-' + pk + '" data-c="' + (v || '') + '">—</td>'
+          + '<td data-l="Margen"><div class="a2-mg" id="prd-bar-' + pk + '"><i></i></div></td></tr>';
+      }).join('') + '</tbody></table></div>'
+      + '<div class="a2-bar end"><span class="a2-meta" id="prd-msg"></span><button type="button" class="a2-btn sec" id="prd-tcb" onclick="prdAplicarTC()">Aplicar dólar de hoy</button><button type="button" class="a2-btn" id="prd-save" onclick="prdGuardar()">Guardar precios</button></div>'
+      + '<div class="a2-nota">Los pesos se recalculan al guardar. Si el dólar cambia mucho, «Aplicar dólar de hoy» actualiza el MXN de todos los paquetes sin tocar los precios en USD. Los combos toman el costo sumando sus recargas (ver «Productos y precios»).</div>';
+    PRD.filas.forEach(function(p){ prdMargen(p.package_id); });
+  });
+};
+(function(){
+  var _m = prdMargen;
+  prdMargen = function(pk){
+    _m.apply(this, arguments);
+    var inp = document.getElementById('prd-' + pk), m = document.getElementById('prd-m-' + pk), bar = document.getElementById('prd-bar-' + pk), mx = document.getElementById('prd-mx-' + pk); if(!inp || !m) return;
+    var c = Number(m.getAttribute('data-c')), v = Number(inp.value);
+    if(mx && v > 0 && PRD.tc > 0) mx.innerHTML = a2M(Math.round(v * PRD.tc * 100) / 100);
+    if(!(c > 0) || !(v > 0)){ m.innerHTML = '—'; if(bar) bar.innerHTML = '<i></i>'; return; }
+    var g = v - c, pc = g / v * 100;
+    m.className = 'r a2-mono ' + (g < 0 ? 'a2-neg' : 'a2-pos'); m.innerHTML = a2U(g, 4) + (PRD.tc ? '<small>≈ ' + a2M(g * PRD.tc) + '</small>' : '');
+    if(bar){ bar.className = 'a2-mg' + (g < 0 ? ' neg' : ''); bar.innerHTML = '<i style="width:' + Math.max(2, Math.min(100, Math.abs(pc) * 2.5)) + '%"></i>'; var t = bar.nextElementSibling; if(!t || !t.classList.contains('a2-mgt')){ t = document.createElement('span'); t.className = 'a2-mgt'; bar.parentNode.appendChild(t); } t.textContent = a2N(pc, 1) + ' %'; }
+  };
+})();
+
+/* ═══════════ GANANCIAS (rediseño: indicadores, barras por día y tabla por producto) ═══════════ */
+gananciasCargar = function(){
+  var s = document.getElementById('adms-ganancias'); if(!s) return;
+  var fl = [[1,'Hoy'],[7,'7 días'],[30,'30 días'],[90,'90 días']];
+  s.innerHTML = '<div class="a2-bar"><div class="a2-seg">' + fl.map(function(f){ return '<button type="button" class="' + (GN.dias === f[0] ? 'on' : '') + '" onclick="gananciasDias(' + f[0] + ')">' + f[1] + '</button>'; }).join('') + '</div></div><div id="gn-body">' + a2Vacio('Calculando…') + '</div>';
+  gnApi({ dias:GN.dias }).then(function(r){
+    var b = document.getElementById('gn-body'); if(!b) return;
+    if(!r || !r.ok){ b.innerHTML = a2Err((r && r.message) || 'No se pudo cargar'); return; }
+    var R = r.resumen, gan = R.ganancia, cl = gan < 0 ? 'a2-neg' : 'a2-pos';
+    var h = '<div class="a2-kpis">'
+      + '<div class="a2-kpi">' + admStk('chart', 30) + '<div><small>Ventas</small><b>' + a2M(R.ventas) + '</b><em>' + a2N(R.pedidos) + ' pedidos completados</em></div></div>'
+      + '<div class="a2-kpi">' + admStk('coin', 30) + '<div><small>Ganancia estimada</small><b class="' + cl + '">' + a2M(gan) + '</b><em>costo ' + a2M(R.costo) + '</em></div></div>'
+      + '<div class="a2-kpi">' + admStk('gem', 30) + '<div><small>Margen</small><b class="' + cl + '">' + (R.margen == null ? '—' : a2N(R.margen, 1) + ' %') + '</b><em>sobre ventas con costo</em></div></div>'
+      + '<div class="a2-kpi">' + admStk('box', 30) + '<div><small>Sin costo conocido</small><b>' + a2N(R.sin_costo_n) + '</b><em>' + a2M(R.sin_costo_venta) + ' en ventas</em></div></div></div>';
+    if(r.dias > 1){
+      var max = 1; r.por_dia.forEach(function(x){ max = Math.max(max, Math.abs(x.venta)); });
+      h += '<div class="a2-card"><div class="a2-ct"><div><b>Ventas por día</b><small>Cada barra es lo vendido en el día; la parte verde es lo que te quedó</small></div></div><div class="a2-bars">' + r.por_dia.map(function(x){
+        var d = x.d.slice(8) + '/' + x.d.slice(5, 7);
+        return '<div class="a2-bc" title="' + a2E(d + ': venta ' + a2M(x.venta) + ' · ganancia ' + a2M(x.ganancia) + ' · ' + x.n + ' pedidos') + '"><div class="a2-bv" style="height:' + (x.venta / max * 100) + '%"><i class="' + (x.ganancia < 0 ? 'neg' : '') + '" style="height:' + (x.venta > 0 ? Math.min(100, Math.abs(x.ganancia) / x.venta * 100) : 0) + '%"></i></div>' + (r.dias <= 30 ? '<span>' + d.slice(0, 2) + '</span>' : '') + '</div>';
+      }).join('') + '</div></div>';
+    }
+    h += '<div class="a2-card"><div class="a2-ct"><div><b>Por producto</b><small>Los 12 que más vendieron en el periodo</small></div></div>'
+      + (r.por_producto.length ? '<div class="a2-tw"><table class="a2-t"><thead><tr><th>Producto</th><th class="r">Vendidos</th><th class="r">Ventas</th><th class="r">Ganancia</th><th>Margen</th></tr></thead><tbody>' + r.por_producto.map(function(x){
+        var pc = x.ganancia != null && x.venta > 0 ? x.ganancia / x.venta * 100 : null;
+        return '<tr><td data-l="Producto"><b>' + a2E(String(x.nombre).replace(/(\d)\.(\d{3})/g, '$1,$2')) + '</b></td><td data-l="Vendidos" class="r a2-mono">' + a2N(x.n) + '</td><td data-l="Ventas" class="r a2-mono">' + a2M(x.venta) + '</td>'
+          + '<td data-l="Ganancia" class="r a2-mono ' + (x.ganancia == null ? '' : x.ganancia < 0 ? 'a2-neg' : 'a2-pos') + '">' + (x.ganancia == null ? '<span class="a2-mu">sin costo</span>' : a2M(x.ganancia)) + '</td>'
+          + '<td data-l="Margen"><div class="a2-mg' + (pc != null && pc < 0 ? ' neg' : '') + '"><i style="width:' + (pc == null ? 0 : Math.max(2, Math.min(100, Math.abs(pc) * 2.5))) + '%"></i></div><span class="a2-mgt">' + (pc == null ? '—' : a2N(pc, 1) + ' %') + '</span></td></tr>';
+      }).join('') + '</tbody></table></div>' : a2Vacio('Sin ventas en este periodo.')) + '</div>';
+    if(r.perdidas && r.perdidas.length) h += '<div class="a2-card"><div class="a2-ct"><div><b>Ventas con pérdida</b><small>Se vendieron por debajo del costo del proveedor</small></div></div><div class="a2-tw"><table class="a2-t"><thead><tr><th>Pedido</th><th>Producto</th><th class="r">Venta</th><th class="r">Pérdida</th></tr></thead><tbody>' + r.perdidas.map(function(x){ return '<tr><td data-l="Pedido"><b class="a2-num">#' + a2E(x.id) + '</b><small>' + a2E(x.usuario) + ' · ' + a2E(a2F(x.fecha)) + '</small></td><td data-l="Producto">' + a2E(x.producto) + '</td><td data-l="Venta" class="r a2-mono">' + a2M(x.venta) + '</td><td data-l="Pérdida" class="r a2-mono a2-neg">' + a2M(x.ganancia) + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
+    h += '<div class="a2-nota">La ganancia es una estimación: precio de venta menos el costo de referencia del proveedor (tipo de cambio $' + Number(r.tc).toFixed(2) + '). Los productos sin costo conocido cuentan como venta, sin ganancia.' + (r.truncado ? ' Se leyeron los primeros 5,000 pedidos del periodo.' : '') + '</div>';
+    b.innerHTML = h;
+  });
+};
+
+/* ═══════════ Conexión con el cambio de pestañas ═══════════ */
+admLoadPedidos = function(){ a2PedMontar(); if(!A2.ped.filas.length) a2PedCargar(true); else { a2PedPintar(); a2PedPie(); } };
+psaCargar = function(){ a2PbCargar(false); };
+catAdmRender = function(){ a2CatCargar(false); };
+(function(){
+  var _c = ctaCargar; ctaCargar = function(){ var r = _c.apply(this, arguments); try{ a2CostCargar(); }catch(e){} return r; };
+  var _t = admFullTab;
+  admFullTab = function(tab){
+    if(A2_QUITAR.indexOf(tab) >= 0) tab = tab === 'recargas' ? 'proveedores' : 'stats';
+    try{ a2Menu(); }catch(e){}
+    var r = _t.apply(this, [tab]);
+    var b = document.getElementById('admn-proveedores'), s = document.getElementById('adms-proveedores');
+    if(b) b.className = 'adm-nav-btn' + (tab === 'proveedores' ? ' active' : '');
+    if(s) s.className = 'adm-section' + (tab === 'proveedores' ? ' active' : '');
+    if(tab === 'proveedores'){
+      var sec = document.querySelector('[data-a2sec="Proveedores"]'); try{ _d2Set('adm-ph-t', 'Proveedores'); _d2Set('adm-ph-k', 'Proveedores'); }catch(e){}
+      a2ProvCargar(false);
+    }
+    try{ a2Cabeza(tab); if(tab === 'stats') a2Dash(); }catch(e){}
+    return r;
+  };
+  window.admFullTab = admFullTab;
+  function ini(){ try{ a2Menu(); a2Dash(); }catch(e){} }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
+  setTimeout(ini, 1600); setTimeout(ini, 4000);
+})();
+/* Panel admin: sin emojis al inicio de botones, títulos y encabezados (no toca mensajes ni datos de clientes) */
+(function(){
+  var rx; try{ rx = new RegExp('^[\\s\\u200d\\ufe0f]*(?:\\p{Extended_Pictographic}|\\p{Regional_Indicator})[\\p{Extended_Pictographic}\\p{Regional_Indicator}\\u200d\\ufe0f\\u20e3\\s]*', 'u'); }catch(e){ return; }
+  var SEL = '#full-admin-panel .adm-section button, #full-admin-panel .adm-section h3, #full-admin-panel .adm-section h4, #full-admin-panel .adm-section th, #full-admin-panel .adm-section label, #full-admin-panel .adm-section .adm-card-title, #full-admin-panel .adm-section option, #full-admin-panel .adm-section [style*="letter-spacing:1px"], #full-admin-panel .adm-section [style*="letter-spacing:1.5px"], #full-admin-panel .adm-section [class$="-h"], #full-admin-panel .adm-section [class*="-h "], #full-admin-panel .adm-section [class$="-tt"]';
+  function limpiar(){
+    var els = document.querySelectorAll(SEL);
+    for(var i = 0; i < els.length; i++){
+      var n = els[i].firstChild; while(n && n.nodeType === 3 && !n.nodeValue.trim()) n = n.nextSibling;
+      if(n && n.nodeType === 3 && rx.test(n.nodeValue)){ var v = n.nodeValue.replace(rx, ''); if(v.trim()) n.nodeValue = v; }
+    }
+  }
+  var t = null; function prog(){ if(t) return; t = setTimeout(function(){ t = null; try{ limpiar(); }catch(e){} }, 150); }
+  function ini(){ var p = document.getElementById('full-admin-panel'); if(!p) return; limpiar(); try{ new MutationObserver(prog).observe(p, { childList:true, subtree:true }); }catch(e){} }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
 })();

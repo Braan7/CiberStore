@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta name="cs-build" content="30f9e060f7">
-<script>var CS_BUILD="30f9e060f7";</script>
+<meta name="cs-build" content="93afbdcd4f">
+<script>var CS_BUILD="93afbdcd4f";</script>
 <meta charset="UTF-8"/>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4232,6 +4232,175 @@ select.ap-inp{flex:0 1 auto}
 .ap-gan{padding:.6rem 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:.88rem;color:#e5e7eb}
 .ap-link{color:#7cc0ff;font-weight:600;text-decoration:none}.ap-link:hover{text-decoration:underline}
 .cat-btn.ap-mini{margin:0;padding:.35rem .7rem;font-size:.75rem}
+</style>
+<style id="adm2-css">
+/* ═══════════ PANEL ADMIN 2.0 · diseño sobrio (sin neón ni brillos), stickers sin cuadro ═══════════ */
+#full-admin-panel{--a2-bg:#0c0e13;--a2-card:#12151c;--a2-card2:#161a23;--a2-line:rgba(255,255,255,.07);--a2-line2:rgba(255,255,255,.12);--a2-tx:#e7eaf0;--a2-mu:#8b93a5;--a2-ac:#3b82f6;--a2-ok:#4ade80;--a2-ko:#f87171;--a2-wa:#fbbf24}
+/* stickers: la figura sola con su contorno de recorte */
+.a2-stk{display:inline-flex;flex:0 0 auto;filter:none!important}
+.a2-stk svg{display:block;overflow:visible}
+.a2-stk .o *{fill:#eef2f8!important;stroke:#eef2f8!important;stroke-width:3.4px!important;stroke-linejoin:round!important;stroke-linecap:round!important;stroke-dasharray:none!important}
+.a2-stk .o .in{display:none}
+.a2-stk .o .ln{fill:none!important;stroke-width:6.4px!important}
+html body #full-admin-panel .adm-stat-ico-wrap.a2-ico{background:transparent!important;border:0!important;box-shadow:none!important;width:auto!important;height:auto!important;padding:0!important;margin-bottom:.7rem!important}
+html body #full-admin-panel .adm-section .adm-card-title > .adm-stk{display:none}
+/* menú */
+html body #full-admin-panel .adm-nav-btn{gap:.7rem!important;border-radius:10px!important;font-weight:600!important}
+html body #full-admin-panel .adm-nav-btn .a2-stk{width:22px!important;height:22px!important}
+html body #full-admin-panel .adm-nav-btn .a2-stk svg{width:22px;height:22px}
+html body #full-admin-panel .adm-nav-btn.active{background:rgba(59,130,246,.12)!important;border-color:rgba(59,130,246,.28)!important;color:#fff!important;box-shadow:none!important}
+html body #full-admin-panel .adm-nav-btn.active::before{display:none!important}
+html body #full-admin-panel .adm-nav-sec{color:#5f6779!important;letter-spacing:1.6px!important}
+/* encabezado de la pestaña: sticker grande + título */
+html body #full-admin-panel .adm-ph.a2-ph{display:flex!important;flex-direction:row!important;align-items:center;gap:.85rem}
+html body #full-admin-panel .adm-ph.a2-ph .a2-ph-stk{display:flex;flex:0 0 auto}
+#full-admin-panel .a2-ph-wrap{display:flex;flex-direction:column}
+/* tarjetas, barras y botones */
+#full-admin-panel .a2-card{background:var(--a2-card);border:1px solid var(--a2-line);border-radius:14px;padding:1rem 1.1rem;margin-bottom:1rem}
+#full-admin-panel .a2-ct{display:flex;align-items:center;gap:.75rem;margin-bottom:.85rem}
+#full-admin-panel .a2-ct > div{flex:1;min-width:0}
+#full-admin-panel .a2-ct b{display:block;color:var(--a2-tx);font-size:.98rem;font-weight:700}
+#full-admin-panel .a2-ct small{display:block;color:var(--a2-mu);font-size:.76rem;margin-top:.1rem}
+#full-admin-panel .a2-bar{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem}
+#full-admin-panel .a2-bar.end{justify-content:flex-end}
+#full-admin-panel .a2-bar.end .a2-meta{margin-right:auto}
+#full-admin-panel .a2-search{flex:1;min-width:220px;display:flex;align-items:center;gap:.5rem;background:#0f1218;border:1px solid var(--a2-line2);border-radius:10px;padding:0 .75rem;color:var(--a2-mu)}
+#full-admin-panel .a2-search:focus-within{border-color:rgba(59,130,246,.55)}
+#full-admin-panel .a2-search input{flex:1;min-width:0;background:transparent!important;border:0!important;outline:0;color:var(--a2-tx);padding:.68rem 0;font-size:.88rem;box-shadow:none!important}
+#full-admin-panel .a2-btn{border:1px solid transparent;background:var(--a2-ac);color:#fff;border-radius:10px;padding:.62rem 1.05rem;font-weight:700;font-size:.82rem;cursor:pointer;font-family:inherit;white-space:nowrap}
+#full-admin-panel .a2-btn:hover{background:#2f74e6}
+#full-admin-panel .a2-btn.sec{background:transparent;border-color:var(--a2-line2);color:#cdd3df}
+#full-admin-panel .a2-btn.sec:hover{background:rgba(255,255,255,.05)}
+#full-admin-panel .a2-btn.sm{padding:.4rem .7rem;font-size:.74rem;border-radius:8px}
+#full-admin-panel .a2-btn:disabled{opacity:.5;cursor:default}
+#full-admin-panel .a2-sel{background:#0f1218;border:1px solid var(--a2-line2);color:var(--a2-tx);border-radius:9px;padding:.5rem .6rem;font-size:.8rem;font-family:inherit}
+#full-admin-panel .a2-seg{display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.75rem}
+#full-admin-panel .a2-seg button{background:transparent;border:1px solid var(--a2-line);color:var(--a2-mu);border-radius:999px;padding:.42rem .85rem;font-size:.78rem;font-weight:600;cursor:pointer;font-family:inherit}
+#full-admin-panel .a2-seg button:hover{color:var(--a2-tx);border-color:var(--a2-line2)}
+#full-admin-panel .a2-seg button.on{background:#e7eaf0;border-color:#e7eaf0;color:#0c0e13}
+#full-admin-panel .a2-seg button em{font-style:normal;opacity:.6;margin-left:.15rem}
+#full-admin-panel .a2-meta{color:var(--a2-mu);font-size:.78rem}
+#full-admin-panel .a2-meta b{color:var(--a2-tx)}
+#full-admin-panel .a2-nota{color:var(--a2-mu);font-size:.76rem;line-height:1.55;margin:.4rem 0 1rem}
+#full-admin-panel .a2-nota code{background:rgba(255,255,255,.06);border-radius:5px;padding:.05rem .3rem;font-size:.72rem;color:#cdd3df}
+#full-admin-panel .a2-vacio{color:var(--a2-mu);text-align:center;padding:1.6rem .5rem;font-size:.85rem}
+#full-admin-panel .a2-err{color:#fecaca;background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.22);border-radius:10px;padding:.75rem .9rem;font-size:.82rem;margin:.3rem 0 .8rem}
+#full-admin-panel .a2-mas{display:flex;justify-content:center;margin:.8rem 0 1.2rem}
+#full-admin-panel .a2-mu{color:var(--a2-mu)}
+#full-admin-panel .a2-pos{color:var(--a2-ok)!important}
+#full-admin-panel .a2-neg{color:var(--a2-ko)!important}
+#full-admin-panel .a2-mono{font-variant-numeric:tabular-nums}
+/* chips de estado */
+#full-admin-panel .a2-chip{display:inline-flex;align-items:center;gap:.35rem;border-radius:999px;padding:.2rem .6rem;font-size:.72rem;font-weight:700;white-space:nowrap;background:rgba(255,255,255,.06);color:#cdd3df}
+#full-admin-panel .a2-chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+#full-admin-panel .a2-chip.ok{background:rgba(74,222,128,.1);color:#86efac}
+#full-admin-panel .a2-chip.ko{background:rgba(248,113,113,.1);color:#fca5a5}
+#full-admin-panel .a2-chip.pe{background:rgba(251,191,36,.1);color:#fcd34d}
+#full-admin-panel .a2-chip.in{background:rgba(59,130,246,.12);color:#93c5fd}
+#full-admin-panel .a2-chip.mu{background:rgba(255,255,255,.06);color:var(--a2-mu)}
+/* tablas nuevas */
+#full-admin-panel .a2-tw{overflow-x:auto;border:1px solid var(--a2-line);border-radius:12px;background:var(--a2-card);margin-bottom:.6rem}
+#full-admin-panel table.a2-t{width:100%;border-collapse:collapse;font-size:.84rem;color:var(--a2-tx)}
+#full-admin-panel table.a2-t th{text-align:left;font-size:.68rem;font-weight:700;letter-spacing:.9px;text-transform:uppercase;color:var(--a2-mu);padding:.75rem .9rem;border-bottom:1px solid var(--a2-line);background:#141821;white-space:nowrap;position:static}
+#full-admin-panel table.a2-t th small{display:block;text-transform:none;letter-spacing:0;font-weight:500;opacity:.8}
+#full-admin-panel table.a2-t td{padding:.72rem .9rem;border-bottom:1px solid var(--a2-line);vertical-align:middle}
+#full-admin-panel table.a2-t tr:last-child td{border-bottom:0}
+#full-admin-panel table.a2-t tbody tr:hover td{background:rgba(255,255,255,.025)}
+#full-admin-panel table.a2-t tr.off td{opacity:.5}
+#full-admin-panel table.a2-t .r{text-align:right}
+#full-admin-panel table.a2-t td b{font-weight:700;color:var(--a2-tx)}
+#full-admin-panel table.a2-t td small{display:block;color:var(--a2-mu);font-size:.72rem;margin-top:.15rem;font-weight:400}
+#full-admin-panel table.a2-t .a2-num{font-variant-numeric:tabular-nums}
+#full-admin-panel table.a2-ped .a2-pn{max-width:340px}
+#full-admin-panel .a2-mg{display:inline-block;vertical-align:middle;width:70px;height:6px;border-radius:9px;background:rgba(255,255,255,.07);overflow:hidden;margin-right:.45rem}
+#full-admin-panel .a2-mg i{display:block;height:100%;background:var(--a2-ok);border-radius:9px}
+#full-admin-panel .a2-mg.neg i{background:var(--a2-ko)}
+#full-admin-panel .a2-mgt{font-size:.78rem;color:#cdd3df;font-variant-numeric:tabular-nums}
+#full-admin-panel .a2-pk{display:flex;align-items:center;gap:.65rem}
+#full-admin-panel .a2-pk img{width:36px;height:36px;object-fit:contain}
+#full-admin-panel .a2-in{display:flex;align-items:center;gap:.35rem;background:#0f1218;border:1px solid var(--a2-line2);border-radius:9px;padding:0 .55rem;max-width:150px}
+#full-admin-panel .a2-in span{color:var(--a2-mu);font-size:.74rem}
+#full-admin-panel .a2-in input{width:100%;background:transparent!important;border:0!important;color:var(--a2-tx);padding:.5rem 0;font-size:.86rem;outline:0;box-shadow:none!important;font-variant-numeric:tabular-nums}
+#full-admin-panel .a2-in:focus-within{border-color:rgba(59,130,246,.55)}
+/* indicadores */
+#full-admin-panel .a2-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.7rem;margin-bottom:1rem}
+#full-admin-panel .a2-kpis.in{margin:.2rem 0 .9rem}
+#full-admin-panel .a2-kpi{display:flex;align-items:center;gap:.75rem;background:var(--a2-card);border:1px solid var(--a2-line);border-radius:12px;padding:.85rem .95rem}
+#full-admin-panel .a2-kpis.in .a2-kpi{background:var(--a2-card2)}
+#full-admin-panel .a2-kpi small{display:block;color:var(--a2-mu);font-size:.72rem}
+#full-admin-panel .a2-kpi b{display:block;color:var(--a2-tx);font-size:1.12rem;font-weight:800;font-variant-numeric:tabular-nums;margin-top:.1rem}
+#full-admin-panel .a2-kpi em{display:block;font-style:normal;color:var(--a2-mu);font-size:.7rem;margin-top:.1rem}
+#full-admin-panel .a2-kpi.poco b{color:var(--a2-wa)}
+#full-admin-panel .a2-kpi.mal b{color:var(--a2-ko)}
+/* proveedores */
+#full-admin-panel .a2-pv{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:.85rem;margin-bottom:.6rem}
+#full-admin-panel .a2-pvc{background:var(--a2-card);border:1px solid var(--a2-line);border-radius:14px;padding:1rem 1.05rem;display:flex;flex-direction:column}
+#full-admin-panel .a2-pvc.act{border-color:rgba(59,130,246,.35)}
+#full-admin-panel .a2-pvh{display:flex;align-items:center;gap:.7rem}
+#full-admin-panel .a2-pvh > div{flex:1;min-width:0}
+#full-admin-panel .a2-pvh b{display:block;color:var(--a2-tx);font-size:1rem}
+#full-admin-panel .a2-pvh small{display:block;color:var(--a2-mu);font-size:.73rem;line-height:1.35}
+#full-admin-panel .a2-pvact{margin-top:.6rem;font-size:.72rem;font-weight:700;color:#93c5fd}
+#full-admin-panel .a2-pvs{margin:.85rem 0 .5rem}
+#full-admin-panel .a2-pvs small{color:var(--a2-mu);font-size:.72rem}
+#full-admin-panel .a2-pvs b{display:block;color:var(--a2-tx);font-size:1.5rem;font-weight:800;font-variant-numeric:tabular-nums}
+#full-admin-panel .a2-dl{margin:0 0 .8rem;border-top:1px solid var(--a2-line)}
+#full-admin-panel .a2-dl div{display:flex;justify-content:space-between;gap:.6rem;padding:.45rem 0;border-bottom:1px solid var(--a2-line);font-size:.8rem}
+#full-admin-panel .a2-dl dt{color:var(--a2-mu)}
+#full-admin-panel .a2-dl dd{margin:0;color:var(--a2-tx);font-weight:600;font-variant-numeric:tabular-nums}
+#full-admin-panel .a2-pvb{margin-top:auto;display:flex;gap:.5rem}
+/* barras de ganancias */
+#full-admin-panel .a2-bars{display:flex;align-items:flex-end;gap:3px;height:150px;padding-top:.3rem}
+#full-admin-panel .a2-bc{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+#full-admin-panel .a2-bv{width:100%;max-width:26px;background:#2b3b5c;border-radius:4px 4px 0 0;display:flex;align-items:flex-end;min-height:2px}
+#full-admin-panel .a2-bv i{display:block;width:100%;background:#4ade80;border-radius:2px 2px 0 0}
+#full-admin-panel .a2-bv i.neg{background:var(--a2-ko)}
+#full-admin-panel .a2-bc span{font-size:.6rem;color:var(--a2-mu);margin-top:.25rem}
+
+/* ═══ Remodelado general de las pestañas que ya existían ═══ */
+html body #full-admin-panel .adm-section .adm-card-title{font-size:.86rem!important;letter-spacing:.2px!important;text-transform:none!important;color:#cdd3df!important;font-weight:700!important;margin-bottom:.8rem!important}
+html body #full-admin-panel .adm-section .adm-card-title::before{display:none!important}
+html body #full-admin-panel .admin-card,html body #full-admin-panel .adm-card{background:var(--a2-card)!important;border:1px solid var(--a2-line)!important;border-radius:14px!important;box-shadow:none!important}
+html body #full-admin-panel .adm-section > div[style*="border-radius:12px"],html body #full-admin-panel .adm-section > div[style*="border-radius:14px"]{background:var(--a2-card)!important;border-color:var(--a2-line)!important;box-shadow:none!important}
+html body #full-admin-panel .adm-stat-card{background:var(--a2-card)!important;border:1px solid var(--a2-line)!important;border-radius:14px!important;box-shadow:none!important}
+html body #full-admin-panel .adm-stat-card:hover{transform:none!important}
+html body #full-admin-panel .adm-section table:not(.a2-t){border-collapse:separate!important;border-spacing:0!important;width:100%}
+html body #full-admin-panel .adm-section table:not(.a2-t) th{background:#141821!important;color:var(--a2-mu)!important;font-size:.67rem!important;letter-spacing:.9px!important;text-transform:uppercase;border-bottom:1px solid var(--a2-line)!important;padding:.72rem .85rem!important;font-weight:700!important}
+html body #full-admin-panel .adm-section table:not(.a2-t) td{border-bottom:1px solid var(--a2-line)!important;padding:.7rem .85rem!important;color:var(--a2-tx)}
+html body #full-admin-panel .adm-section table:not(.a2-t) tbody tr:hover td{background:rgba(255,255,255,.025)!important}
+html body #full-admin-panel .adm-section table:not(.a2-t) tr:last-child td{border-bottom:0!important}
+html body #full-admin-panel .adm-section div:has(> table:not(.a2-t)){border-radius:12px}
+html body #full-admin-panel .adm-section .ps-wrap,html body #full-admin-panel .adm-section .aco-tw,html body #full-admin-panel .adm-section .ps-t{border-color:var(--a2-line)!important}
+html body #full-admin-panel .adm-section .adm-badge{border-radius:999px!important;font-weight:700!important;font-size:.7rem!important;padding:.18rem .55rem!important}
+html body #full-admin-panel .adm-section .admin-inp,html body #full-admin-panel .adm-section input[type=text],html body #full-admin-panel .adm-section input[type=number],html body #full-admin-panel .adm-section input[type=search],html body #full-admin-panel .adm-section input[type=email],html body #full-admin-panel .adm-section input[type=datetime-local],html body #full-admin-panel .adm-section select,html body #full-admin-panel .adm-section textarea{background:#0f1218!important;border:1px solid var(--a2-line2)!important;border-radius:9px!important;color:var(--a2-tx)!important;box-shadow:none!important}
+html body #full-admin-panel .adm-section .a2-search input,html body #full-admin-panel .adm-section .a2-in input{border:0!important;background:transparent!important}
+html body #full-admin-panel .adm-section .admin-inp:focus,html body #full-admin-panel .adm-section input:focus,html body #full-admin-panel .adm-section select:focus,html body #full-admin-panel .adm-section textarea:focus{border-color:rgba(59,130,246,.55)!important;outline:0}
+html body #full-admin-panel .adm-section .btn-admin-create,html body #full-admin-panel .adm-section .cta-go,html body #full-admin-panel .adm-section .prd-go{background:var(--a2-ac)!important;border:0!important;border-radius:10px!important;box-shadow:none!important;color:#fff!important;font-weight:700!important}
+html body #full-admin-panel .adm-section .cta-c{background:var(--a2-card)!important;border:1px solid var(--a2-line)!important;border-radius:14px!important;box-shadow:none!important}
+html body #full-admin-panel .adm-section .cta-c.off{opacity:.6}
+html body #full-admin-panel .adm-section .cta-gt{color:var(--a2-mu)!important;font-size:.72rem!important;letter-spacing:1.2px!important;text-transform:uppercase;margin:1.2rem 0 .6rem!important}
+html body #full-admin-panel .adm-section .gn-c,html body #full-admin-panel .adm-section .gn-k,html body #full-admin-panel .adm-section .ps-st > div,html body #full-admin-panel .adm-section .aco-kp div{background:var(--a2-card)!important;border:1px solid var(--a2-line)!important;border-radius:12px!important;box-shadow:none!important}
+html body #full-admin-panel .adm-section [class*="-fl"] button.on,html body #full-admin-panel .adm-section [class*="tabs"] button.on,html body #full-admin-panel .adm-section [class*="-tab"].on{background:#e7eaf0!important;color:#0c0e13!important;border-color:#e7eaf0!important;box-shadow:none!important}
+html body #full-admin-panel #adms-stats > div:first-child{background:var(--a2-card)!important;border:1px solid var(--a2-line)!important;box-shadow:none!important}
+html body #full-admin-panel #adms-stats > div:first-child > div[style*="radial-gradient"]{display:none!important}
+@media (max-width:720px){
+  #full-admin-panel .a2-tw{border:0;background:transparent;overflow:visible}
+  #full-admin-panel table.a2-t thead{display:none}
+  #full-admin-panel table.a2-t,#full-admin-panel table.a2-t tbody,#full-admin-panel table.a2-t tr,#full-admin-panel table.a2-t td{display:block;width:100%}
+  #full-admin-panel table.a2-t tr{background:var(--a2-card);border:1px solid var(--a2-line);border-radius:12px;margin-bottom:.55rem;padding:.35rem .2rem}
+  #full-admin-panel table.a2-t td{display:grid;grid-template-columns:auto 1fr;column-gap:.8rem;align-items:center;border-bottom:0;padding:.42rem .75rem;text-align:right}
+  #full-admin-panel table.a2-t td::before{content:attr(data-l);color:var(--a2-mu);font-size:.72rem;text-align:left;grid-row:1 / span 3;align-self:start;padding-top:.1rem}
+  #full-admin-panel table.a2-t td > *{grid-column:2;justify-self:end}
+  #full-admin-panel table.a2-t td > .a2-mg{margin:0 0 .25rem}
+  #full-admin-panel table.a2-t td:not([data-l])::before{content:none}
+  #full-admin-panel table.a2-t td > *{text-align:right}
+  #full-admin-panel table.a2-t td:first-child{border-bottom:1px solid var(--a2-line);margin-bottom:.15rem;padding-bottom:.6rem}
+  #full-admin-panel table.a2-t td.r{text-align:right}
+  #full-admin-panel table.a2-ped .a2-pn{max-width:none}
+  #full-admin-panel .a2-in{max-width:none}
+  #full-admin-panel .a2-search{min-width:0;flex-basis:100%}
+  #full-admin-panel .a2-pvs b{font-size:1.3rem}
+}
 </style>
 </head>
 <body>
@@ -11325,9 +11494,9 @@ body.cs-visita{padding-bottom:0!important}
  .page-wrap{min-width:0}
 }
 </style>
-<script src="supabase.js?v=30f9e060f7"></script>
-<script src="supabase_integration.js?v=30f9e060f7"></script>
-<script src="script.js?v=30f9e060f7"></script>
+<script src="supabase.js?v=93afbdcd4f"></script>
+<script src="supabase_integration.js?v=93afbdcd4f"></script>
+<script src="script.js?v=93afbdcd4f"></script>
 
 <!-- BARRA DE NAVEGACION INFERIOR -->
 
