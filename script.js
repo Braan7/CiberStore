@@ -22013,7 +22013,7 @@ function svPintar(){
   else if(c.unidades == null) svPill('cl-stock', 'ok', 'Disponible'); else svPill('cl-stock', c.unidades <= 3 ? 'low' : 'ok', 'Stock: ' + svN(c.unidades) + (c.unidades === 1 ? ' paquete' : ' paquetes'));
   if(d.precio_likes_2000){ try{ LKA.p2000 = Number(d.precio_likes_2000); lkaPrecioTxt(); }catch(e){} }
   if(d.precio_craftland){ try{ CL.precio = Number(d.precio_craftland); svPrecioCL(); }catch(e){} }
-  var dt = d.detalle, ah = document.getElementById('lk-adm'), ac = document.getElementById('cl-adm');
+  var dt = null, ah = document.getElementById('lk-adm'), ac = document.getElementById('cl-adm'); if(ah) ah.remove(); if(ac) ac.remove();
   if(ah){ if(dt){ ah.style.display = ''; ah.textContent = '👁 Solo admin · créditos del proveedor de likes: ' + (dt.likes && dt.likes.ok ? svN(dt.likes.restantes) : 'sin datos'); } else ah.style.display = 'none'; }
   if(ac){ if(dt){ var k = dt.craftland || {}; ac.style.display = ''; ac.textContent = '👁 Solo admin · saldo del proveedor: ' + (k.saldo_cents != null ? 'R$ ' + (k.saldo_cents / 100).toFixed(2) : 'sin datos') + ' · costo por pedido: ' + (k.precio_cents != null ? 'R$ ' + (k.precio_cents / 100).toFixed(2) : '—') + (k.venta_cents != null ? ' · tu precio en su perfil: R$ ' + (k.venta_cents / 100).toFixed(2) : '') + ' · servidor: ' + (k.servidor === true ? 'con stock' : k.servidor === false ? 'sin stock' : 'sin dato'); } else ac.style.display = 'none'; }
 }
@@ -22022,8 +22022,9 @@ function svRefrescar(){
   svPrecioCL(); try{ lkaPrecioTxt(); }catch(e){}
   if(SV.d) svPintar();
   if(SV.busy || Date.now() - SV.t < 30000) return; SV.busy = true;
-  var tok = ''; try{ if(typeof csAdminSesionToken === 'function') tok = csAdminSesionToken() || ''; }catch(e){}
-  var body = tok ? { action:'admin_stock', token:tok } : { action:'stock_servicios' };
+  // La página pública nunca pide ni muestra datos del proveedor (saldo, costos): eso está en el panel admin → Proveedores
+  var tok = '';
+  var body = { action:'stock_servicios' };
   fetch('/api/comprar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) })
     .then(function(r){ return r.json(); })
     .then(function(j){ SV.busy = false; if(j && j.ok){ SV.d = j; SV.t = Date.now(); svPintar(); } else if(tok && j && j.code === 'sesion_invalida'){ SV.t = 0; } })
@@ -25265,16 +25266,17 @@ function a2ProvPintar(){
   b.innerHTML = '<div class="a2-pv">' + r.proveedores.map(function(p){
     var s = p.saldo || {}, est = !p.configurado ? A2_PV_COD.sin_configurar : s.ok ? ['Conectado','ok'] : (A2_PV_COD[s.code] || ['No responde','ko']);
     var act = (p.k === 'hexz' && r.activo_ff === 'Hexz') || (p.k === 'co' && r.activo_ff === 'Central One');
-    var saldo = s.ok ? (p.k === 'lojaff' ? a2N(s.saldo, 2) : a2U(s.saldo)) : '—';
+    var saldo = s.ok ? (p.k === 'lojaff' ? a2N(s.saldo, 2) : p.k === 'craft' ? (s.saldo == null ? '—' : 'R$ ' + a2N(s.saldo, 2)) : a2U(s.saldo)) : '—';
     var filas = [['Respuesta', s.ms != null ? a2N(s.ms) + ' ms' : '—']];
-    if(p.k === 'lojaff') filas.push(['Precio por envío', s.ok && s.precio != null ? a2N(s.precio, 2) : '—'], ['Pases que alcanza el saldo', s.ok && s.unidades != null ? a2N(s.unidades) : '—']);
+    if(p.k === 'craft') filas.push(['Costo por pedido', s.ok && s.precio != null ? 'R$ ' + a2N(s.precio, 2) : '—'], ['Tu precio en su perfil', s.ok ? (s.venta > 0 ? 'R$ ' + a2N(s.venta, 2) : 'Sin definir (no acepta pedidos)') : '—'], ['Pedidos que alcanza el saldo', s.ok && s.unidades != null ? a2N(s.unidades) : '—']);
+    else if(p.k === 'lojaff') filas.push(['Precio por envío', s.ok && s.precio != null ? a2N(s.precio, 2) : '—'], ['Pases que alcanza el saldo', s.ok && s.unidades != null ? a2N(s.unidades) : '—']);
     else filas.push(['Productos de Free Fire', p.productos != null ? a2N(p.productos) : (p.configurado ? 'No se pudo leer' : '—')], ['Agotados ahora', p.sin_stock != null ? a2N(p.sin_stock) : '—']);
-    return '<div class="a2-pvc' + (act ? ' act' : '') + '"><div class="a2-pvh">' + admStk(p.k === 'lojaff' ? 'ticket' : 'server', 36) + '<div><b>' + a2E(p.nombre) + '</b><small>' + a2E(p.que) + '</small></div>' + a2Chip(est[0], est[1]) + '</div>'
+    return '<div class="a2-pvc' + (act ? ' act' : '') + '"><div class="a2-pvh">' + admStk(p.k === 'lojaff' ? 'ticket' : p.k === 'craft' ? 'user' : 'server', 36) + '<div><b>' + a2E(p.nombre) + '</b><small>' + a2E(p.que) + '</small></div>' + a2Chip(est[0], est[1]) + '</div>'
       + (act ? '<div class="a2-pvact">Atiende Free Fire en tu tienda</div>' : '')
       + '<div class="a2-pvs"><small>' + (p.k === 'lojaff' ? 'Saldo de la billetera' : 'Saldo disponible') + '</small><b>' + a2E(saldo) + '</b></div>'
       + '<dl class="a2-dl">' + filas.map(function(f){ return '<div><dt>' + a2E(f[0]) + '</dt><dd>' + a2E(f[1]) + '</dd></div>'; }).join('') + '</dl>'
-      + '<div class="a2-pvb">' + (p.k === 'lojaff' ? '<button type="button" class="a2-btn sec" onclick="admFullTab(\'pases\')">Ver Pases Booyah</button>' : '<button type="button" class="a2-btn sec" onclick="a2CatIr(\'' + p.k + '\')">Ver catálogo</button>') + '</div></div>';
-  }).join('') + '</div><div class="a2-nota">Los clientes nunca ven el nombre de ningún proveedor. Las llaves viven solo en Vercel: Hexz <code>HEXZ_API_KEY</code>, Central One <code>CO_API_KEY</code>, Lojaff <code>LOJAFF_API_KEY</code>.</div>';
+      + '<div class="a2-pvb">' + (p.k === 'craft' ? '' : p.k === 'lojaff' ? '<button type="button" class="a2-btn sec" onclick="admFullTab(\'pases\')">Ver Pases Booyah</button>' : '<button type="button" class="a2-btn sec" onclick="a2CatIr(\'' + p.k + '\')">Ver catálogo</button>') + '</div></div>';
+  }).join('') + '</div><div class="a2-nota">Los clientes nunca ven el nombre de ningún proveedor. Las llaves viven solo en Vercel: Hexz <code>HEXZ_API_KEY</code>, Central One <code>CO_API_KEY</code>, Lojaff <code>LOJAFF_API_KEY</code>, Craftland <code>CRAFT_API_KEY</code>.</div>';
 }
 
 /* ═══════════ CATÁLOGO DE PROVEEDORES · qué vende cada uno, a cuánto y con cuánto stock ═══════════ */
