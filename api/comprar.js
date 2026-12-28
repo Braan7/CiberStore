@@ -271,7 +271,7 @@ const COLS_CAT = 'clave,nombre,grupo,precio,mayoreo_min,mayoreo_precio,max_cant,
 // ── Servidor 2 (Hexz): configuración de precios (+% sobre el precio de distribuidor) y sincronización con la tabla catalogo_checkout ──
 //    Se guarda en estado_config (clave "hexz_cfg"): { markup: 10, auto: true, t: última sincronización }
 // ── MÓDULOS de la tienda (se prenden/apagan desde el panel admin → Módulos). Por defecto, lo que no se usa queda apagado. ──
-const MODS_DEF = { catalogo: false, craftland: false, likes: false, likescred: false, roblox: false, rank_productos: false, d50: 'mantenimiento' };
+const MODS_DEF = { catalogo: false, craftland: false, likes: false, likescred: false, roblox: false, rank_productos: false, co_regalos: false, d50: 'mantenimiento' };
 function modsLimpios(v){
   const o = Object.assign({}, MODS_DEF);
   if(v && typeof v === 'object') Object.keys(MODS_DEF).forEach(k => {
@@ -286,12 +286,60 @@ async function modsLeer(forzar){
   try{ const r = await rest('estado_config?clave=eq.modulos&select=valor'); if(Array.isArray(r.json) && r.json[0]) v = JSON.parse(r.json[0].valor); }catch(e){}
   const m = modsLimpios(v); global.__mods = { t: Date.now(), v: m }; return m;
 }
+// Cajas c1..c50 y fragmentos f10..f500 = Central One (Servidor 3). Solo se venden con el módulo «co_regalos» encendido.
+const esCoReg = k => /^[cf]\d{1,3}$/.test(String(k || ''));
 async function hzCfg(){
-  try{ const r = await rest('estado_config?clave=eq.hexz_cfg&select=valor'); const v = Array.isArray(r.json) && r.json[0] ? JSON.parse(r.json[0].valor) : {}; return { markup: isFinite(Number(v.markup)) && v.markup !== null ? Number(v.markup) : 10, auto: v.auto !== false, t: Number(v.t) || 0, precios: hzPreciosDe(v.precios) }; }
-  catch(e){ return { markup: 10, auto: true, t: 0, precios: hzPreciosDe(null) }; }
+  try{
+    const r = await rest('estado_config?clave=eq.hexz_cfg&select=valor'); const v = Array.isArray(r.json) && r.json[0] ? JSON.parse(r.json[0].valor) : {};
+    const c = { markup: isFinite(Number(v.markup)) && v.markup !== null ? Number(v.markup) : 10, auto: v.auto !== false, t: Number(v.t) || 0, pv: Number(v.pv) || 0, precios: hzPreciosDe(v.precios),
+      tc_fijo: Number(v.tc_fijo) > 10 && Number(v.tc_fijo) < 40 ? Number(v.tc_fijo) : null, tca: Number(v.tca) || 0 };
+    // Tipo de cambio de cajas, fragmentos y pases: el que fijes en el panel, o el dólar del día (mercado, se revisa cada 3 h)
+    const m = c.tc_fijo ? null : await tcMercado();
+    const tc = c.tc_fijo || m || null; if(tc) process.env.HEXZ_TC = String(tc);
+    c.tc = HZ.TC(); c.tc_fuente = c.tc_fijo ? 'fijo' : (m ? 'mercado' : 'respaldo');
+    let cambio = false;
+    if(c.pv < PRECIOS_VER){ c.precios = hzPreciosDe(null); c.pv = PRECIOS_VER; cambio = true; }   // precios nuevos: una sola vez
+    if(Math.abs(c.tca - c.tc) >= 0.01){ c.tca = c.tc; cambio = true; }                              // el dólar cambió: se recalculan los paquetes
+    if(cambio && r.status < 400 && !(global.__regT && Date.now() - global.__regT < 60000)){ global.__regT = Date.now(); await hzCfgGuardar(c).catch(() => {}); regSync(c).catch(() => {}); }
+    return c;
+  }
+  catch(e){ return { markup: 10, auto: true, t: 0, pv: 0, precios: hzPreciosDe(null) }; }
+}
+const TC_ENV = process.env.HEXZ_TC || '';   // valor de Vercel (si existe): respaldo cuando no hay dólar del día
+async function tcMercado(){
+  const g = global.__tcm; if(g && Date.now() - g.t < 3 * 3600000) return g.v;
+  let v = null;
+  try{ const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 5000); const r = await fetch('https://open.er-api.com/v6/latest/USD', { signal: ctrl.signal }); clearTimeout(t); const j = await r.json(); const x = Number(j && j.rates && j.rates.MXN); if(x > 10 && x < 40) v = Math.round(x * 10000) / 10000; }catch(e){}
+  if(v || !g) global.__tcm = { t: v ? Date.now() : Date.now() - 2.9 * 3600000, v: v || (g ? g.v : null) };
+  return v || (g ? g.v : null);
+}
+// Precio al cliente de los productos de cajas, fragmentos y pase de TODOS los servidores = precio por unidad (USD) × cantidad × tipo de cambio.
+//   Servidor 1 (hz_*) · Servidor 2: cajas c1..c50 y fragmentos f10..f500 · Servidor 3: pase (y la oferta del pase)
+function regCantidad(clave, grupo){
+  const k = String(clave || ''), sp = HZ.spDe(k); if(sp) return sp;
+  if(grupo === 'pase' && (k === 'pase' || k === 'pase_oferta')) return ['pase', 1];
+  const m = /^([cf])(\d{1,3})$/.exec(k); if(m && (grupo === 'caja' || grupo === 'fragmento')) return [grupo, Number(m[2])];
+  return null;
+}
+async function regSync(cfg){
+  cfg = cfg || await hzCfg();
+  const rr = await rest('catalogo_checkout?grupo=in.(caja,fragmento,pase)&select=clave,grupo,precio,mayoreo_min,activo');
+  if(rr.status >= 400 || !Array.isArray(rr.json)) return { ok: false, code: 'db' };
+  const cambios = [];
+  for(const row of rr.json){
+    const sp = regCantidad(row.clave, row.grupo); if(!sp) continue; const u = cfg.precios[sp[0]]; if(!(u > 0)) continue;
+    const nuevo = Math.ceil(u * sp[1] * HZ.TC() * 100 - 1e-9) / 100, patch = {};
+    if(Math.abs(nuevo - Number(row.precio)) >= 0.005) patch.precio = nuevo;
+    if(sp[0] === 'pase' && row.mayoreo_min != null){ patch.mayoreo_min = null; patch.mayoreo_precio = null; }
+    if(Object.keys(patch).length){ const w = await rest('catalogo_checkout?clave=eq.' + encodeURIComponent(row.clave), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J(patch) }); if(w.status < 400) cambios.push(Object.assign({ clave: row.clave, antes: Number(row.precio) }, patch)); }
+  }
+  try{ delete global.__cat; }catch(e){}
+  return { ok: true, cambios };
 }
 // Precio de venta POR UNIDAD (USD) de lo que se compra con cantidad libre en el Servidor 2. null = costo del proveedor + markup %.
-const HZ_PRECIO_BASE = { caja: 0.305, fragmento: 0.09, pase: null };
+const HZ_PRECIO_BASE = { caja: 0.30, fragmento: 0.0959, pase: 0.90 };
+// Versión de precios: al subir esta versión, los precios guardados se reemplazan UNA vez por HZ_PRECIO_BASE (28 dic 2026: Caja 0.30 · Token 0.0959 · Pase 0.90 US$)
+const PRECIOS_VER = 2;
 function hzPreciosDe(v){ const o = {}; Object.keys(HZ_PRECIO_BASE).forEach(k => { const n = v && v[k] !== undefined ? (v[k] === null ? null : Number(v[k])) : HZ_PRECIO_BASE[k]; o[k] = n != null && isFinite(n) && n > 0 ? Math.round(n * 10000) / 10000 : null; }); return o; }
 const HZ_NOMBRE = { caja: 'Caja EVO', fragmento: 'Token EVO (fragmentos)', pase: 'Pase Booyah' }, HZ_IMG = { caja: 'img/caja-fragmentos.png', fragmento: 'img/fragmento-universal.png', pase: 'img/pase-booyah.png' }, HZ_COD = { caja: 'caja', fragmento: 'frag', pase: 'pase' };
 // Lo que ve el cliente de cada producto del Servidor 2: precio por unidad (USD y MXN), mínimo/máximo y stock SUR / US
@@ -316,14 +364,15 @@ async function hzSync(){
   for(const row of rr.json){
     const sp = HZ.SRV[row.clave]; if(!sp) continue;
     const r = sk[sp[0]]; if(!r || !r.ok || !(r.precio_usd > 0)) continue;
-    const cabe = sp[1] >= r.min && sp[1] <= r.max, nuevo = HZ.precioMxn(r.precio_usd, sp[1], cfg.markup), patch = {};
+    const cabe = sp[1] >= r.min && sp[1] <= r.max, u = cfg.precios[sp[0]], nuevo = u > 0 ? Math.ceil(u * sp[1] * HZ.TC() * 100 - 1e-9) / 100 : HZ.precioMxn(r.precio_usd, sp[1], cfg.markup), patch = {};
     if(cabe && Math.abs(nuevo - Number(row.precio)) >= 0.005) patch.precio = nuevo;
     if(!cabe && row.activo) patch.activo = false;
     if(Object.keys(patch).length){ const w = await rest('catalogo_checkout?clave=eq.' + encodeURIComponent(row.clave), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J(patch) }); if(w.status < 400) cambios.push(Object.assign({ clave: row.clave, antes: Number(row.precio) }, patch)); }
   }
   cfg.t = Date.now(); await hzCfgGuardar(cfg).catch(() => {});
   try{ delete global.__stk; }catch(e){}
-  return { ok: true, cambios, markup: cfg.markup };
+  const rs = await regSync(cfg).catch(() => ({ ok: false }));
+  return { ok: true, cambios: cambios.concat(rs.cambios || []), markup: cfg.markup };
 }
 async function leerCatalogo(){
   let r = await rest('catalogo_checkout?activo=eq.true&order=orden.asc&select=' + COLS_CAT);
@@ -720,7 +769,9 @@ module.exports = async function handler(req, res){
           if(manual[x.clave] != null){ costo = Number(manual[x.clave]); fuente = 'manual'; }
           return { clave: x.clave, nombre: x.nombre, grupo: x.grupo, precio: Number(x.precio), activo: x.activo !== false, costo_usd: costo, fuente, unidad: sp ? (hs && hs.ok && hs[sp[0]] && hs[sp[0]].precio_usd) || null : null, cantidad: sp ? sp[1] : null };
         });
-        return enviar(res, { ok: true, diamantes: dm, productos: prods, manual, tc_respaldo: TC_GAN });
+        const hcf = await hzCfg().catch(() => null), hz1 = {};
+        ['caja', 'fragmento', 'pase'].forEach(t => { const x = hs && hs.ok && hs[t]; hz1[t] = { costo_usd: x && x.ok && x.precio_usd > 0 ? x.precio_usd : null, total: x && x.ok ? x.total : null, disponible: !!(x && x.ok && x.disponible) }; });
+        return enviar(res, { ok: true, diamantes: dm, productos: prods, manual, tc_respaldo: TC_GAN, unidad: { tc: HZ.TC(), precios: hcf ? hcf.precios : null, hexz: hz1 } });
       }
       if(a === 'admin_costo_manual'){
         const k = String(b.clave || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); if(!k) return enviar(res, { ok: false, code: 'solicitud', message: 'Producto inválido' });
@@ -758,9 +809,11 @@ module.exports = async function handler(req, res){
             for(const k of Object.keys(HZ_PRECIO_BASE)){ if(b.precios[k] === undefined) continue; const v = b.precios[k] === '' || b.precios[k] === null ? null : Number(b.precios[k]);
               if(v !== null && !(isFinite(v) && v > 0 && v < 1000)) return enviar(res, { ok: false, code: 'solicitud', message: 'Precio inválido para ' + HZ_NOMBRE[k] }); cfg.precios[k] = v === null ? null : Math.round(v * 10000) / 10000; }
           }
-          await hzCfgGuardar(cfg);
+          if(b.tc_fijo !== undefined){ const t = b.tc_fijo === '' || b.tc_fijo === null ? null : Number(b.tc_fijo); if(t !== null && !(t > 10 && t < 40)) return enviar(res, { ok: false, code: 'solicitud', message: 'El tipo de cambio debe estar entre 10 y 40 pesos' }); cfg.tc_fijo = t === null ? null : Math.round(t * 10000) / 10000; if(t === null){ if(TC_ENV) process.env.HEXZ_TC = TC_ENV; else delete process.env.HEXZ_TC; } }
+          cfg.tca = 0; await hzCfgGuardar(cfg);
         }
         if(acc === 'sincronizar' || (acc === 'guardar' && cfg.auto)) sync = await hzSync();
+        else if(acc === 'guardar') sync = await regSync(await hzCfg());
         cfg = await hzCfg();
         const sk = HZ.configurado() ? await HZ.stock(true).catch(() => ({ ok: false })) : { ok: false, code: 'sin_configurar' };
         const rr = await rest('catalogo_checkout?clave=like.hz_*&order=orden.asc&select=clave,nombre,precio,activo');
@@ -969,7 +1022,8 @@ module.exports = async function handler(req, res){
     // El catálogo (precios) es público: se puede ver antes de iniciar sesión. El saldo solo si la sesión es válida.
     if(a === 'catalogo' && (!u || !h)){
       const k = await leerCatalogo();
-      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes'), saldo: null });
+      const coOn = (await modsLeer(false)).co_regalos;
+      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes' && !(esCoReg(x.clave) && !coOn)), saldo: null });
     }
     // ── Venta de cuentas: lo público se ve sin iniciar sesión ──
     if(a === 'cuentas_lista'){
@@ -1216,7 +1270,8 @@ module.exports = async function handler(req, res){
     }
     if(a === 'catalogo'){
       const k = await leerCatalogo();
-      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes'), saldo: Number(p.saldo) || 0 });
+      const coOn = (await modsLeer(false)).co_regalos;
+      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes' && !(esCoReg(x.clave) && !coOn)), saldo: Number(p.saldo) || 0 });
     }
 
     // ───────── API de revendedores: llaves del cliente ─────────
@@ -1308,6 +1363,7 @@ module.exports = async function handler(req, res){
       const items = Array.isArray(b.items) ? b.items : [];
       if(!items.length || items.length > 100) return enviar(res, { ok: false, code: 'solicitud', message: 'Tu pedido está vacío.' });
       const lim = items.map(x => ({ clave: String((x && x.clave) || '').slice(0, 40), ff_id: String((x && x.ff_id) || '').replace(/\s+/g, '') }));
+      if(lim.some(x => esCoReg(x.clave)) && !(await modsLeer(false)).co_regalos) return enviar(res, { ok: false, code: 'sin_stock', message: 'Ese servidor no está disponible por ahora. Compra en otro servidor. No se te cobró.' }, 409);
       const idem = String(b.idem || '');
       if(!/^[A-Za-z0-9_-]{8,100}$/.test(idem)) return enviar(res, { ok: false, code: 'solicitud', message: 'Solicitud inválida. Recarga la página.' });
       // Diamantes al 50%: se compran solos, de a un paquete, y solo si la cuenta aún tiene ese descuento (consulta nueva a Volsever)
