@@ -23463,16 +23463,19 @@ function hz2Comprar(){
 /* Admin · Servidor 2: precio de venta POR UNIDAD (USD) de lo que se compra con cantidad libre; vacío = costo + % */
 hzaPintar = function(){
   var c = document.getElementById('hz-adm'); if(!c) return; var r = HZA.r;
-  if(!r || !r.ok){ c.innerHTML = '<div class="cta-err">Servidor 2: ' + ctaE((r && r.message) || 'no se pudo cargar') + '</div>'; return; }
+  if(!r || !r.ok){ c.innerHTML = '<div class="cta-err">Precios por unidad: ' + ctaE((r && r.message) || 'no se pudo cargar') + '</div>'; return; }
   var sk = r.stock || {}, vt = r.venta || {}, pr = (r.cfg && r.cfg.precios) || {}, tc = Number(r.tc) || 0;
-  var h = '<div class="cta-top"><div><b>Servidor 2 · Cajas, Fragmentos y Pase</b><small>Precio por unidad en US$ · el cliente elige de 1 a 500 · tipo de cambio $' + tc.toFixed(2) + ' MXN</small></div></div>';
+  var h = '<div class="cta-top"><div><b>Precio al cliente por unidad · Servidores 1, 2 y 3</b><small>Caja EVO, Token EVO y Pase Booyah cuestan lo mismo en Hexz, Lojaff y Central One (cuando lo enciendas). Al guardar se actualizan todos los paquetes · tipo de cambio $' + tc.toFixed(2) + ' MXN</small></div></div>';
   if(!r.configurado) h += '<div class="cta-err">Falta HEXZ_API_KEY en Vercel.</div>';
   else if(!sk.ok) h += '<div class="cta-err">No se pudo leer el catálogo del proveedor (' + ctaE(sk.code || 'error') + (sk.http ? ' · HTTP ' + ctaE(sk.http) : '') + ').</div>';
   [['caja','Caja EVO'],['fragmento','Token EVO (fragmentos)'],['pase','Pase Booyah']].forEach(function(x){
     var i = sk[x[0]] || {}, v = vt[x[0]] || {}, val = pr[x[0]];
     h += '<div class="cta-gr" style="align-items:end;margin-top:.55rem"><label>' + x[1] + ' · venta US$ c/u<input id="hza-p-' + x[0] + '" type="number" inputmode="decimal" step="0.0001" min="0" placeholder="auto (costo + %)" value="' + (val != null ? Number(val).toFixed(4) : '') + '"></label>'
-      + '<div style="font-size:.74rem;line-height:1.55;color:#9aa3b5">' + (i.ok ? 'Costo US$ ' + Number(i.precio_usd).toFixed(4) + ' · SUR <b>' + (i.sac == null ? '?' : i.sac) + '</b> · US <b>' + (i.us == null ? '?' : i.us) + '</b>' + (v.ok ? '<br>Cliente paga: <b style="color:#9af0bb">US$ ' + Number(v.usd).toFixed(4) + ' ≈ $' + Number(v.mxn).toFixed(2) + ' MXN</b> c/u' + (Number(i.precio_usd) > Number(v.usd) ? ' <b style="color:#ff8a8a">· ¡debajo del costo! no se vende</b>' : '') : '') : '<b style="color:#f5b43a">no encontrado</b>') + '</div></div>';
+      + '<div style="font-size:.74rem;line-height:1.55;color:#9aa3b5">' + (val != null && tc ? 'Cliente paga ≈ <b>$' + (val * tc).toFixed(2) + ' MXN</b> c/u<br>' : '') + (i.ok ? 'Costo Hexz US$ ' + Number(i.precio_usd).toFixed(4) + ' · SUR <b>' + (i.sac == null ? '?' : i.sac) + '</b> · US <b>' + (i.us == null ? '?' : i.us) + '</b>' + (v.ok ? '<br>Cliente paga: <b style="color:#9af0bb">US$ ' + Number(v.usd).toFixed(4) + ' ≈ $' + Number(v.mxn).toFixed(2) + ' MXN</b> c/u' + (Number(i.precio_usd) > Number(v.usd) ? ' <b style="color:#ff8a8a">· ¡debajo del costo! no se vende</b>' : '') : '') : '<b style="color:#f5b43a">no encontrado</b>') + '</div></div>';
   });
+  var fte = r.cfg && r.cfg.tc_fuente === 'fijo' ? 'fijo (lo pusiste tú)' : r.cfg && r.cfg.tc_fuente === 'mercado' ? 'dólar del día, automático' : 'valor de respaldo';
+  h += '<div class="cta-gr" style="margin-top:.7rem;align-items:end"><label>Tipo de cambio (pesos por US$)<input id="hza-tc" type="number" inputmode="decimal" step="0.01" min="10" max="40" placeholder="automático (dólar del día)" value="' + (r.cfg && r.cfg.tc_fijo ? Number(r.cfg.tc_fijo) : '') + '"></label>'
+    + '<div style="font-size:.74rem;line-height:1.55;color:#9aa3b5">Ahora: <b>$' + tc.toFixed(2) + ' MXN</b> · ' + fte + '<br>Déjalo vacío para usar el dólar del día (se revisa cada 3 horas).</div></div>';
   h += '<div class="cta-gr" style="margin-top:.7rem"><label>% sobre el costo (para los que dejes en “auto”)<input id="hza-mk" type="number" inputmode="decimal" step="0.5" min="0" max="300" value="' + Number(r.cfg.markup) + '"></label></div>'
     + '<div class="cta-ft"><button type="button" class="cta-go" onclick="hzaGuardar()">Guardar precios</button></div><div id="hza-msg" class="cta-msg"></div>';
   c.innerHTML = h;
@@ -23482,8 +23485,10 @@ hzaGuardar = function(){
   ['caja','fragmento','pase'].forEach(function(k){ var e = document.getElementById('hza-p-' + k); if(!e) return; var v = String(e.value).trim(); if(v === ''){ precios[k] = null; return; } var n = Number(v); if(!(n > 0)) mal = k; precios[k] = n; });
   if(mal){ if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ Revisa el precio (debe ser mayor a 0, o déjalo vacío).'; } return; }
   if(!(mk >= 0 && mk <= 300)){ if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ El porcentaje debe estar entre 0 y 300.'; } return; }
+  var tcv = String((document.getElementById('hza-tc') || {}).value || '').replace(',', '.').trim();
+  if(tcv !== '' && !(Number(tcv) > 10 && Number(tcv) < 40)){ if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ El tipo de cambio debe estar entre 10 y 40 pesos (o vacío para automático).'; } return; }
   HZA.busy = true; if(m){ m.className = 'cta-msg'; m.textContent = 'Guardando…'; }
-  ctaApi('admin_hexz', { accion:'guardar', markup:mk, precios:precios, auto:false }).then(function(r){ HZA.busy = false; if(r && r.ok){ HZA.r = r; hzaPintar(); var m2 = document.getElementById('hza-msg'); if(m2){ m2.className = 'cta-msg ok'; m2.textContent = '✓ Precios guardados'; } if(typeof HZ2 !== 'undefined') HZ2.t = 0; } else if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); } });
+  ctaApi('admin_hexz', { accion:'guardar', markup:mk, precios:precios, auto:false, tc_fijo: tcv === '' ? null : Number(tcv) }).then(function(r){ HZA.busy = false; if(r && r.ok){ HZA.r = r; hzaPintar(); var m2 = document.getElementById('hza-msg'); if(m2){ m2.className = 'cta-msg ok'; m2.textContent = '✓ Precios guardados'; } if(typeof HZ2 !== 'undefined') HZ2.t = 0; } else if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); } });
 };
 
 /* Regalos: Pase Booyah, Cajas y Fragmentos juntos en UNA sola entrada y una sola lista */
@@ -24804,7 +24809,7 @@ function lotePagar(){
 /* ═══════════ MANTENIMIENTO 2026 · MÓDULOS (se prenden/apagan desde Admin → Módulos) ═══════════
    Por defecto se ocultan: Catálogo (y "Explora por juego"), Craftland, Likes, Likes 2K · Créditos, Roblox (en construcción)
    y los rankings por producto. Diamantes al 50% queda "En mantenimiento". Nada se borra: todo vuelve con un interruptor. */
-var MODS_DEF = { catalogo:false, craftland:false, likes:false, likescred:false, roblox:false, rank_productos:false, d50:'mantenimiento' };
+var MODS_DEF = { catalogo:false, craftland:false, likes:false, likescred:false, roblox:false, rank_productos:false, d50:'mantenimiento' , co_regalos:false};
 var MODS = (function(){ try{ var v = JSON.parse(localStorage.getItem('cs_mods') || 'null'); if(v && typeof v === 'object') return Object.assign({}, MODS_DEF, v); }catch(e){} return Object.assign({}, MODS_DEF); })();
 var MODS_PAG = { catalogo:'catalogo', craftland:'craftland', likes2k:'likes', likescred:'likescred' };
 function modsCss(){
@@ -24885,7 +24890,8 @@ var AMO_LISTA = [
   ['craftland', 'Craftland', 'Nick color de Craftland (menú, Free Fire e inicio)'],
   ['likes', 'Likes', 'Likes para la cuenta del jugador'],
   ['likescred', 'Likes 2K · Créditos', 'Compra y uso de créditos de likes'],
-  ['rank_productos', 'Rankings por producto', 'Rankings de pases, fragmentos y cajas (el de diamantes siempre se ve)']
+  ['rank_productos', 'Rankings por producto', 'Rankings de pases, fragmentos y cajas (el de diamantes siempre se ve)'],
+  ['co_regalos', 'Central One · cajas y fragmentos', 'Servidor 3 en Regalos por correo (apagado mientras esté desactivado el proveedor)']
 ];
 function amoInyectar(){
   if(document.getElementById('admn-modulos')) return;
@@ -25327,7 +25333,7 @@ function a2PbPintar(){
   var tc = A2.tc || r.tc || 19.5, V = r.venta || [];
   var vHz = V.filter(function(v){ return /^hz_/.test(v.clave); })[0], vNor = V.filter(function(v){ return v.clave === 'pase'; })[0] || V[0];
   var h = '<div class="a2-kpis">'
-    + V.map(function(v){ return '<div class="a2-kpi">' + admStk('ticket', 26) + '<div><small>' + a2E(v.nombre) + (/^hz_/.test(v.clave) ? ' · Servidor 2' : v.clave === 'pase_oferta' ? ' · oferta' : '') + '</small><b>' + a2M(v.precio) + '</b>' + (v.activo ? '' : '<em>oculto</em>') + '</div></div>'; }).join('')
+    + V.map(function(v){ return '<div class="a2-kpi">' + admStk('ticket', 26) + '<div><small>' + a2E(v.nombre) + (/^hz_/.test(v.clave) ? ' · Hexz' : v.clave === 'pase_oferta' ? ' · oferta' : ' · Lojaff') + '</small><b>' + a2M(v.precio) + '</b>' + (v.activo ? '' : '<em>oculto</em>') + '</div></div>'; }).join('')
     + '</div>';
   // Hexz
   var H = r.hexz || {};
@@ -25368,7 +25374,7 @@ function a2CostCargar(){
 }
 function a2CostTab(t){ A2.costTab = t; a2CostPintar(); }
 function a2CostFilas(){
-  var r = A2.cost, tc = A2.tc || 19.5, out = { ilim:[], combos:[], regalos:[], d50:[] };
+  var r = A2.cost, tc = A2.tc || 19.5, out = { ilim:[], combos:[], hexz:[], co:[], lojaff:[], d50:[] };
   var D = r.diamantes && r.diamantes.ok ? r.diamantes.paquetes : {}, PR = (A2.precios && A2.precios.precios) || [];
   var cUsd = function(d){ var x = D[d]; if(x && x.usd > 0) return x.usd; var ra = (typeof RECARGAS_AUTO !== 'undefined') ? RECARGAS_AUTO.filter(function(a){ return Number(a.diamantes) === Number(d) && a.costoUSD; })[0] : null; return ra ? Number(ra.costoUSD) : null; };
   var fuenteD = r.diamantes && r.diamantes.ok ? r.diamantes.nombre + ' (en vivo)' : 'referencia';
@@ -25381,8 +25387,12 @@ function a2CostFilas(){
     pz.forEach(function(q){ var v = cUsd(q); if(v == null) ok = false; else u += v; });
     out.combos.push({ nombre:a2N(d) + ' 💎', sub:(typeof comboTxt === 'function' ? comboTxt(d) : pz.length + ' recargas'), costo:ok ? u * tc : null, cu:ok ? u : null, venta:pr, fuente:ok ? fuenteD : null, activo:true });
   });
+  var U = r.unidad || {}, UP = U.precios || {}, UT = Number(U.tc) || tc, UN = { caja:'Caja EVO', fragmento:'Token EVO (fragmento)', pase:'Pase Booyah' };
+  ['caja', 'fragmento', 'pase'].forEach(function(t){ var hx = (U.hexz || {})[t] || {}, v = UP[t]; if(!(v > 0)) return;
+    out.hexz.push({ nombre:UN[t], sub:'1 unidad · el cliente elige de 1 a 500' + (hx.total != null ? ' · stock ' + Number(hx.total).toLocaleString('es-MX') : ''), costo:hx.costo_usd != null ? hx.costo_usd * UT : null, cu:hx.costo_usd, venta:Math.round(v * UT * 100) / 100, fuente:'Hexz', activo:true }); });
   (r.productos || []).forEach(function(p){
-    var g = p.grupo === 'd50' || /^d50_/.test(p.clave) ? 'd50' : (p.grupo === 'caja' || p.grupo === 'fragmento' || p.grupo === 'pase' || /^hz_/.test(p.clave)) ? 'regalos' : null; if(!g) return;
+    if(/^hz_/.test(p.clave)) return;
+    var g = p.grupo === 'd50' || /^d50_/.test(p.clave) ? 'd50' : (p.grupo === 'caja' || p.grupo === 'fragmento') ? 'co' : p.grupo === 'pase' ? 'lojaff' : null; if(!g) return;
     out[g].push({ clave:p.clave, nombre:p.nombre, sub:p.clave + (p.unidad ? ' · ' + a2U(p.unidad, 4) + ' c/u × ' + p.cantidad : ''), costo:p.costo_usd != null ? p.costo_usd * tc : null, cu:p.costo_usd, venta:p.precio, fuente:p.fuente, activo:p.activo, editable:true });
   });
   return out;
@@ -25391,13 +25401,15 @@ function a2CostPintar(){
   var c = document.getElementById('a2-cost'), r = A2.cost; if(!c) return;
   var head = '<div class="a2-ct">' + admStk('coin', 28) + '<div><b>Costo y ganancia</b><small>Lo que te cobra el proveedor, lo que paga el cliente y lo que te queda · 1 USD = ' + (A2.tc ? A2.tc.toFixed(2) : '—') + ' MXN</small></div><button type="button" class="a2-btn sec sm" onclick="a2CostCargar()">Actualizar</button></div>';
   if(!r || !r.ok){ c.innerHTML = head + a2Err((r && r.message) || 'No se pudo calcular (sube el api/comprar.js nuevo)'); return; }
-  var F = a2CostFilas(), T = [['ilim','Diamantes ilimitados'],['combos','Combos'],['regalos','Cajas, fragmentos y pases'],['d50','Diamantes al 50 % (1 vez por ID)']];
+  if(A2.costTab === 'regalos') A2.costTab = 'hexz';
+  var F = a2CostFilas(), T = [['ilim','Diamantes ilimitados'],['combos','Combos'],['hexz','Hexz · cajas, tokens y pases'],['co','Central One · cajas y fragmentos'],['lojaff','Lojaff · pases'],['d50','Diamantes al 50 % (1 vez por ID)']];
   var L = F[A2.costTab] || [];
   var tot = L.filter(function(x){ return x.costo != null && x.activo; }), gm = tot.length ? tot.reduce(function(a, x){ return a + (x.venta - x.costo) / x.venta; }, 0) / tot.length * 100 : null;
   var h = head + '<div class="a2-seg">' + T.map(function(t){ return '<button type="button" class="' + (A2.costTab === t[0] ? 'on' : '') + '" onclick="a2CostTab(\'' + t[0] + '\')">' + t[1] + ' <em>' + (F[t[0]] || []).length + '</em></button>'; }).join('') + '</div>';
   if(!L.length){ c.innerHTML = h + a2Vacio('No hay productos en este grupo.'); return; }
-  h += '<div class="a2-meta">' + (gm != null ? 'Margen promedio: <b class="' + (gm < 0 ? 'a2-neg' : 'a2-pos') + '">' + a2N(gm, 1) + ' %</b> · ' : '') + (A2.costTab === 'd50' || A2.costTab === 'regalos' ? 'Toca «Costo manual» para escribir el costo de un producto que el proveedor no informa.' : 'Costo del proveedor que atiende Free Fire, convertido con el dólar de hoy.') + '</div>';
-  h += '<div class="a2-tw"><table class="a2-t a2-cost"><thead><tr><th>Producto</th><th class="r">Costo proveedor</th><th class="r">Cliente paga</th><th class="r">Te queda</th><th>Margen</th>' + (A2.costTab === 'regalos' || A2.costTab === 'd50' ? '<th></th>' : '') + '</tr></thead><tbody>'
+  if(A2.costTab === 'co') h += '<div class="a2-nota" style="margin:.1rem 0 .6rem">Central One está ' + (typeof MODS !== 'undefined' && MODS.co_regalos ? '<b>encendido</b> en la tienda (Servidor 3).' : '<b>apagado</b> en la tienda: los clientes no lo ven. Aquí ves sus precios igual.') + ' Se prende y apaga en <a href="#" onclick="admFullTab(\'modulos\');return false" style="color:#93c5fd">Módulos</a>.</div>';
+  h += '<div class="a2-meta">' + (gm != null ? 'Margen promedio: <b class="' + (gm < 0 ? 'a2-neg' : 'a2-pos') + '">' + a2N(gm, 1) + ' %</b> · ' : '') + (A2.costTab === 'd50' || A2.costTab === 'co' || A2.costTab === 'lojaff' ? 'Toca «Costo manual» para escribir el costo de un producto que el proveedor no informa.' : 'Costo del proveedor que atiende Free Fire, convertido con el dólar de hoy.') + '</div>';
+  h += '<div class="a2-tw"><table class="a2-t a2-cost"><thead><tr><th>Producto</th><th class="r">Costo proveedor</th><th class="r">Cliente paga</th><th class="r">Te queda</th><th>Margen</th>' + (A2.costTab === 'co' || A2.costTab === 'lojaff' || A2.costTab === 'd50' ? '<th></th>' : '') + '</tr></thead><tbody>'
     + L.map(function(x){
       var g = x.costo != null ? x.venta - x.costo : null, pc = g != null && x.venta > 0 ? g / x.venta * 100 : null, w = pc == null ? 0 : Math.max(2, Math.min(100, Math.abs(pc) * 2.5));
       return '<tr' + (x.activo ? '' : ' class="off"') + '><td data-l="Producto"><b>' + a2E(x.nombre) + '</b>' + (x.sub ? '<small>' + a2E(x.sub) + '</small>' : '') + '</td>'
@@ -25405,7 +25417,7 @@ function a2CostPintar(){
         + '<td data-l="Cliente paga" class="r a2-mono">' + a2M(x.venta) + '</td>'
         + '<td data-l="Te queda" class="r a2-mono ' + (g == null ? '' : g < 0 ? 'a2-neg' : 'a2-pos') + '">' + (g == null ? '—' : a2M(g)) + '</td>'
         + '<td data-l="Margen"><div class="a2-mg' + (pc != null && pc < 0 ? ' neg' : '') + '"><i style="width:' + w + '%"></i></div><span class="a2-mgt">' + (pc == null ? '—' : a2N(pc, 1) + ' %') + '</span></td>'
-        + (x.editable ? '<td><button type="button" class="a2-btn sec sm" onclick="a2CostManual(\'' + a2E(x.clave) + '\')">Costo manual</button></td>' : (A2.costTab === 'regalos' || A2.costTab === 'd50' ? '<td></td>' : ''))
+        + (x.editable ? '<td><button type="button" class="a2-btn sec sm" onclick="a2CostManual(\'' + a2E(x.clave) + '\')">Costo manual</button></td>' : (A2.costTab === 'co' || A2.costTab === 'lojaff' || A2.costTab === 'd50' ? '<td></td>' : ''))
         + '</tr>';
     }).join('') + '</tbody></table></div>';
   c.innerHTML = h;
@@ -25710,4 +25722,61 @@ function wbEnviar(){
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
   var n = 0, iv = setInterval(function(){ n++; try{ if(document.getElementById('page-webbuilder') && wbMenu() && n > 12) clearInterval(iv); }catch(e){} if(n > 40) clearInterval(iv); }, 500);
   document.addEventListener('keydown', function(e){ if(e.key === 'Escape') wbCerrar(); });
+})();
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   REGALOS · Pases, Cajas y Fragmentos en 3 SERVIDORES, cada uno en su propia pantalla
+   Servidor 1: Caja EVO, Token EVO y Pase Booyah (cantidad libre) · Servidor 2: Cajas y Fragmentos (paquetes) · Servidor 3: Pase Booyah
+   Mismo precio por unidad en los 3 (lo fija el servidor). Nunca se nombra al proveedor.
+   ═════════════════════════════════════════════════════════════════════════════ */
+var RG3_SRV = [
+  { n:1, t:'Servidor 1', d:'Cajas, tokens y pases' },
+  { n:2, t:'Servidor 2', d:'Especialista en Pase Booyah', dest:true },
+  { n:3, t:'Servidor 3', d:'Cajas y fragmentos', mod:'co_regalos' }
+];
+function rg3Lista(){ return RG3_SRV.filter(function(x){ return !x.mod || (typeof MODS !== 'undefined' && MODS[x.mod]); }); }
+function rg3Css(){
+  if(document.getElementById('rg3-css')) return; var s = document.createElement('style'); s.id = 'rg3-css';
+  s.textContent = '.rg3-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:0 0 .9rem}'
+    + '.rg3-tab{position:relative;text-align:left;background:#0f1622;border:1px solid #233149;border-radius:12px;padding:.7rem .75rem;color:#dfe7f3;cursor:pointer;font-family:inherit}'
+    + '.rg3-tab b{display:block;font-size:.92rem}.rg3-tab small{display:block;color:#8ea2bd;font-size:.72rem;margin-top:.15rem;line-height:1.3}'
+    + '.rg3-tab.on{border-color:#3b82f6;background:#13223a}.rg3-tab.dest:not(.on){border-color:#3a3420}'
+    + '.rg3-tab em{position:absolute;top:-.55rem;right:.55rem;font-style:normal;font-size:.62rem;font-weight:800;letter-spacing:.04em;background:#f5c542;color:#1a1300;border-radius:999px;padding:.12rem .45rem}'
+    + '.rg3-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin:0 0 .7rem;color:#c9d4e4;font-size:.82rem}.rg3-head b{color:#fff}'
+    + '.rg3-dest{border:1px solid #3a3420;background:#17140b;border-radius:12px;padding:.7rem .85rem;margin:0 0 .8rem;color:#e9dfbf;font-size:.82rem;line-height:1.5}'
+    + '.rg3-u{display:block;color:#8ea2bd;font-size:.72rem;margin-top:.1rem}'
+    + '@media(max-width:420px){.rg3-tabs{gap:.35rem}.rg3-tab{padding:.6rem .55rem}.rg3-tab b{font-size:.84rem}.rg3-tab small{font-size:.66rem}}';
+  document.head.appendChild(s);
+}
+function rg3Prov(p){ if(!p) return 0; if(/^hz_/.test(p.clave)) return 1; if(p.grupo === 'pase') return 2; if(p.grupo === 'caja' || p.grupo === 'fragmento') return 3; return 0; }
+function rg3Card(p){
+  var ag = ckAgP(p), m = /^[cf](\d+)$/.exec(p.clave), q = m ? Number(m[1]) : 1, uni = (p.precio > 0 && q > 1) ? '<span class="rg3-u">' + ckFmt(Math.round(p.precio / q * 10000) / 10000) + ' c/u</span>' : '';
+  return '<div class="rg2-card' + (ag ? ' ag' : '') + '">' + ckImg(p.img, p.nombre) + '<div class="i"><b>' + ckEsc(p.nombre) + '</b><small>' + ckEsc(String(p.detalle || '').replace(/Mayoreo:[^·]*·\s*/i, '')) + '</small><div class="p">' + (ag ? 'Sin stock' : (p.precio == null ? 'Precio no disponible' : ckFmt(p.precio))) + '</div>' + uni + ckDisp(p, ag) + '</div>'
+    + '<button type="button" class="rg2-buy" ' + (ag || p.precio == null ? 'disabled' : 'onclick="ckAbrir(\'' + ckEsc(p.clave) + '\')"') + '>Comprar</button></div>';
+}
+function rg3Ir(n){ RG2.srv3 = n; ckPintarLista(); }
+(function(){
+  if(typeof ckPintarLista !== 'function') return;
+  var _pl = ckPintarLista;
+  ckPintarLista = function(){
+    if(typeof RG2 === 'undefined' || RG2.sel !== 'evo') return _pl.apply(this, arguments);
+    var c = ckEl('rg2-lista'); if(!c) return;
+    rg3Css(); try{ hz2Css(); }catch(e){}
+    var LS = rg3Lista(); if(!LS.some(function(x){ return x.n === RG2.srv3; })) RG2.srv3 = 1;
+    var S = RG2.srv3 || 1, cat = (CK.cat || []).filter(function(p){ return p.clave !== 'pase_oferta' && p.grupo !== 'robux'; });
+    var h = '<div class="rg3-tabs" style="grid-template-columns:repeat(' + LS.length + ',1fr)">' + LS.map(function(x){ return '<button type="button" class="rg3-tab' + (S === x.n ? ' on' : '') + (x.dest ? ' dest' : '') + '" onclick="rg3Ir(' + x.n + ')">' + (x.dest ? '<em>PASES</em>' : '') + '<b>' + x.t + '</b><small>' + x.d + '</small></button>'; }).join('') + '</div>';
+    var body = '';
+    if(S === 1){
+      if(!HZ2.p){ if(!HZ2.busy){ HZ2.busy = true; hz2Cargar(function(){ HZ2.busy = false; if(RG2.sel === 'evo') ckPintarLista(); }); } body = '<div class="ck-note">Cargando precios y existencias…</div>'; }
+      else { body = hz2Tarjetas(['caja', 'fragmento', 'pase']); if(!body) body = '<div class="ck-note">Este servidor no tiene productos disponibles por ahora. Prueba en otro servidor.</div>'; else body = '<div class="rg3-head"><span>Elige la cantidad que quieras (de 1 a 500) en un solo pedido.</span></div>' + body; }
+    } else {
+      var L = cat.filter(function(p){ return rg3Prov(p) === S; });
+      if(S === 2) body += '<div class="rg3-dest"><b>Servidor especializado en Pase Booyah.</b> El pase llega como regalo al correo del juego de la cuenta.</div>';
+      var grupos = S === 3 ? [['caja', 'Cajas de Fragmentos Evo'], ['fragmento', 'Fragmentos de arma Evo']] : [['pase', 'Pase Booyah']];
+      grupos.forEach(function(g){ var F = L.filter(function(p){ return p.grupo === g[0]; }); if(!F.length) return; body += '<div class="rg2-sec">' + g[1] + '</div>' + F.map(rg3Card).join(''); });
+      if(!L.length) body += '<div class="ck-note">Este servidor no tiene productos disponibles por ahora. Prueba en otro servidor.</div>';
+    }
+    if(CK.offline) body = '<div class="ck-note" style="margin-bottom:.7rem;color:#ffd08a;border-color:rgba(255,184,77,.4)">' + ckEsc(CK.offMsg) + ' <button type="button" class="ck-ver" onclick="ckListaCargar()">Reintentar</button></div>' + body;
+    c.innerHTML = h + body;
+  };
 })();
