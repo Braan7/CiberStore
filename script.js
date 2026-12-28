@@ -25536,3 +25536,178 @@ catAdmRender = function(){ a2CatCargar(false); };
   function ini(){ var p = document.getElementById('full-admin-panel'); if(!p) return; limpiar(); try{ new MutationObserver(prog).observe(p, { childList:true, subtree:true }); }catch(e){} }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
 })();
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   CREADOR WEB · CIBERSTORE Web Builder (menú → Negocios → Creador web)
+   Planes de páginas web. «Elegir plan» / «Cotizar» abre un formulario y se envía por WhatsApp al número de soporte.
+   Subdominio incluido: nombre.cafirexos.app · Dominio propio (.com, .lat, .mx…): se cotiza según su costo.
+   ═════════════════════════════════════════════════════════════════════════════ */
+var WB_PLANES = [
+  { k:'starter', n:'Plan Starter', s:'Presencia profesional', p:'9.99', f:['Hasta 5 páginas', 'Subdominio incluido', 'Plantillas profesionales', 'Formularios de contacto', 'Soporte por ticket'] },
+  { k:'pro', n:'Plan Pro', s:'Haz crecer tu negocio', p:'19.99', pop:true, f:['Hasta 15 páginas', 'Tienda online básica', 'Dominio propio (opcional)', 'Funciones avanzadas', 'Soporte prioritario'] },
+  { k:'business', n:'Plan Business', s:'Para empresas y proyectos avanzados', p:'49.99', f:['Páginas ilimitadas', 'Tienda online avanzada', 'Integraciones premium', 'Usuarios y administración', 'Soporte dedicado 24/7'] },
+  { k:'custom', n:'Plan Personalizado', s:'Soluciones a la medida', p:null, f:['Desarrollo personalizado', 'Integraciones especiales', 'Mayor capacidad y recursos', 'Soporte empresarial', 'Asesoría directa'] }
+];
+var WB_SUB = 'cafirexos.app';
+var WB_I = {
+  bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  cloud:'<path d="M7 18a5 5 0 01-.6-9.96A6 6 0 0118 9a4 4 0 01-.5 9H7z"/><path d="M12 16v-5M9.5 13.5L12 11l2.5 2.5"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>',
+  shield:'<path d="M12 3l8 3v6c0 4.6-3.3 8.1-8 9.6-4.7-1.5-8-5-8-9.6V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  bars:'<path d="M5 20v-6M12 20V8M19 20V4"/>',
+  rocket:'<path d="M5 15c-1.5 1.5-2 4-2 6 2 0 4.5-.5 6-2"/><path d="M9 15l-3-3c1.5-5 5.5-9 12-9 0 6.5-4 10.5-9 12z"/><circle cx="14.5" cy="9.5" r="1.6"/>',
+  screen:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  layers:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>'
+};
+function wbIco(k, px){ return '<svg viewBox="0 0 24 24" width="' + (px || 22) + '" height="' + (px || 22) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + WB_I[k] + '</svg>'; }
+function wbE(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+function wbInyectar(){
+  if(document.getElementById('page-webbuilder')) return;
+  var home = document.getElementById('page-home'); if(!home) return;
+  var pg = document.createElement('div'); pg.className = 'page'; pg.id = 'page-webbuilder';
+  var feats = [['bolt','Editor visual','Sin código'],['cloud','Alojamiento seguro','Rápido y estable'],['globe','Dominio incluido','Subdominio en Cafirexos'],['shield','Seguridad','SSL y protección'],['bars','Soporte prioritario','Siempre contigo']];
+  pg.innerHTML = '<div class="wb">'
+    + '<section class="wb-hero"><div class="wb-hx">'
+    +   '<span class="wb-pill">' + wbIco('bolt', 14) + ' Crea · Personaliza · Publica</span>'
+    +   '<h1>Tu página web profesional para <span>tu negocio</span></h1>'
+    +   '<p>Crea tu sitio web, tienda online o sistema personalizado de forma rápida, segura y con herramientas profesionales.</p>'
+    +   '<div class="wb-cta"><button type="button" class="wb-b" onclick="wbAbrir(\'pro\')">' + wbIco('rocket', 18) + ' Comenzar ahora</button><button type="button" class="wb-b sec" onclick="wbIr(\'wb-planes\')">Ver planes</button></div>'
+    + '</div><div class="wb-dev" aria-hidden="true">'
+    +   '<div class="wb-lap"><div class="wb-scr"><div class="wb-mk"><i></i><span></span><span></span><span></span></div><div class="wb-mt"><b>Tu negocio</b><em>crece en Internet</em><u>Conoce más</u></div></div><div class="wb-base"></div></div>'
+    +   '<div class="wb-ph"><div class="wb-scr"><div class="wb-mk"><i></i></div><div class="wb-mt"><b>Tu negocio</b><em>crece en Internet</em><u>Conoce más</u></div></div></div>'
+    + '</div></section>'
+    + '<section class="wb-feats">' + feats.map(function(f){ return '<div>' + wbIco(f[0], 26) + '<b>' + f[1] + '</b><small>' + f[2] + '</small></div>'; }).join('') + '</section>'
+    + '<section class="wb-sec" id="wb-planes"><div class="wb-k">Planes profesionales</div><h2>Elige el plan ideal para tu proyecto</h2>'
+    +   '<div class="wb-plans">' + WB_PLANES.map(function(p){
+          return '<div class="wb-pl' + (p.pop ? ' pop' : '') + '">' + (p.pop ? '<span class="wb-tagp">Más popular</span>' : '')
+            + '<div class="wb-plh"><b>' + p.n + '</b><small>' + p.s + '</small></div><div class="wb-plb">'
+            + (p.p ? '<div class="wb-pr"><sup>$</sup>' + p.p + '<small>USD / mes</small></div>' : '<div class="wb-pr cot">' + wbIco('layers', 34) + '</div>')
+            + '<ul>' + p.f.map(function(x){ return '<li>' + wbIco('check', 16) + x + '</li>'; }).join('') + '</ul>'
+            + '<button type="button" class="wb-b' + (p.pop ? '' : ' ln') + '" onclick="wbAbrir(\'' + p.k + '\')">' + (p.p ? 'Elegir plan' : 'Cotizar proyecto') + '</button></div></div>';
+        }).join('') + '</div></section>'
+    + '<section class="wb-dom"><div class="wb-dc"><div class="wb-di">' + wbIco('globe', 22) + '</div><div><b>Subdominio incluido</b><p>Tu web queda publicada en <code>tunegocio.' + WB_SUB + '</code> sin costo extra.</p></div></div>'
+    +   '<div class="wb-dc"><div class="wb-di">' + wbIco('screen', 22) + '</div><div><b>¿Quieres tu propio dominio?</b><p><code>tunegocio.com</code>, <code>.lat</code>, <code>.mx</code> o el que prefieras. Se cotiza según el costo del dominio.</p></div></div></section>'
+    + '<section class="wb-foot"><div><h3>Lleva tu negocio al siguiente nivel</h3><p>Una plataforma confiable, escalable y diseñada para que tu proyecto crezca en Internet.</p></div>'
+    +   '<div class="wb-fi">' + wbIco('rocket', 26) + '<span>Publica en minutos</span></div><div class="wb-fi">' + wbIco('screen', 26) + '<span>Diseño adaptable a todos los dispositivos</span></div><div class="wb-fi">' + wbIco('shield', 26) + '<span>Plataforma segura y confiable</span></div></section>'
+    + '</div>';
+  home.parentNode.insertBefore(pg, home.nextSibling);
+
+  var m = document.createElement('div'); m.id = 'wb-modal'; m.className = 'wb-mo'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+  m.onclick = function(e){ if(e.target === m) wbCerrar(); };
+  m.innerHTML = '<form class="wb-fm" onsubmit="wbEnviar();return false" novalidate><div class="wb-fh"><div><b>Solicitar mi página web</b><small>Llena los datos y se abrirá WhatsApp con tu solicitud lista para enviar.</small></div><button type="button" class="wb-x" onclick="wbCerrar()" aria-label="Cerrar">×</button></div>'
+    + '<label>Plan<select id="wb-plan">' + WB_PLANES.map(function(p){ return '<option value="' + p.k + '">' + p.n + (p.p ? ' · $' + p.p + ' USD/mes' : ' · a cotizar') + '</option>'; }).join('') + '</select></label>'
+    + '<div class="wb-2"><label>Tu nombre<input id="wb-nom" maxlength="60" autocomplete="name" placeholder="Nombre y apellido"></label><label>Nombre del negocio<input id="wb-neg" maxlength="60" placeholder="Ej. Tacos Don Pepe"></label></div>'
+    + '<label>Tipo de proyecto<select id="wb-tipo"><option>Página informativa</option><option>Tienda online</option><option>Sistema personalizado</option><option>Landing page</option><option>Otro</option></select></label>'
+    + '<div class="wb-l">Dominio</div><div class="wb-rad"><label><input type="radio" name="wb-dom" value="sub" checked onchange="wbDom()"> <span><b>Subdominio incluido</b><small>nombre.' + WB_SUB + '</small></span></label><label><input type="radio" name="wb-dom" value="propio" onchange="wbDom()"> <span><b>Dominio propio</b><small>.com, .lat, .mx… se cotiza</small></span></label></div>'
+    + '<div id="wb-dsub"><label>Nombre para tu web<div class="wb-url"><span>https://</span><input id="wb-slug" maxlength="40" placeholder="tunegocio" oninput="wbSlug()" autocapitalize="off" spellcheck="false"><span>.' + WB_SUB + '</span></div></label></div>'
+    + '<div id="wb-dpro" style="display:none"><label>Dominio que quieres<input id="wb-domp" maxlength="70" placeholder="tunegocio.com" autocapitalize="off" spellcheck="false"></label><p class="wb-nt">El precio del dominio depende de su terminación y disponibilidad; te lo cotizamos por WhatsApp.</p></div>'
+    + '<label>¿Qué necesitas?<textarea id="wb-desc" rows="4" maxlength="800" placeholder="Cuéntanos qué debe tener tu página: secciones, productos, colores, si ya tienes logo, ejemplos que te gusten…"></textarea></label>'
+    + '<p class="wb-err" id="wb-err"></p><button type="submit" class="wb-b wb-wa">' + (typeof CS_WA_ICO !== 'undefined' ? CS_WA_ICO : '') + ' Enviar por WhatsApp</button></form>';
+  document.body.appendChild(m);
+
+  var st = document.createElement('style'); st.id = 'wb-css'; st.textContent =
+    '#page-webbuilder .wb{max-width:1160px;margin:0 auto;padding:1.2rem 5vw 3rem;color:#e7eaf0}' +
+    '.wb-b{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border:1px solid #2563eb;background:#2563eb;color:#fff;border-radius:11px;padding:.85rem 1.3rem;font-weight:700;font-size:.95rem;cursor:pointer;font-family:inherit}.wb-b:hover{background:#1d4ed8;border-color:#1d4ed8}' +
+    '.wb-b.sec{background:transparent;border-color:rgba(255,255,255,.28);color:#fff}.wb-b.sec:hover{background:rgba(255,255,255,.06)}' +
+    '.wb-b.ln{background:transparent;border-color:#cbd5e1;color:#0f172a}.wb-b.ln:hover{background:#f1f5f9}' +
+    '.wb-hero{display:grid;grid-template-columns:1.05fr 1fr;gap:2rem;align-items:center;padding:1.5rem 0 2rem}' +
+    '.wb-pill{display:inline-flex;align-items:center;gap:.4rem;border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:.35rem .8rem;font-size:.8rem;color:#cbd5e1}.wb-pill svg{color:#60a5fa}' +
+    '.wb-hero h1{font-size:clamp(2rem,4.6vw,3.3rem);line-height:1.06;margin:.9rem 0 .8rem;font-weight:800;color:#fff;letter-spacing:-.5px}.wb-hero h1 span{color:#3b82f6;display:block}' +
+    '.wb-hero p{color:#b6bfcd;font-size:1.02rem;line-height:1.55;max-width:520px;margin:0 0 1.3rem}.wb-cta{display:flex;gap:.7rem;flex-wrap:wrap}' +
+    '.wb-dev{position:relative;height:300px}.wb-lap{position:absolute;left:0;right:18%;top:10px}.wb-lap .wb-scr{border:10px solid #1f2430;border-bottom-width:14px;border-radius:14px 14px 4px 4px;height:220px}.wb-base{height:12px;margin:0 -6%;background:#2a303d;border-radius:0 0 14px 14px}' +
+    '.wb-ph{position:absolute;right:0;bottom:6px;width:120px;height:230px}.wb-ph .wb-scr{border:7px solid #1f2430;border-radius:20px;height:100%}' +
+    '.wb-scr{background:linear-gradient(160deg,#1e3a8a 0%,#0f172a 75%);overflow:hidden;position:relative}' +
+    '.wb-mk{display:flex;gap:.4rem;align-items:center;padding:.5rem .6rem;background:#f8fafc}.wb-mk i{width:14px;height:14px;border-radius:4px;background:#2563eb;margin-right:auto}.wb-mk span{width:26px;height:4px;border-radius:3px;background:#94a3b8}' +
+    '.wb-mt{padding:1rem .9rem;color:#fff}.wb-mt b{display:block;font-size:1.1rem}.wb-mt em{display:block;font-style:normal;font-size:.85rem;color:#cbd5e1}.wb-mt u{display:inline-block;margin-top:.7rem;text-decoration:none;background:#2563eb;border-radius:6px;padding:.25rem .55rem;font-size:.7rem}' +
+    '.wb-ph .wb-mt{padding:.7rem .55rem}.wb-ph .wb-mt b{font-size:.85rem}.wb-ph .wb-mt em{font-size:.68rem}' +
+    '.wb-feats{display:grid;grid-template-columns:repeat(5,1fr);background:#121722;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:1.1rem .5rem}' +
+    '.wb-feats div{text-align:center;padding:.4rem .6rem;border-right:1px solid rgba(255,255,255,.08)}.wb-feats div:last-child{border-right:0}.wb-feats svg{color:#3b82f6}.wb-feats b{display:block;margin-top:.45rem;font-size:.92rem;color:#fff}.wb-feats small{display:block;color:#9aa4b5;font-size:.78rem;margin-top:.1rem}' +
+    '.wb-sec{padding:2.6rem 0 1rem;text-align:center}.wb-k{color:#60a5fa;font-weight:700;font-size:.82rem;letter-spacing:1.2px;text-transform:uppercase}.wb-sec h2{color:#fff;font-size:clamp(1.5rem,3vw,2.1rem);margin:.4rem 0 1.6rem;font-weight:800}' +
+    '.wb-plans{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;text-align:left;align-items:stretch}' +
+    '.wb-pl{position:relative;background:#fff;border-radius:16px;overflow:visible;display:flex;flex-direction:column;border:2px solid transparent}.wb-pl.pop{border-color:#2563eb}' +
+    '.wb-tagp{position:absolute;top:-13px;left:50%;transform:translateX(-50%);background:#2563eb;color:#fff;font-size:.74rem;font-weight:700;border-radius:999px;padding:.25rem .8rem;white-space:nowrap;z-index:1}' +
+    '.wb-plh{background:#0f172a;color:#fff;text-align:center;padding:.9rem .8rem;border-radius:14px 14px 0 0;min-height:4.6rem;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center}.wb-plh b{display:block;font-size:1.12rem}.wb-plh small{display:block;color:#cbd5e1;font-size:.78rem;margin-top:.15rem}' +
+    '.wb-plb{padding:1.1rem 1.1rem 1.2rem;display:flex;flex-direction:column;flex:1;color:#0f172a}' +
+    '.wb-pr{font-size:2.3rem;font-weight:800;letter-spacing:-1px;text-align:center;line-height:1;margin:.2rem 0 1rem}.wb-pr sup{font-size:1.1rem;vertical-align:top;margin-right:1px}.wb-pr small{font-size:.85rem;font-weight:600;letter-spacing:0;margin-left:.3rem;color:#334155}.wb-pr.cot{color:#0f172a;height:2.3rem}' +
+    '.wb-plb ul{list-style:none;padding:0;margin:0 0 1.1rem;flex:1}.wb-plb li{display:flex;gap:.5rem;align-items:flex-start;font-size:.88rem;padding:.28rem 0;color:#1e293b}.wb-plb li svg{color:#2563eb;flex:0 0 auto;margin-top:2px}' +
+    '.wb-plb .wb-b{width:100%}' +
+    '.wb-dom{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1.4rem 0 1.6rem}.wb-dc{display:flex;gap:.8rem;background:#121722;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:1rem 1.1rem}' +
+    '.wb-di{color:#60a5fa;padding-top:2px}.wb-dc b{color:#fff}.wb-dc p{margin:.25rem 0 0;color:#a7b0c0;font-size:.88rem;line-height:1.5}.wb-dc code,.wb-nt code{background:rgba(255,255,255,.07);border-radius:5px;padding:.05rem .35rem;color:#e2e8f0;font-size:.82rem}' +
+    '.wb-foot{display:grid;grid-template-columns:1.6fr repeat(3,1fr);gap:1rem;align-items:center;background:#0f172a;border-radius:16px;padding:1.4rem 1.5rem}.wb-foot h3{margin:0;color:#fff;font-size:1.35rem}.wb-foot p{margin:.35rem 0 0;color:#a7b0c0;font-size:.9rem;line-height:1.5}' +
+    '.wb-fi{text-align:center;color:#e2e8f0;font-size:.88rem;border-left:1px solid rgba(255,255,255,.1);padding:.3rem .6rem}.wb-fi svg{display:block;margin:0 auto .45rem;color:#cbd5e1}' +
+    '.wb-mo{position:fixed;inset:0;background:rgba(3,6,12,.72);z-index:99990;display:none;align-items:flex-end;justify-content:center}.wb-mo.on{display:flex}' +
+    '.wb-fm{width:100%;max-width:520px;max-height:92vh;overflow:auto;background:#121722;border:1px solid rgba(255,255,255,.1);border-radius:18px 18px 0 0;padding:1.1rem 1.15rem 1.3rem;color:#e7eaf0;box-sizing:border-box}' +
+    '@media(min-width:640px){.wb-mo{align-items:center}.wb-fm{border-radius:18px}}' +
+    '.wb-fh{display:flex;gap:.8rem;align-items:flex-start;margin-bottom:.9rem}.wb-fh div{flex:1}.wb-fh b{display:block;font-size:1.08rem;color:#fff}.wb-fh small{display:block;color:#9aa4b5;font-size:.8rem;margin-top:.15rem;line-height:1.4}' +
+    '.wb-x{background:none;border:1px solid rgba(255,255,255,.14);color:#cbd5e1;border-radius:9px;width:34px;height:34px;font-size:20px;cursor:pointer;line-height:1}' +
+    '.wb-fm label{display:block;font-size:.8rem;color:#a7b0c0;margin-bottom:.75rem;font-weight:600}.wb-l{font-size:.8rem;color:#a7b0c0;margin-bottom:.4rem;font-weight:600}' +
+    '.wb-fm input:not([type=radio]),.wb-fm select,.wb-fm textarea{display:block;width:100%;box-sizing:border-box;margin-top:.35rem;background:#0b0f16;border:1px solid #2b3240;border-radius:10px;padding:.7rem .75rem;color:#fff;font-size:.92rem;font-family:inherit;outline:none}' +
+    '.wb-fm input:focus,.wb-fm select:focus,.wb-fm textarea:focus{border-color:#3b82f6}.wb-fm textarea{resize:vertical}' +
+    '.wb-2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}' +
+    '.wb-rad{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.75rem}.wb-rad label{display:flex;gap:.5rem;align-items:flex-start;margin:0;border:1px solid #2b3240;border-radius:11px;padding:.65rem .7rem;cursor:pointer}' +
+    '.wb-rad label:has(input:checked){border-color:#3b82f6;background:rgba(59,130,246,.08)}.wb-rad input{margin-top:3px;accent-color:#3b82f6}.wb-rad b{display:block;color:#fff;font-size:.86rem}.wb-rad small{display:block;color:#9aa4b5;font-size:.74rem;font-weight:500}' +
+    '.wb-url{display:flex;align-items:center;margin-top:.35rem;background:#0b0f16;border:1px solid #2b3240;border-radius:10px;padding:0 .7rem;overflow:hidden}.wb-url:focus-within{border-color:#3b82f6}' +
+    '.wb-url span{color:#7b8496;font-size:.86rem;white-space:nowrap;flex:0 0 auto}#wb-modal .wb-fm .wb-url input{flex:1;width:auto;margin:0!important;border:0!important;outline:none!important;background:transparent!important;box-shadow:none!important;border-radius:0!important;padding:.7rem .15rem!important;min-width:0}' +
+    '.wb-nt{margin:-.4rem 0 .75rem;color:#8b93a5;font-size:.76rem;line-height:1.45}.wb-err{color:#fca5a5;font-size:.82rem;min-height:0;margin:0 0 .5rem}.wb-err:empty{display:none}' +
+    '.wb-wa{width:100%;background:#16a34a;border-color:#16a34a}.wb-wa:hover{background:#15803d;border-color:#15803d}.wb-wa svg{width:20px;height:20px}' +
+    '@media(max-width:980px){.wb-plans{grid-template-columns:1fr 1fr;row-gap:1.6rem}.wb-feats{grid-template-columns:repeat(3,1fr);row-gap:.8rem}.wb-feats div:nth-child(3){border-right:0}.wb-foot{grid-template-columns:repeat(3,1fr)}.wb-foot > div:first-child{grid-column:1/-1}.wb-fi:nth-child(2){border-left:0}}' +
+    '@media(max-width:760px){.wb-hero{grid-template-columns:1fr}.wb-dev{height:240px;max-width:420px;width:100%;margin:0 auto}.wb-lap .wb-scr{height:170px}.wb-ph{width:96px;height:180px}.wb-dom{grid-template-columns:1fr}}' +
+    '@media(max-width:560px){.wb-plans{grid-template-columns:1fr}.wb-feats{grid-template-columns:1fr 1fr}.wb-feats div{border-right:0}.wb-feats div:last-child{grid-column:1/-1}.wb-2,.wb-rad{grid-template-columns:1fr}.wb-foot{grid-template-columns:1fr}.wb-fi{border-left:0;display:flex;gap:.7rem;align-items:center;text-align:left}.wb-fi svg{margin:0}}';
+  document.head.appendChild(st);
+  wbMenu();
+}
+// Botón en el menú de hamburguesa → Negocios (junto a Ser distribuidor)
+function wbMenu(){
+  var ni = document.getElementById('ni-webbuilder');
+  if(!ni){
+    ni = document.createElement('div'); ni.className = 'nav-item'; ni.id = 'ni-webbuilder';
+    ni.onclick = function(){ goPage('webbuilder'); try{ closeSB(); }catch(e){} };
+    ni.innerHTML = '<div class="nav-ico">' + wbIco('screen', 17) + '</div> Creador web';
+    try{ sbxItem(ni, 'Tu página web profesional'); }catch(e){}
+  }
+  var gb = document.querySelector('#sbx-g-negocios .sbx-gb'), ref = document.getElementById('ni-dist');
+  if(gb){ if(ni.parentNode !== gb || (ref && ref.parentNode === gb && ref.nextElementSibling !== ni)){ if(ref && ref.parentNode === gb) gb.insertBefore(ni, ref.nextSibling); else gb.appendChild(ni); } return true; }
+  if(!ni.parentNode){ var nav = document.querySelector('#sidebar .sb-nav'); if(nav) nav.appendChild(ni); }
+  return false;
+}
+function wbIr(id){ var e = document.getElementById(id); if(e) e.scrollIntoView({ behavior:'smooth', block:'start' }); }
+function wbAbrir(plan){
+  var m = document.getElementById('wb-modal'); if(!m) return;
+  var s = document.getElementById('wb-plan'); if(s && plan) s.value = plan;
+  var n = document.getElementById('wb-nom'); try{ if(n && !n.value && typeof authSession !== 'undefined' && authSession && authSession.nombre) n.value = authSession.nombre; }catch(e){}
+  document.getElementById('wb-err').textContent = '';
+  m.classList.add('on'); document.body.style.overflow = 'hidden';
+}
+function wbCerrar(){ var m = document.getElementById('wb-modal'); if(m) m.classList.remove('on'); document.body.style.overflow = ''; }
+function wbDom(){ var p = (document.querySelector('input[name="wb-dom"]:checked') || {}).value === 'propio'; document.getElementById('wb-dsub').style.display = p ? 'none' : ''; document.getElementById('wb-dpro').style.display = p ? '' : 'none'; }
+function wbSlug(){ var i = document.getElementById('wb-slug'); var v = i.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9-]/g, '').replace(/^-+/, '').slice(0, 40); if(v !== i.value) i.value = v; }
+function wbEnviar(){
+  var v = function(id){ return ((document.getElementById(id) || {}).value || '').trim(); }, err = document.getElementById('wb-err');
+  var plan = WB_PLANES.filter(function(p){ return p.k === v('wb-plan'); })[0] || WB_PLANES[0];
+  var propio = (document.querySelector('input[name="wb-dom"]:checked') || {}).value === 'propio';
+  var slug = v('wb-slug').replace(/-+$/, ''), dom = v('wb-domp').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+  if(!v('wb-nom')){ err.textContent = 'Escribe tu nombre.'; return; }
+  if(!v('wb-neg')){ err.textContent = 'Escribe el nombre de tu negocio o proyecto.'; return; }
+  if(!propio && slug.length < 3){ err.textContent = 'El nombre de tu web debe tener al menos 3 letras o números.'; return; }
+  if(propio && !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(dom)){ err.textContent = 'Escribe el dominio completo, por ejemplo tunegocio.com'; return; }
+  err.textContent = '';
+  var usr = ''; try{ usr = authSession && authSession.username ? authSession.username : ''; }catch(e){}
+  var t = 'Hola, quiero una página web con CIBERSTORE Web Builder.\n\n'
+    + '• Plan: ' + plan.n + (plan.p ? ' ($' + plan.p + ' USD/mes)' : ' (a cotizar)') + '\n'
+    + '• Nombre: ' + v('wb-nom') + (usr ? ' (usuario: ' + usr + ')' : '') + '\n'
+    + '• Negocio: ' + v('wb-neg') + '\n'
+    + '• Tipo de proyecto: ' + v('wb-tipo') + '\n'
+    + '• Dominio: ' + (propio ? 'propio — ' + dom + ' (por cotizar)' : 'subdominio incluido — https://' + slug + '.' + WB_SUB) + '\n'
+    + (v('wb-desc') ? '\nLo que necesito:\n' + v('wb-desc') + '\n' : '');
+  var url = (typeof csWaUrl === 'function') ? csWaUrl(t) : 'https://wa.me/573158844459?text=' + encodeURIComponent(t);
+  window.open(url, '_blank', 'noopener');
+  wbCerrar(); if(typeof showToast === 'function') showToast('Abrimos WhatsApp con tu solicitud. Solo toca Enviar.', 4000);
+}
+(function(){
+  function ini(){ try{ wbInyectar(); }catch(e){ console.error('[webbuilder]', e); } }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ini); else ini();
+  var n = 0, iv = setInterval(function(){ n++; try{ if(document.getElementById('page-webbuilder') && wbMenu() && n > 12) clearInterval(iv); }catch(e){} if(n > 40) clearInterval(iv); }, 500);
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') wbCerrar(); });
+})();
