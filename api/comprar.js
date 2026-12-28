@@ -1375,7 +1375,7 @@ module.exports = async function handler(req, res){
       const [j, dsp] = await Promise.all([CRAFT.jugador(id), CRAFT.disponible()]);
       if(j.alerta) AL.avisarFalla('craft', '🔴 CRAFTLAND: ' + j.alerta, 'Revisa CRAFT_API_KEY en Vercel.', 30 * 60000).catch(() => {});
       if(!j.ok) return enviar(res, { ok: false, code: j.code, message: j.message }, j.code === 'NOT_FOUND' ? 404 : j.code === 'id' ? 400 : 503);
-      return enviar(res, { ok: true, ff_id: id, nick: j.nick, seguidores: j.seguidores, disponible: !!dsp.ok, motivo: dsp.ok ? null : dsp.message, precio: Number(prod.precio), nombre: prod.nombre, saldo: Number(p.saldo) || 0 });
+      return enviar(res, { ok: true, ff_id: id, nick: j.nick, seguidores: j.seguidores, meta: j.meta, faltan: j.faltan, disponible: !!dsp.ok, motivo: dsp.ok ? null : dsp.message, precio: Number(prod.precio), nombre: prod.nombre, saldo: Number(p.saldo) || 0 });
     }
 
     // ───────── diamantes al 50%: qué paquetes le quedan a un ID ─────────
@@ -1472,7 +1472,7 @@ module.exports = async function handler(req, res){
       const cl = lim.filter(x => /^cl_/.test(x.clave));
       if(cl.length){
         if(cl.length !== lim.length || cl.length !== 1) return enviar(res, { ok: false, code: 'solicitud', message: 'El Nick color se pide de uno en uno, sin otros productos.' });
-        if(!CRAFT.idOk(cl[0].ff_id)) return enviar(res, { ok: false, code: 'id', message: 'Revisa tu ID de Craftland (solo números, de 5 a 15 dígitos).' });
+        if(!CRAFT.idOk(cl[0].ff_id)) return enviar(res, { ok: false, code: 'id', message: 'Revisa tu ID de Free Fire (solo números, de 6 a 15 dígitos).' });
         const rep = await rest('ordenes_saldo?idem=eq.' + encodeURIComponent(idem) + '&select=id&limit=1');
         if(!(Array.isArray(rep.json) && rep.json.length)){   // un reintento de un pedido ya hecho no se vuelve a validar
           if(limite('clp|' + uid, 20, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento antes de otro pedido.' }, 429);
