@@ -9,6 +9,7 @@
 const CR = require('crypto');
 const P = require('./_prov.js');
 const LJ = require('./_lojaff.js');
+const CRAFT = require('./_craft.js');
 
 const CO_BASE = () => String(process.env.CO_BASE || 'https://portal.centraloneglobal.com/api/v1').replace(/\/+$/, '');
 const HZ_BASE = () => String(process.env.HEXZ_URL || process.env.HEXZ_API_URL || 'https://distribution.hexzrecargas.com').replace(/\/+$/, '').replace(/\/api\/v1$/i, '') + '/api/v1';
@@ -83,10 +84,14 @@ async function resumen(){
     const [s, c] = await Promise.all([saldo(k), k === 'lojaff' ? Promise.resolve(null) : catalogo(k).catch(() => ({ ok: false }))]);
     return { k, nombre, que, configurado: configurado(k), saldo: s, productos: c && c.ok ? c.items.length : null, sin_stock: c && c.ok ? c.items.filter(x => !x.disponible).length : null, catalogo_ok: c ? !!c.ok : null, catalogo_code: c && !c.ok ? c.code : null };
   };
+  const craft = async () => { const t0 = Date.now(), c = await CRAFT.stockInfo().catch(() => ({ ok: false, code: 'proveedor' }));
+    return { k: 'craft', nombre: 'Craftland', que: 'Nick Verde (seguidores)', configurado: c.code !== 'sin_configurar',
+      saldo: c.ok ? { ok: true, saldo: c.saldo_cents != null ? c.saldo_cents / 100 : null, precio: c.precio_cents != null ? c.precio_cents / 100 : null, venta: c.venta_cents != null ? c.venta_cents / 100 : null, unidades: c.unidades, ms: Date.now() - t0 } : { ok: false, code: c.code || 'proveedor', ms: Date.now() - t0 } }; };
   const out = await Promise.all([
     fila('hexz', 'Hexz', 'Diamantes, tarjetas, niveles, cajas, fragmentos y Pase Booyah'),
     fila('co', 'Central One', 'Diamantes, cajas y fragmentos (respaldo)'),
-    fila('lojaff', 'Lojaff', 'Pase Booyah por regalo')
+    fila('lojaff', 'Lojaff', 'Pase Booyah por regalo'),
+    craft()
   ]);
   return { ok: true, activo_ff: P.nombre(), proveedores: out, ts: Date.now() };
 }
