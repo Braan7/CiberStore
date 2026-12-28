@@ -25473,39 +25473,104 @@ preciosAdmCargar = function(){
   };
 })();
 
-/* ═══════════ GANANCIAS (rediseño: indicadores, barras por día y tabla por producto) ═══════════ */
+/* ═══════════ GANANCIAS · ganancia REAL = lo que pagó el cliente − lo que te cobra el proveedor ═══════════
+   Hoy, semana, mes, año y todo el tiempo · por categoría y producto · exportar a Excel (CSV) y reporte para compartir (PDF) */
+var GN_PERS = [['hoy','Hoy'],['semana','Semana'],['mes','Mes'],['anio','Año'],['todo','Todo el tiempo']];
+var GN_PERTXT = { hoy:'hoy', semana:'los últimos 7 días', mes:'los últimos 30 días', anio:'los últimos 12 meses', todo:'todo el tiempo' };
+var GN_FTE = { proveedor:'costo del proveedor', manual:'costo manual', margen:'% estimado' };
+function gananciasDias(d){ GN.per = d === 1 ? 'hoy' : d <= 7 ? 'semana' : d <= 30 ? 'mes' : 'anio'; gananciasCargar(); }
+function gnPer(p){ GN.per = p; gananciasCargar(); }
+function gnEtq(k, agr){ if(agr === 'mes'){ var m = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][Number(k.slice(5, 7)) - 1]; return m + ' ' + k.slice(2, 4); } return k.slice(8) + '/' + k.slice(5, 7); }
+function gnFecha(d){ try{ return new Date(d + 'T12:00:00Z').toLocaleDateString('es-MX', { day:'numeric', month:'long', year:'numeric', timeZone:'UTC' }); }catch(e){ return d; } }
 gananciasCargar = function(){
-  var s = document.getElementById('adms-ganancias'); if(!s) return;
-  var fl = [[1,'Hoy'],[7,'7 días'],[30,'30 días'],[90,'90 días']];
-  s.innerHTML = '<div class="a2-bar"><div class="a2-seg">' + fl.map(function(f){ return '<button type="button" class="' + (GN.dias === f[0] ? 'on' : '') + '" onclick="gananciasDias(' + f[0] + ')">' + f[1] + '</button>'; }).join('') + '</div></div><div id="gn-body">' + a2Vacio('Calculando…') + '</div>';
-  gnApi({ dias:GN.dias }).then(function(r){
+  var s = document.getElementById('adms-ganancias'); if(!s) return; GN.per = GN.per || 'mes';
+  s.innerHTML = '<div class="a2-bar"><div class="a2-seg" style="margin:0">' + GN_PERS.map(function(f){ return '<button type="button" class="' + (GN.per === f[0] ? 'on' : '') + '" onclick="gnPer(\'' + f[0] + '\')">' + f[1] + '</button>'; }).join('') + '</div>'
+    + '<span style="flex:1"></span><button type="button" class="a2-btn sec sm" onclick="gnCsv()">Excel (CSV)</button><button type="button" class="a2-btn sm" onclick="gnReporte()">Reporte para compartir</button></div><div id="gn-body">' + a2Vacio('Calculando con el costo de cada producto…') + '</div>';
+  gnApi({ periodo:GN.per }).then(function(r){
     var b = document.getElementById('gn-body'); if(!b) return;
     if(!r || !r.ok){ b.innerHTML = a2Err((r && r.message) || 'No se pudo cargar'); return; }
-    var R = r.resumen, gan = R.ganancia, cl = gan < 0 ? 'a2-neg' : 'a2-pos';
-    var h = '<div class="a2-kpis">'
-      + '<div class="a2-kpi">' + admStk('chart', 30) + '<div><small>Ventas</small><b>' + a2M(R.ventas) + '</b><em>' + a2N(R.pedidos) + ' pedidos completados</em></div></div>'
-      + '<div class="a2-kpi">' + admStk('coin', 30) + '<div><small>Ganancia estimada</small><b class="' + cl + '">' + a2M(gan) + '</b><em>costo ' + a2M(R.costo) + '</em></div></div>'
-      + '<div class="a2-kpi">' + admStk('gem', 30) + '<div><small>Margen</small><b class="' + cl + '">' + (R.margen == null ? '—' : a2N(R.margen, 1) + ' %') + '</b><em>sobre ventas con costo</em></div></div>'
-      + '<div class="a2-kpi">' + admStk('box', 30) + '<div><small>Sin costo conocido</small><b>' + a2N(R.sin_costo_n) + '</b><em>' + a2M(R.sin_costo_venta) + ' en ventas</em></div></div></div>';
-    if(r.dias > 1){
-      var max = 1; r.por_dia.forEach(function(x){ max = Math.max(max, Math.abs(x.venta)); });
-      h += '<div class="a2-card"><div class="a2-ct"><div><b>Ventas por día</b><small>Cada barra es lo vendido en el día; la parte verde es lo que te quedó</small></div></div><div class="a2-bars">' + r.por_dia.map(function(x){
-        var d = x.d.slice(8) + '/' + x.d.slice(5, 7);
-        return '<div class="a2-bc" title="' + a2E(d + ': venta ' + a2M(x.venta) + ' · ganancia ' + a2M(x.ganancia) + ' · ' + x.n + ' pedidos') + '"><div class="a2-bv" style="height:' + (x.venta / max * 100) + '%"><i class="' + (x.ganancia < 0 ? 'neg' : '') + '" style="height:' + (x.venta > 0 ? Math.min(100, Math.abs(x.ganancia) / x.venta * 100) : 0) + '%"></i></div>' + (r.dias <= 30 ? '<span>' + d.slice(0, 2) + '</span>' : '') + '</div>';
+    GN.r = r; var R = r.resumen, cl = R.ganancia < 0 ? 'a2-neg' : 'a2-pos';
+    var h = '<div class="a2-meta" style="margin:-.2rem 0 .8rem">' + (r.desde ? 'Del <b>' + gnFecha(r.desde) + '</b> al <b>' + gnFecha(r.hasta) + '</b>' : 'Sin ventas todavía') + ' · solo pedidos entregados · dólar $' + Number(r.tc).toFixed(2) + '</div>';
+    h += '<div class="a2-kpis">'
+      + '<div class="a2-kpi">' + admStk('chart', 30) + '<div><small>Vendido (lo que pagaron)</small><b>' + a2M(R.ventas) + '</b><em>' + a2N(R.pedidos) + ' pedidos</em></div></div>'
+      + '<div class="a2-kpi">' + admStk('server', 30) + '<div><small>Costo del proveedor</small><b>' + a2M(R.costo) + '</b><em>lo que te cobran</em></div></div>'
+      + '<div class="a2-kpi">' + admStk('coin', 30) + '<div><small>Ganancia real</small><b class="' + cl + '">' + a2M(R.ganancia) + '</b><em>vendido − costo</em></div></div>'
+      + '<div class="a2-kpi">' + admStk('gem', 30) + '<div><small>Margen</small><b class="' + cl + '">' + (R.margen == null ? '—' : a2N(R.margen, 1) + ' %') + '</b><em>de cada $100 vendidos te quedan ' + (R.margen == null ? '—' : a2M(R.margen)) + '</em></div></div></div>';
+    if(R.sin_costo_n) h += '<div class="a2-err" style="background:rgba(251,191,36,.07);border-color:rgba(251,191,36,.25);color:#fde68a">' + a2N(R.sin_costo_n) + ' ventas (' + a2M(R.sin_costo_venta) + ') no tienen costo conocido y <b>no suman ganancia</b>. Ponles un % de ganancia abajo en «Productos sin costo» o un «Costo manual» en Productos y precios.</div>';
+    var S = r.serie || [], max = 1; S.forEach(function(x){ max = Math.max(max, Math.abs(x.venta)); });
+    if(S.length > 1){
+      h += '<div class="a2-card"><div class="a2-ct"><div><b>' + (r.agrupado === 'mes' ? 'Por mes' : 'Por día') + '</b><small>Cada barra es lo vendido; la parte verde es tu ganancia real</small></div></div><div class="a2-bars">' + S.map(function(x){
+        var e = gnEtq(x.k, r.agrupado);
+        return '<div class="a2-bc" title="' + a2E(e + ': vendido ' + a2M(x.venta) + ' · costo ' + a2M(x.costo) + ' · ganancia ' + a2M(x.ganancia) + ' · ' + x.n + ' pedidos') + '"><div class="a2-bv" style="height:' + (x.venta / max * 100) + '%"><i class="' + (x.ganancia < 0 ? 'neg' : '') + '" style="height:' + (x.venta > 0 ? Math.min(100, Math.abs(x.ganancia) / x.venta * 100) : 0) + '%"></i></div>' + (S.length <= 31 ? '<span>' + (r.agrupado === 'mes' ? e.split(' ')[0] : e.slice(0, 2)) + '</span>' : '') + '</div>';
       }).join('') + '</div></div>';
+      h += '<div class="a2-card"><div class="a2-ct"><div><b>Detalle ' + (r.agrupado === 'mes' ? 'por mes' : 'por día') + '</b><small>Lo más reciente arriba</small></div></div><div class="a2-tw"><table class="a2-t"><thead><tr><th>' + (r.agrupado === 'mes' ? 'Mes' : 'Día') + '</th><th class="r">Pedidos</th><th class="r">Vendido</th><th class="r">Costo</th><th class="r">Ganancia</th></tr></thead><tbody>'
+        + S.slice().reverse().filter(function(x){ return x.n > 0; }).map(function(x){ return '<tr><td data-l="Periodo"><b>' + a2E(gnEtq(x.k, r.agrupado)) + '</b></td><td data-l="Pedidos" class="r a2-mono">' + a2N(x.n) + '</td><td data-l="Vendido" class="r a2-mono">' + a2M(x.venta) + '</td><td data-l="Costo" class="r a2-mono">' + a2M(x.costo) + '</td><td data-l="Ganancia" class="r a2-mono ' + (x.ganancia < 0 ? 'a2-neg' : 'a2-pos') + '">' + a2M(x.ganancia) + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
     }
-    h += '<div class="a2-card"><div class="a2-ct"><div><b>Por producto</b><small>Los 12 que más vendieron en el periodo</small></div></div>'
-      + (r.por_producto.length ? '<div class="a2-tw"><table class="a2-t"><thead><tr><th>Producto</th><th class="r">Vendidos</th><th class="r">Ventas</th><th class="r">Ganancia</th><th>Margen</th></tr></thead><tbody>' + r.por_producto.map(function(x){
-        var pc = x.ganancia != null && x.venta > 0 ? x.ganancia / x.venta * 100 : null;
-        return '<tr><td data-l="Producto"><b>' + a2E(String(x.nombre).replace(/(\d)\.(\d{3})/g, '$1,$2')) + '</b></td><td data-l="Vendidos" class="r a2-mono">' + a2N(x.n) + '</td><td data-l="Ventas" class="r a2-mono">' + a2M(x.venta) + '</td>'
-          + '<td data-l="Ganancia" class="r a2-mono ' + (x.ganancia == null ? '' : x.ganancia < 0 ? 'a2-neg' : 'a2-pos') + '">' + (x.ganancia == null ? '<span class="a2-mu">sin costo</span>' : a2M(x.ganancia)) + '</td>'
-          + '<td data-l="Margen"><div class="a2-mg' + (pc != null && pc < 0 ? ' neg' : '') + '"><i style="width:' + (pc == null ? 0 : Math.max(2, Math.min(100, Math.abs(pc) * 2.5))) + '%"></i></div><span class="a2-mgt">' + (pc == null ? '—' : a2N(pc, 1) + ' %') + '</span></td></tr>';
-      }).join('') + '</tbody></table></div>' : a2Vacio('Sin ventas en este periodo.')) + '</div>';
-    if(r.perdidas && r.perdidas.length) h += '<div class="a2-card"><div class="a2-ct"><div><b>Ventas con pérdida</b><small>Se vendieron por debajo del costo del proveedor</small></div></div><div class="a2-tw"><table class="a2-t"><thead><tr><th>Pedido</th><th>Producto</th><th class="r">Venta</th><th class="r">Pérdida</th></tr></thead><tbody>' + r.perdidas.map(function(x){ return '<tr><td data-l="Pedido"><b class="a2-num">#' + a2E(x.id) + '</b><small>' + a2E(x.usuario) + ' · ' + a2E(a2F(x.fecha)) + '</small></td><td data-l="Producto">' + a2E(x.producto) + '</td><td data-l="Venta" class="r a2-mono">' + a2M(x.venta) + '</td><td data-l="Pérdida" class="r a2-mono a2-neg">' + a2M(x.ganancia) + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
-    h += '<div class="a2-nota">La ganancia es una estimación: precio de venta menos el costo de referencia del proveedor (tipo de cambio $' + Number(r.tc).toFixed(2) + '). Los productos sin costo conocido cuentan como venta, sin ganancia.' + (r.truncado ? ' Se leyeron los primeros 5,000 pedidos del periodo.' : '') + '</div>';
+    var fila = function(x, esCat){
+      var pc = x.ganancia != null && x.venta > 0 ? x.ganancia / x.venta * 100 : null, ft = esCat && x.fuentes ? Object.keys(x.fuentes).map(function(k){ return GN_FTE[k] || k; }).join(' + ') : '';
+      return '<tr><td data-l="' + (esCat ? 'Categoría' : 'Producto') + '"><b>' + a2E(String(x.nombre).replace(/(\d)\.(\d{3})/g, '$1,$2')) + '</b>' + (esCat ? '<small>' + a2N(x.n) + ' pedidos' + (x.unidades > x.n ? ' · ' + a2N(x.unidades) + ' unidades' : '') + (ft ? ' · ' + a2E(ft) : '') + (x.con_costo < x.n ? ' · ' + (x.n - x.con_costo) + ' sin costo' : '') + '</small>' : '') + '</td>'
+        + (esCat ? '' : '<td data-l="Vendidos" class="r a2-mono">' + a2N(x.n) + '</td>')
+        + '<td data-l="Vendido" class="r a2-mono">' + a2M(x.venta) + '</td><td data-l="Costo" class="r a2-mono">' + (x.con_costo ? a2M(x.costo) : '<span class="a2-mu">—</span>') + '</td>'
+        + '<td data-l="Ganancia" class="r a2-mono ' + (x.ganancia == null ? '' : x.ganancia < 0 ? 'a2-neg' : 'a2-pos') + '">' + (x.ganancia == null ? '<span class="a2-mu">sin costo</span>' : a2M(x.ganancia)) + '</td>'
+        + '<td data-l="Margen"><div class="a2-mg' + (pc != null && pc < 0 ? ' neg' : '') + '"><i style="width:' + (pc == null ? 0 : Math.max(2, Math.min(100, Math.abs(pc) * 2.5))) + '%"></i></div><span class="a2-mgt">' + (pc == null ? '—' : a2N(pc, 1) + ' %') + '</span></td></tr>';
+    };
+    h += '<div class="a2-card"><div class="a2-ct"><div><b>Por categoría</b><small>Diamantes y combos: costo del proveedor de hoy por cada recarga · cajas, tokens y pases: costo por unidad</small></div></div>'
+      + (r.por_categoria.length ? '<div class="a2-tw"><table class="a2-t"><thead><tr><th>Categoría</th><th class="r">Vendido</th><th class="r">Costo</th><th class="r">Ganancia</th><th>Margen</th></tr></thead><tbody>' + r.por_categoria.map(function(x){ return fila(x, true); }).join('') + '</tbody></table></div>' : a2Vacio('Sin ventas en este periodo.')) + '</div>';
+    h += '<div class="a2-card"><div class="a2-ct"><div><b>Por producto</b><small>Los que más vendieron en ' + GN_PERTXT[r.periodo] + '</small></div></div>'
+      + (r.por_producto.length ? '<div class="a2-tw"><table class="a2-t"><thead><tr><th>Producto</th><th class="r">Vendidos</th><th class="r">Vendido</th><th class="r">Costo</th><th class="r">Ganancia</th><th>Margen</th></tr></thead><tbody>' + r.por_producto.map(function(x){ return fila(x, false); }).join('') + '</tbody></table></div>' : a2Vacio('Sin ventas en este periodo.')) + '</div>';
+    if(r.perdidas && r.perdidas.length) h += '<div class="a2-card"><div class="a2-ct"><div><b>Ventas con pérdida</b><small>Se vendieron por debajo de lo que cobra el proveedor hoy</small></div></div><div class="a2-tw"><table class="a2-t"><thead><tr><th>Pedido</th><th>Producto</th><th class="r">Vendido</th><th class="r">Costo</th><th class="r">Pérdida</th></tr></thead><tbody>' + r.perdidas.map(function(x){ return '<tr><td data-l="Pedido"><b class="a2-num">#' + a2E(x.id) + '</b><small>' + a2E(x.usuario) + ' · ' + a2E(a2F(x.fecha)) + '</small></td><td data-l="Producto">' + a2E(x.producto) + '</td><td data-l="Vendido" class="r a2-mono">' + a2M(x.venta) + '</td><td data-l="Costo" class="r a2-mono">' + a2M(x.costo) + '</td><td data-l="Pérdida" class="r a2-mono a2-neg">' + a2M(x.ganancia) + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
+    // % estimado para lo que no tiene costo
+    var M = r.margenes || {}, CT = r.cats || {};
+    h += '<div class="a2-card"><div class="a2-ct"><div><b>Productos sin costo del proveedor</b><small>Escribe cuánto % de cada venta te queda (ej. 10). Vacío = no suma ganancia. Diamantes, combos, cajas, tokens y pases ya usan el costo real.</small></div></div>'
+      + '<div class="a2-kpis in" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">' + ['d50','tarjetas','pases','otros'].map(function(k){ return '<label class="a2-kpi" style="display:block"><small>' + a2E(CT[k] || k) + '</small><div class="a2-in" style="max-width:none;margin-top:.35rem"><input id="gn-m-' + k + '" type="number" inputmode="decimal" step="0.5" min="0" max="99" placeholder="sin %" value="' + (M[k] != null ? M[k] : '') + '"><span>%</span></div></label>'; }).join('') + '</div>'
+      + '<div class="a2-bar end"><span class="a2-meta" id="gn-m-msg"></span><button type="button" class="a2-btn" onclick="gnMargenes()">Guardar %</button></div></div>';
+    h += '<div class="a2-nota">Cómo se calcula: ganancia = lo que pagó el cliente − lo que te cobra el proveedor por ese producto. Diamantes y combos: ' + a2E(r.fuentes.diamantes) + '. Cajas, tokens y pases: ' + a2E(r.fuentes.hexz || 'costo manual') + '. Se usa el precio de hoy del proveedor; si tu costo cambió en el pasado, los meses viejos son aproximados. No resta bonos de recarga ni premios de la ruleta.' + (r.truncado ? ' Se leyeron los primeros 80,000 pedidos.' : '') + '</div>';
     b.innerHTML = h;
   });
 };
+function gnMargenes(){
+  var m = {}, msg = document.getElementById('gn-m-msg'); ['d50','tarjetas','pases','otros'].forEach(function(k){ var e = document.getElementById('gn-m-' + k); if(e && String(e.value).trim() !== '') m[k] = Number(e.value); });
+  if(msg) msg.textContent = 'Guardando…';
+  a2Api('admin_ganancia_margenes', { margenes:m }).then(function(r){ if(r && r.ok){ if(msg) msg.textContent = 'Guardado ✓'; setTimeout(gananciasCargar, 500); } else if(msg) msg.textContent = (r && r.message) || 'No se pudo guardar'; });
+}
+function gnDescargar(nombre, texto, tipo){
+  try{ var bl = new Blob([texto], { type:tipo }), u = URL.createObjectURL(bl), a = document.createElement('a'); a.href = u; a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(u); a.remove(); }, 1500); }catch(e){ alert('No se pudo descargar'); }
+}
+function gnCsv(){
+  var r = GN.r; if(!r || !r.ok){ alert('Espera a que carguen las ganancias'); return; }
+  var q = function(v){ v = v == null ? '' : String(v); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }, L = [], R = r.resumen;
+  L.push(['CIBERSTORE · Ganancias', GN_PERTXT[r.periodo], 'del ' + (r.desde || '') + ' al ' + r.hasta].map(q).join(','));
+  L.push(''); L.push(['Pedidos','Vendido MXN','Costo proveedor MXN','Ganancia MXN','Margen %'].join(','));
+  L.push([R.pedidos, R.ventas, R.costo, R.ganancia, R.margen == null ? '' : R.margen].join(','));
+  L.push(''); L.push([r.agrupado === 'mes' ? 'Mes' : 'Día', 'Pedidos', 'Vendido', 'Costo', 'Ganancia'].join(','));
+  (r.serie || []).forEach(function(x){ L.push([x.k, x.n, x.venta, x.costo, x.ganancia].join(',')); });
+  L.push(''); L.push(['Categoría','Pedidos','Unidades','Vendido','Costo','Ganancia','Margen %'].join(','));
+  r.por_categoria.forEach(function(x){ L.push([q(x.nombre), x.n, x.unidades, x.venta, x.con_costo ? x.costo : '', x.ganancia == null ? '' : x.ganancia, x.ganancia == null || !x.venta ? '' : Math.round(x.ganancia / x.venta * 1000) / 10].join(',')); });
+  L.push(''); L.push(['Producto','Vendidos','Vendido','Costo','Ganancia'].join(','));
+  r.por_producto.forEach(function(x){ L.push([q(x.nombre), x.n, x.venta, x.costo == null ? '' : x.costo, x.ganancia == null ? '' : x.ganancia].join(',')); });
+  gnDescargar('ganancias-ciberstore-' + r.periodo + '-' + r.hasta + '.csv', '\ufeff' + L.join('\r\n'), 'text/csv;charset=utf-8');
+}
+// Reporte limpio para compartir (con distribuidores, socios…): sin nombres de clientes ni números de pedido. Se guarda como PDF desde la ventana de impresión.
+function gnReporte(){
+  var r = GN.r; if(!r || !r.ok){ alert('Espera a que carguen las ganancias'); return; }
+  var conCosto = confirm('¿Incluir el costo del proveedor y la ganancia?\n\nAceptar = sí, completo.\nCancelar = solo ventas (sin costos ni ganancia).');
+  var R = r.resumen, M = function(n){ return a2M(n); }, S = (r.serie || []).filter(function(x){ return x.n > 0; }).slice().reverse();
+  var css = 'body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#0f172a;margin:32px;font-size:13px}h1{font-size:22px;margin:0}h2{font-size:14px;margin:26px 0 8px;color:#334155;text-transform:uppercase;letter-spacing:.06em}.s{color:#64748b;margin:4px 0 20px}'
+    + '.k{display:flex;gap:12px;flex-wrap:wrap}.k div{flex:1;min-width:140px;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px}.k small{color:#64748b;display:block}.k b{font-size:18px}'
+    + 'table{width:100%;border-collapse:collapse}th,td{padding:7px 8px;border-bottom:1px solid #e2e8f0;text-align:left}th{font-size:11px;color:#64748b;text-transform:uppercase}td.r,th.r{text-align:right}.f{margin-top:28px;color:#94a3b8;font-size:11px}@media print{body{margin:14mm}}';
+  var tabla = function(cab, filas){ return '<table><thead><tr>' + cab.map(function(c, i){ return '<th' + (i ? ' class="r"' : '') + '>' + c + '</th>'; }).join('') + '</tr></thead><tbody>' + filas.map(function(f){ return '<tr>' + f.map(function(c, i){ return '<td' + (i ? ' class="r"' : '') + '>' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>'; };
+  var h = '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>CIBERSTORE · Reporte de ventas</title><style>' + css + '</style></head><body>'
+    + '<h1>CIBERSTORE · Reporte de ' + (conCosto ? 'ventas y ganancias' : 'ventas') + '</h1><div class="s">' + (r.desde ? 'Del ' + gnFecha(r.desde) + ' al ' + gnFecha(r.hasta) : GN_PERTXT[r.periodo]) + ' · pedidos entregados · montos en pesos mexicanos</div>'
+    + '<div class="k"><div><small>Pedidos</small><b>' + a2N(R.pedidos) + '</b></div><div><small>Vendido</small><b>' + M(R.ventas) + '</b></div>' + (conCosto ? '<div><small>Costo del proveedor</small><b>' + M(R.costo) + '</b></div><div><small>Ganancia</small><b>' + M(R.ganancia) + '</b></div><div><small>Margen</small><b>' + (R.margen == null ? '—' : a2N(R.margen, 1) + ' %') + '</b></div>' : '') + '</div>'
+    + '<h2>Por categoría</h2>' + tabla(conCosto ? ['Categoría','Pedidos','Vendido','Costo','Ganancia'] : ['Categoría','Pedidos','Vendido'], r.por_categoria.map(function(x){ return conCosto ? [a2E(x.nombre), a2N(x.n), M(x.venta), x.con_costo ? M(x.costo) : '—', x.ganancia == null ? '—' : M(x.ganancia)] : [a2E(x.nombre), a2N(x.n), M(x.venta)]; }))
+    + (S.length ? '<h2>' + (r.agrupado === 'mes' ? 'Por mes' : 'Por día') + '</h2>' + tabla(conCosto ? [r.agrupado === 'mes' ? 'Mes' : 'Día','Pedidos','Vendido','Ganancia'] : [r.agrupado === 'mes' ? 'Mes' : 'Día','Pedidos','Vendido'], S.map(function(x){ var e = r.agrupado === 'mes' ? gnEtq(x.k, 'mes') : gnFecha(x.k); return conCosto ? [e, a2N(x.n), M(x.venta), M(x.ganancia)] : [e, a2N(x.n), M(x.venta)]; })) : '')
+    + '<h2>Productos más vendidos</h2>' + tabla(conCosto ? ['Producto','Vendidos','Vendido','Ganancia'] : ['Producto','Vendidos','Vendido'], r.por_producto.slice(0, 15).map(function(x){ var n = a2E(String(x.nombre).replace(/(\d)\.(\d{3})/g, '$1,$2')); return conCosto ? [n, a2N(x.n), M(x.venta), x.ganancia == null ? '—' : M(x.ganancia)] : [n, a2N(x.n), M(x.venta)]; }))
+    + '<div class="f">Generado el ' + new Date().toLocaleString('es-MX', { timeZone:'America/Mexico_City' }) + ' · ciberstore.lat' + (conCosto ? ' · Ganancia = venta − costo del proveedor (precio de hoy).' : '') + '</div>'
+    + '<script>setTimeout(function(){ window.print(); }, 400)<\/script></body></html>';
+  var w = window.open('', '_blank');
+  if(w){ w.document.open(); w.document.write(h); w.document.close(); }
+  else gnDescargar('reporte-ciberstore-' + r.periodo + '-' + r.hasta + '.html', h, 'text/html;charset=utf-8');
+}
 
 /* ═══════════ Conexión con el cambio de pestañas ═══════════ */
 admLoadPedidos = function(){ a2PedMontar(); if(!A2.ped.filas.length) a2PedCargar(true); else { a2PedPintar(); a2PedPie(); } };
