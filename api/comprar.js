@@ -444,33 +444,112 @@ function diamantesDe(prod){
   return base + (b ? (Number(b[1].replace(/[.,]/g, '')) || 0) : 0);
 }
 const diaMX = iso => { try{ return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' }); }catch(e){ return String(iso).slice(0, 10); } };
-async function calcularGanancias(dias){
-  const d = [1, 7, 30, 90].includes(dias) ? dias : 7;
-  const hoyMX = diaMX(new Date().toISOString()), desde = new Date(Date.now() - (d - 1) * 86400000 - 86400000).toISOString();
-  const r = await rest('pedidos?estado=eq.completado&created_at=gte.' + encodeURIComponent(desde) + '&select=id,username,producto,precio,created_at&order=created_at.desc&limit=5000');
-  if(r.status >= 400 || !Array.isArray(r.json)) return { ok: false, code: 'db', message: 'No se pudieron leer los pedidos' };
-  const lim = new Date(Date.now() - d * 86400000), minDia = diaMX(new Date(Date.now() - (d - 1) * 86400000).toISOString());
-  const dias_ = {}, prods = {}, perdidas = [];
-  const R = { pedidos: 0, ventas: 0, ventas_costo: 0, costo: 0, sin_costo_n: 0, sin_costo_venta: 0 };
-  for(const p of r.json){
-    const dia = diaMX(p.created_at); if(dia < minDia || dia > hoyMX) continue;
+// ── Costo de cada venta (lo que te cobra el proveedor), para sacar la GANANCIA real = venta − costo ──
+//   Diamantes y combos: costo de hoy del proveedor que atiende Free Fire (Hexz) por cada recarga del paquete; si no responde, la referencia guardada.
+//   Caja EVO / Token EVO / Pase Booyah: costo por unidad de Hexz × unidades. Lo que pongas en «Costo manual» manda sobre lo automático.
+//   Lo que no tiene costo conocido usa el % de ganancia que fijes por categoría en el panel; si no hay %, se cuenta como venta sin ganancia.
+const GN_CATS = { diamantes: 'Diamantes', combos: 'Combos de diamantes', cajas: 'Cajas EVO', fragmentos: 'Fragmentos / Token EVO', pases: 'Pase Booyah', d50: 'Diamantes al 50 %', tarjetas: 'Tarjetas y niveles', otros: 'Otros' };
+const GN_PAQ = [6160, 2398, 1166, 572, 341, 110];
+function gnPartes(total){
+  if(!(total > 0) || total > 200000) return null; if(GN_PAQ.includes(total)) return [total];
+  const best = [[]]; for(let t = 1; t <= total; t++){ let b = null; for(const q of GN_PAQ){ const x = t >= q ? best[t - q] : null; if(x && (!b || x.length + 1 < b.length)) b = x.concat(q); } best[t] = b; }
+  const r = best[total]; return r && r.length <= 40 ? r : null;
+}
+const gnNum = t => Number(String(t).replace(/[.,](?=\d{3}(?!\d))/g, '').replace(',', '.')) || 0;
+function gnLeer(prod, cantidad){
+  const t = String(prod || ''), low = t.toLowerCase();
+  const xq = (/\bx\s*(\d{1,4})\b/i.exec(t) || [])[1], mult = xq ? Number(xq) : 1;
+  if(/50\s*%/.test(t)) { const m = /([0-9][0-9.,]*)\s*(?:diamantes\s*)?(?:\+\s*([0-9][0-9.,]*))?/i.exec(t); const d = m ? gnNum(m[1]) + (m[2] ? gnNum(m[2]) : 0) : 0; return { cat: 'd50', diam: d, u: 1 }; }
+  if(/tarjeta|semanal|mensual|nivel|level|membres|pase de nivel/i.test(low) && !/booyah/i.test(low)) return { cat: 'tarjetas', u: mult };
+  if(/booyah|\bpase\b/i.test(low)) return { cat: 'pases', u: mult };
+  if(/caja/i.test(low)){ const m = /^\s*(\d{1,4})\s+cajas/i.exec(t); return { cat: 'cajas', u: (m ? Number(m[1]) : 1) * mult }; }
+  if(/fragment|token/i.test(low)){ const m = /^\s*(\d{1,4})\s+(?:fragmentos|tokens?)/i.exec(t); return { cat: 'fragmentos', u: (m ? Number(m[1]) : 1) * mult }; }
+  let m = /([0-9][0-9.,]*)\s*(?:diamantes|💎)\s*(?:\+\s*([0-9][0-9.,]*)\s*(?:de\s*)?(?:bono|bonus))?/i.exec(t) || /diamantes\s*([0-9][0-9.,]*)/i.exec(t);
+  if(m){ const d = gnNum(m[1]) + (m[2] ? gnNum(m[2]) : 0); if(d > 0) return { cat: /combo/i.test(low) || !GN_PAQ.includes(d) ? 'combos' : 'diamantes', diam: d, u: 1 }; }
+  return { cat: 'otros', u: 1 };
+}
+async function gnContexto(){
+  const g = global.__gnctx; if(g && Date.now() - g.t < 120000) return g.v;
+  const [dm, hs, man, mg, hc] = await Promise.all([
+    PA.costosDiamantes().catch(() => ({ ok: false })),
+    HZ.configurado() ? HZ.stock(false).catch(() => ({ ok: false })) : Promise.resolve({ ok: false }),
+    rest('estado_config?clave=eq.costos_manuales&select=valor&limit=1'),
+    rest('estado_config?clave=eq.ganancia_margenes&select=valor&limit=1'),
+    hzCfg().catch(() => null)
+  ]);
+  const js = r => { try{ const v = Array.isArray(r.json) && r.json[0] ? r.json[0].valor : null; return v ? (typeof v === 'string' ? JSON.parse(v) : v) : {}; }catch(e){ return {}; } };
+  const tc = HZ.TC(), diam = {}; let vivo = 0;
+  GN_PAQ.forEach(d => { const x = dm && dm.ok && dm.paquetes ? dm.paquetes[d] : null; if(x && x.usd > 0){ diam[d] = x.usd; vivo++; } else diam[d] = COSTO_DIAM_USD[d]; });
+  const uni = {}; ['caja', 'fragmento', 'pase'].forEach(t => { const x = hs && hs.ok && hs[t]; uni[t] = x && x.ok && x.precio_usd > 0 ? x.precio_usd : null; });
+  const v = { tc, diam, diam_fuente: vivo === GN_PAQ.length ? (dm.nombre || 'proveedor') + ' (precio de hoy)' : vivo ? 'proveedor de hoy + referencia' : 'referencia guardada', uni, manual: js(man), margenes: js(mg) };
+  global.__gnctx = { t: Date.now(), v }; return v;
+}
+// → { cat, costo (MXN) | null, fuente: 'proveedor' | 'manual' | 'margen' | null }
+function gnCosto(prod, venta, ctx){
+  const L = gnLeer(prod), M = ctx.manual || {}, tc = ctx.tc;
+  let usd = null, fuente = null;
+  if(L.cat === 'diamantes' || L.cat === 'combos'){ const pz = gnPartes(L.diam); if(pz){ usd = pz.reduce((a, q) => a + (ctx.diam[q] || 0), 0); fuente = 'proveedor'; } }
+  else if(L.cat === 'd50'){ const pk = GN_PAQ.find(q => q === L.diam) || (L.diam ? (gnPartes(L.diam) || [])[0] : null); if(pk && M['d50_' + pk] != null){ usd = Number(M['d50_' + pk]); fuente = 'manual'; } }
+  else if(L.cat === 'cajas' || L.cat === 'fragmentos' || L.cat === 'pases'){
+    const t = L.cat === 'cajas' ? 'caja' : L.cat === 'fragmentos' ? 'fragmento' : 'pase', man = M['u_' + t] != null ? Number(M['u_' + t]) : (t === 'pase' && M.pase != null ? Number(M.pase) : null);
+    if(man != null){ usd = man * L.u; fuente = 'manual'; } else if(ctx.uni[t]){ usd = ctx.uni[t] * L.u; fuente = 'proveedor'; }
+  }
+  if(usd != null && usd > 0) return { cat: L.cat, costo: usd * tc, fuente, u: L.u };
+  const pct = Number(ctx.margenes[L.cat]); if(isFinite(pct) && pct > 0 && pct < 100) return { cat: L.cat, costo: venta * (1 - pct / 100), fuente: 'margen', u: L.u };
+  return { cat: L.cat, costo: null, fuente: null, u: L.u };
+}
+const GN_PER = { hoy: 1, semana: 7, mes: 30, anio: 365, todo: 0 };
+async function gnPedidos(desdeIso){
+  const out = []; let trunc = false;
+  for(let off = 0; off < 80000; off += 1000){
+    const r = await rest('pedidos?estado=eq.completado' + (desdeIso ? '&created_at=gte.' + encodeURIComponent(desdeIso) : '') + '&select=id,username,producto,precio,created_at&order=id.asc&limit=1000&offset=' + off);
+    if(r.status >= 400 || !Array.isArray(r.json)) return out.length ? { ok: true, l: out, trunc: true } : { ok: false };
+    out.push(...r.json); if(r.json.length < 1000) break; if(off + 1000 >= 80000) trunc = true;
+  }
+  return { ok: true, l: out, trunc };
+}
+async function calcularGanancias(per){
+  if(typeof per === 'number') per = per <= 1 ? 'hoy' : per <= 7 ? 'semana' : per <= 31 ? 'mes' : per <= 366 ? 'anio' : 'todo';
+  if(!(per in GN_PER)) per = 'semana';
+  const ck = global.__gncache && global.__gncache[per]; if(ck && Date.now() - ck.t < 90000) return ck.v;
+  const n = GN_PER[per], hoy = diaMX(new Date().toISOString()), minDia = n ? addDia(hoy, -(n - 1)) : null;
+  const [ctx, pr] = await Promise.all([gnContexto(), gnPedidos(minDia ? new Date(Date.parse(addDia(minDia, -1) + 'T00:00:00Z')).toISOString() : null)]);
+  if(!pr.ok) return { ok: false, code: 'db', message: 'No se pudieron leer los pedidos' };
+  const porMes = per === 'anio' || per === 'todo';
+  const serie = {}, cats = {}, prods = {}, perdidas = [];
+  const R = { pedidos: 0, ventas: 0, costo: 0, ganancia: 0, con_costo_n: 0, con_costo_venta: 0, prov_n: 0, manual_n: 0, margen_n: 0, sin_costo_n: 0, sin_costo_venta: 0 };
+  let primero = null;
+  for(const p of pr.l){
+    const dia = diaMX(p.created_at); if(minDia && dia < minDia) continue; if(dia > hoy) continue;
     const venta = Number(p.precio) || 0; if(!(venta > 0)) continue;
-    const dm = diamantesDe(p.producto), usd = COSTO_DIAM_USD[dm], costo = usd ? usd * TC_GAN : null;
-    const nombre = String(p.producto || 'Otro').replace(/\s*\(.*$/, '').replace(/\s+\+\s*[0-9.,]+\s*Bono.*$/i, '').trim().slice(0, 60) || 'Otro';
-    R.pedidos++; R.ventas += venta;
-    const dd = dias_[dia] || (dias_[dia] = { d: dia, n: 0, venta: 0, ganancia: 0 }); dd.n++; dd.venta += venta;
-    const pp = prods[nombre] || (prods[nombre] = { nombre, n: 0, venta: 0, ganancia: 0, con_costo: 0 }); pp.n++; pp.venta += venta;
-    if(costo !== null){
-      const g = venta - costo; R.ventas_costo += venta; R.costo += costo; dd.ganancia += g; pp.ganancia += g; pp.con_costo++;
-      if(g < 0 && perdidas.length < 15) perdidas.push({ id: p.id, producto: nombre, usuario: p.username, venta, ganancia: Math.round(g * 100) / 100, fecha: p.created_at });
+    if(!primero || dia < primero) primero = dia;
+    const c = gnCosto(p.producto, venta, ctx), k = porMes ? dia.slice(0, 7) : dia;
+    const nombre = String(p.producto || 'Otro').replace(/\s*\((?:AUTO|MANUAL|SALDO|[^)]*OS\d+|[^)]*VERIFICAR[^)]*)[^)]*\)/gi, '').replace(/\s*#\d+\s*$/, '').replace(/\s*x\d+\s*$/i, '').trim().slice(0, 60) || 'Otro';
+    const S = serie[k] || (serie[k] = { k, n: 0, venta: 0, costo: 0, ganancia: 0 }), C = cats[c.cat] || (cats[c.cat] = { cat: c.cat, nombre: GN_CATS[c.cat], n: 0, unidades: 0, venta: 0, costo: 0, ganancia: 0, con_costo: 0, fuentes: {} });
+    const P = prods[nombre] || (prods[nombre] = { nombre, cat: c.cat, n: 0, venta: 0, costo: 0, ganancia: 0, con_costo: 0 });
+    R.pedidos++; R.ventas += venta; S.n++; S.venta += venta; C.n++; C.unidades += c.u || 1; C.venta += venta; P.n++; P.venta += venta;
+    if(c.costo != null){
+      const g = venta - c.costo; R.costo += c.costo; R.ganancia += g; R.con_costo_n++; R.con_costo_venta += venta; R[c.fuente === 'proveedor' ? 'prov_n' : c.fuente === 'manual' ? 'manual_n' : 'margen_n']++;
+      S.costo += c.costo; S.ganancia += g; C.costo += c.costo; C.ganancia += g; C.con_costo++; C.fuentes[c.fuente] = (C.fuentes[c.fuente] || 0) + 1; P.costo += c.costo; P.ganancia += g; P.con_costo++;
+      if(g < 0 && perdidas.length < 20) perdidas.push({ id: p.id, producto: nombre, usuario: p.username, venta, costo: Math.round(c.costo * 100) / 100, ganancia: Math.round(g * 100) / 100, fecha: p.created_at });
     } else { R.sin_costo_n++; R.sin_costo_venta += venta; }
   }
-  const f2 = n => Math.round(n * 100) / 100, ganancia = R.ventas_costo - R.costo;
-  const por_dia = []; for(let i = d - 1; i >= 0; i--){ const k = diaMX(new Date(Date.now() - i * 86400000).toISOString()); const x = dias_[k] || { d: k, n: 0, venta: 0, ganancia: 0 }; por_dia.push({ d: k, n: x.n, venta: f2(x.venta), ganancia: f2(x.ganancia) }); }
-  const por_producto = Object.values(prods).sort((a, b) => b.venta - a.venta).slice(0, 12).map(x => ({ nombre: x.nombre, n: x.n, venta: f2(x.venta), ganancia: x.con_costo ? f2(x.ganancia) : null, con_costo: x.con_costo }));
-  return { ok: true, dias: d, tc: TC_GAN, truncado: r.json.length >= 5000,
-    resumen: { pedidos: R.pedidos, ventas: f2(R.ventas), ganancia: f2(ganancia), costo: f2(R.costo), margen: R.ventas_costo > 0 ? f2(ganancia / R.ventas_costo * 100) : null, ventas_con_costo: f2(R.ventas_costo), sin_costo_n: R.sin_costo_n, sin_costo_venta: f2(R.sin_costo_venta) },
-    por_dia, por_producto, perdidas };
+  const f2 = x => Math.round(x * 100) / 100;
+  // serie continua (días o meses) aunque no haya ventas
+  const L = [];
+  if(porMes){ const ini = (minDia || primero || hoy).slice(0, 7); let m = ini; for(let i = 0; i < 240 && m <= hoy.slice(0, 7); i++){ const x = serie[m] || { k: m, n: 0, venta: 0, costo: 0, ganancia: 0 }; L.push(x); const [y, mo] = m.split('-').map(Number); m = (mo === 12 ? y + 1 : y) + '-' + String(mo === 12 ? 1 : mo + 1).padStart(2, '0'); } }
+  else for(let d = minDia; d <= hoy; d = addDia(d, 1)) L.push(serie[d] || { k: d, n: 0, venta: 0, costo: 0, ganancia: 0 });
+  const v = { ok: true, periodo: per, desde: minDia || primero, hasta: hoy, agrupado: porMes ? 'mes' : 'dia', tc: f2(ctx.tc * 100) / 100, truncado: !!pr.trunc,
+    fuentes: { diamantes: ctx.diam_fuente, hexz: ctx.uni.caja || ctx.uni.fragmento || ctx.uni.pase ? 'Hexz (precio de hoy)' : null },
+    margenes: ctx.margenes,
+    resumen: { pedidos: R.pedidos, ventas: f2(R.ventas), costo: f2(R.costo), ganancia: f2(R.ganancia), margen: R.con_costo_venta > 0 ? f2(R.ganancia / R.con_costo_venta * 100) : null,
+      con_costo_n: R.con_costo_n, prov_n: R.prov_n, manual_n: R.manual_n, margen_n: R.margen_n, sin_costo_n: R.sin_costo_n, sin_costo_venta: f2(R.sin_costo_venta) },
+    serie: L.map(x => ({ k: x.k, n: x.n, venta: f2(x.venta), costo: f2(x.costo), ganancia: f2(x.ganancia) })),
+    por_categoria: Object.values(cats).sort((a, b) => b.venta - a.venta).map(x => ({ cat: x.cat, nombre: x.nombre, n: x.n, unidades: x.unidades, venta: f2(x.venta), costo: f2(x.costo), ganancia: x.con_costo ? f2(x.ganancia) : null, con_costo: x.con_costo, fuentes: x.fuentes })),
+    por_producto: Object.values(prods).sort((a, b) => b.venta - a.venta).slice(0, 40).map(x => ({ nombre: x.nombre, cat: x.cat, n: x.n, venta: f2(x.venta), costo: x.con_costo ? f2(x.costo) : null, ganancia: x.con_costo ? f2(x.ganancia) : null, con_costo: x.con_costo })),
+    perdidas, cats: GN_CATS };
+  (global.__gncache || (global.__gncache = {}))[per] = { t: Date.now(), v };
+  return v;
 }
 
 
@@ -529,7 +608,7 @@ async function cvCrear(owner, b, admin){
 // ═════════════ RESUMEN DE GANANCIAS POR TELEGRAM (todos los días a las 12:00 am, hora de México) ═════════════
 // Lo dispara un cron externo con GET /api/comprar?resumen_cron=LLAVE (RESUMEN_CRON_KEY, o ESTADO_CRON_KEY si no pones esa). Manda UN mensaje, solo con ganancias:
 //   ganancia del día que acaba de cerrar, de la semana (lun–dom) y del mes en curso; y cuando cierra la semana / el mes / el año, el total final.
-// La ganancia se calcula igual que en el panel de admin (pedidos completados; solo cuentan los productos con costo conocido).
+// La ganancia se calcula igual que en el panel de admin (pedidos completados; venta − costo del proveedor de cada producto).
 const addDia = (s, n) => new Date(Date.parse(s + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const diaSemana = s => new Date(s + 'T12:00:00Z').getUTCDay();   // 0 = domingo
 const lunesDe = s => addDia(s, -((diaSemana(s) + 6) % 7));
@@ -539,7 +618,7 @@ const NOMBRE_MES = s => new Date(s + 'T12:00:00Z').toLocaleDateString('es-MX', {
 // Ganancia por día (hora de México) entre dos días "YYYY-MM-DD" incluidos
 async function gananciaPorDia(desde, hasta){
   const gte = encodeURIComponent(new Date(Date.parse(addDia(desde, -1) + 'T00:00:00Z')).toISOString()), lt = encodeURIComponent(new Date(Date.parse(addDia(hasta, 2) + 'T00:00:00Z')).toISOString());
-  const out = {}; let leidos = 0;
+  const out = {}; let leidos = 0; const ctx = await gnContexto();
   for(let off = 0; off < 100000; off += 1000){
     const r = await rest('pedidos?estado=eq.completado&created_at=gte.' + gte + '&created_at=lt.' + lt + '&select=producto,precio,created_at&order=created_at.asc&limit=1000&offset=' + off);
     if(r.status >= 400 || !Array.isArray(r.json)) return { ok: false };
@@ -547,8 +626,8 @@ async function gananciaPorDia(desde, hasta){
       const dia = diaMX(p.created_at); if(dia < desde || dia > hasta) continue;
       const venta = Number(p.precio) || 0; if(!(venta > 0)) continue;
       const x = out[dia] || (out[dia] = { g: 0, n: 0, sin: 0 }); x.n++;
-      const usd = COSTO_DIAM_USD[diamantesDe(p.producto)];
-      if(usd) x.g += venta - usd * TC_GAN; else x.sin++;
+      const c = gnCosto(p.producto, venta, ctx);
+      if(c.costo != null) x.g += venta - c.costo; else x.sin++;
     }
     leidos += r.json.length; if(r.json.length < 1000) break;
   }
@@ -709,7 +788,13 @@ module.exports = async function handler(req, res){
         return enviar(res, { ok: true });
       }
       if(a === 'admin_cuenta_crear') return enviar(res, await cvCrear({ id: 'admin', username: adm }, b, true));
-      if(a === 'admin_ganancias') return enviar(res, await calcularGanancias(Number(b.dias) || 7));
+      if(a === 'admin_ganancias') return enviar(res, await calcularGanancias(b.periodo || Number(b.dias) || 7));
+      if(a === 'admin_ganancia_margenes'){
+        const m = {}; for(const k of Object.keys(GN_CATS)){ const v = b.margenes && b.margenes[k]; if(v === '' || v === null || v === undefined) continue; const n = Number(v); if(!(n > 0 && n < 100)) return enviar(res, { ok: false, code: 'solicitud', message: 'El % de ' + GN_CATS[k] + ' debe estar entre 0 y 100' }); m[k] = Math.round(n * 100) / 100; }
+        const w = await rest('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J([{ clave: 'ganancia_margenes', valor: JSON.stringify(m) }]) });
+        if(w.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'No se pudo guardar (tabla estado_config)' });
+        delete global.__gnctx; delete global.__gncache; return enviar(res, { ok: true, margenes: m });
+      }
       if(a === 'admin_estado'){
         if(limite('es|' + adm, 60, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiadas consultas, espera un momento' }, 429);
         const out = await E.estado({ rest, db }, { forzar: b.forzar === true });
@@ -779,6 +864,7 @@ module.exports = async function handler(req, res){
         const rm = await rest('estado_config?clave=eq.costos_manuales&select=valor&limit=1'); let m = {}; try{ const x = Array.isArray(rm.json) && rm.json[0] ? rm.json[0].valor : null; m = x ? (typeof x === 'string' ? JSON.parse(x) : x) : {}; }catch(e){ m = {}; }
         if(v === null) delete m[k]; else m[k] = Math.round(v * 10000) / 10000;
         const w = await rest('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J([{ clave: 'costos_manuales', valor: JSON.stringify(m) }]) });
+        delete global.__gnctx; delete global.__gncache;
         return enviar(res, w.status >= 400 ? { ok: false, code: 'db', message: 'No se pudo guardar (tabla estado_config)' } : { ok: true, manual: m });
       }
       if(a === 'admin_pedidos'){
