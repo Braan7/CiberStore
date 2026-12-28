@@ -180,7 +180,7 @@ var LIKES = [
 var SERVICES = [
   // ── Videojuegos ──
   { nombre:'Free Fire', categoria:'videojuegos', descripcion:'Diamantes, pases y mas', tipoRecarga:'Diamantes', icono:'\uD83D\uDD25', imagen:'img/freefire-hero.png', estado:'disponible', ruta:'freefire' },
-  { nombre:'Craftland', categoria:'videojuegos', descripcion:'Nick color &middot; entrega en 2 a 3 dias', tipoRecarga:'Nick', icono:'\uD83C\uDFA8', imagen:'', estado:'disponible', ruta:'craftland' },
+  { nombre:'Craftland', categoria:'videojuegos', descripcion:'Nick Verde &middot; entrega autom&aacute;tica', tipoRecarga:'Nick', icono:'\uD83C\uDFA8', imagen:'', estado:'disponible', ruta:'craftland' },
   { nombre:'PUBG', categoria:'videojuegos', descripcion:'Monedas G para PC (Steam) &middot; Mobile en construccion', tipoRecarga:'Monedas', icono:'\uD83E\uDE96', imagen:'img/pubg-hero.png', estado:'disponible', ruta:'pubg' },
   { nombre:'COD Mobile', categoria:'videojuegos', descripcion:'CP y paquetes de batalla', tipoRecarga:'CP', icono:'\u2694\uFE0F', imagen:'img/codm.jpg', estado:'buscando_proveedor', ruta:null },
   { nombre:'Roblox', categoria:'videojuegos', descripcion:'Robux y contenido digital', tipoRecarga:'Robux', icono:'\uD83D\uDFE9', imagen:'img/roblox.jpg', estado:'proximamente', ruta:null },
@@ -20844,7 +20844,7 @@ function uxEstadoCargar(){
     else T.push(['pases regalos pase booyah', '🎟️', 'Pases Booyah', 'Entrega automática por regalo dentro del juego.', 'ok', 'EN STOCK', 'PASES', 'Disponible para pedidos' + (pms ? ' · ' + pms : '')]);
     if(k && k.ok){
       if(k.likes && k.likes.ok) T.push(['likes free fire', '👍', 'Likes', 'Likes para tu perfil de Free Fire.', k.likes.disponible === false ? 'out' : 'ok', k.likes.disponible === false ? 'AGOTADO' : 'EN STOCK', 'LIKES', k.likes.disponible === false ? 'En espera de reposición' : 'Disponible para pedidos']);
-      if(k.craftland && k.craftland.ok) T.push(['nick color craftland', '🎨', 'Nick color', 'Nick de color para tu cuenta (Craftland).', k.craftland.disponible === false ? 'out' : 'ok', k.craftland.disponible === false ? 'AGOTADO' : 'EN STOCK', 'CRAFTLAND', k.craftland.disponible === false ? 'En espera de reposición' : 'Disponible para pedidos']);
+      if(k.craftland && k.craftland.ok) T.push(['nick verde craftland', '🎨', 'Nick Verde', 'Nick Verde para tu perfil (Craftland).', k.craftland.disponible === false ? 'out' : 'ok', k.craftland.disponible === false ? 'AGOTADO' : 'EN STOCK', 'CRAFTLAND', k.craftland.disponible === false ? 'En espera de reposición' : 'Disponible para pedidos']);
     }
     var nOk = T.filter(function(t){ return t[4] === 'ok'; }).length, nOut = T.filter(function(t){ return t[4] === 'out'; }).length, nWa = T.filter(function(t){ return t[4] === 'wait'; }).length;
     var malo = nOut || nWa || (j.proveedor && j.proveedor !== 'ok');
@@ -21792,13 +21792,13 @@ function clConsultar(){
   if(typeof authSession === 'undefined' || !authSession){ if(typeof showToast === 'function') showToast('Inicia sesión para continuar'); if(typeof showAuthModal === 'function') setTimeout(showAuthModal, 500); return; }
   var id = ((document.getElementById('cl-id') || {}).value || '').replace(/\D/g, '');
   var res = document.getElementById('cl-res'), btn = document.getElementById('cl-btn');
-  if(!/^\d{5,15}$/.test(id)){ res.innerHTML = '<div class="d50-msg ko">Escribe un ID de Craftland válido (solo números, de 5 a 15 dígitos).</div>'; return; }
+  if(!/^\d{6,15}$/.test(id)){ res.innerHTML = '<div class="d50-msg ko">Escribe un ID de Free Fire válido (solo números, de 6 a 15 dígitos).</div>'; return; }
   if(CL.busy) return; CL.busy = true; if(btn){ btn.disabled = true; btn.innerHTML = '<span class="rc-spin"></span> Consultando…'; }
   res.innerHTML = '<div class="d50-msg">Consultando tu perfil…</div>';
   ckApi('cl_check', { ff_id: id }, true).then(function(j){
     CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; }
     if(!j || !j.ok){ res.innerHTML = '<div class="d50-msg ko">' + clEsc((j && j.message) || 'No se pudo consultar. Intenta de nuevo.') + '</div>'; return; }
-    CL.id = j.ff_id; CL.nick = j.nick || ''; CL.seg = j.seguidores; CL.precio = Number(j.precio) || 220; CL.disp = !!j.disponible; CL.motivo = j.motivo || '';
+    CL.id = j.ff_id; CL.nick = j.nick || ''; CL.seg = j.seguidores; CL.meta = j.meta; CL.faltan = j.faltan; CL.precio = Number(j.precio) || 220; CL.disp = !!j.disponible; CL.motivo = j.motivo || '';
     try{ if(typeof ckSyncSaldo === 'function') ckSyncSaldo(j.saldo); }catch(e){}
     clPintar();
   }).catch(function(){ CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; } res.innerHTML = '<div class="d50-msg ko">Sin conexión. Intenta de nuevo.</div>'; });
@@ -21806,17 +21806,17 @@ function clConsultar(){
 function clPintar(){
   var res = document.getElementById('cl-res'); if(!res) return;
   res.innerHTML = '<div class="d50-who"><span>👤</span><div><b>' + clEsc(CL.nick || 'Perfil encontrado') + '</b><small>ID ' + clEsc(CL.id) + (CL.seg != null ? ' · ' + clN(CL.seg) + ' seguidores' : '') + '</small></div></div>'
-    + '<div class="cl-box"><b style="color:#fff">Nick color · Craftland</b><div class="cl-pr"><span>Precio</span><b>' + clM(CL.precio) + '</b></div>'
-    + (CL.disp ? '<div class="sv-note" style="margin-bottom:.8rem"><span class="ic">⏳</span><div>La entrega tarda <b>de 2 a 3 días</b>.</div></div><button type="button" class="d50-go" onclick="clComprar()">Comprar con saldo</button>' : '<div class="cl-no">' + clEsc(CL.motivo || 'Sin stock por ahora.') + ' No se te cobra nada.</div><button type="button" class="d50-go" disabled>No disponible</button>') + '</div>';
+    + '<div class="cl-box"><b style="color:#fff">Nick Verde · Craftland</b>' + (CL.faltan != null ? '<div class="cl-pr"><span>Seguidores que te enviamos</span><b>' + clN(CL.faltan) + '</b></div>' + (CL.meta ? '<div class="cl-pr"><span>Meta</span><b>' + clN(CL.meta) + '</b></div>' : '') : '') + '<div class="cl-pr"><span>Precio</span><b>' + clM(CL.precio) + '</b></div>'
+    + (CL.disp ? '<div class="sv-note" style="margin-bottom:.8rem"><span class="ic">⏳</span><div>Los seguidores llegan <b>poco a poco</b>; el tiempo depende de cuántos falten. Sigue el avance en Mis compras.</div></div><button type="button" class="d50-go" onclick="clComprar()">Comprar con saldo</button>' : '<div class="cl-no">' + clEsc(CL.motivo || 'Sin stock por ahora.') + ' No se te cobra nada.</div><button type="button" class="d50-go" disabled>No disponible</button>') + '</div>';
 }
 function clSheet(h){ var o = document.getElementById('cl-ov'); if(!o) return; if(o.parentNode !== document.body) document.body.appendChild(o); o.innerHTML = '<div class="d50-sheet">' + h + '</div>'; o.classList.add('on'); }
 function clCerrar(){ var o = document.getElementById('cl-ov'); if(o){ o.classList.remove('on'); o.innerHTML = ''; } CL.vivo = false; }
 function clComprar(){
   var saldo = (authSession && Number(authSession.saldo)) || 0, falta = saldo < CL.precio;
   clSheet('<h3>Confirmar compra<button type="button" onclick="clCerrar()" aria-label="Cerrar">✕</button></h3>'
-    + '<div class="d50-sum"><div class="d50-big">Nick color</div><div class="d50-bs" style="color:#d8a8ff">Craftland</div></div>'
-    + '<dl class="d50-dl"><dt>ID de Craftland</dt><dd>' + clEsc(CL.id) + '</dd>' + (CL.nick ? '<dt>Jugador</dt><dd>' + clEsc(CL.nick) + '</dd>' : '') + '<dt>Paquete</dt><dd>Nivel 6 · +60,150 seguidores</dd><dt>Precio</dt><dd>' + clM(CL.precio) + '</dd><dt>Tu saldo</dt><dd>' + clM(saldo) + '</dd></dl>'
-    + '<div class="d50-note">⏳ <b>Entrega de 2 a 3 días.</b> Revisa bien tu ID: el pedido se hace <b>a ese perfil</b>. Si el proveedor no lo puede completar, se te devuelve el saldo automáticamente.</div>'
+    + '<div class="d50-sum"><div class="d50-big">Nick Verde</div><div class="d50-bs" style="color:#d8a8ff">Craftland</div></div>'
+    + '<dl class="d50-dl"><dt>ID de Free Fire</dt><dd>' + clEsc(CL.id) + '</dd>' + (CL.nick ? '<dt>Jugador</dt><dd>' + clEsc(CL.nick) + '</dd>' : '') + '<dt>Paquete</dt><dd>Nick Verde' + (CL.faltan != null ? ' · +' + clN(CL.faltan) + ' seguidores' : '') + '</dd><dt>Precio</dt><dd>' + clM(CL.precio) + '</dd><dt>Tu saldo</dt><dd>' + clM(saldo) + '</dd></dl>'
+    + '<div class="d50-note">⏳ <b>Los seguidores llegan poco a poco.</b> Revisa bien tu ID: el pedido se hace <b>a ese perfil</b>. Si el proveedor no lo puede completar, se te devuelve el saldo automáticamente.</div>'
     + '<div id="cl-err"></div>'
     + (falta ? '<button type="button" class="d50-go" onclick="clCerrar();goPage(\'saldo\')">Recargar saldo</button>' : '<button type="button" class="d50-go" id="cl-ok" onclick="clPagar()">Pagar ' + clM(CL.precio) + '</button>'));
 }
@@ -21865,7 +21865,7 @@ function clSeguimiento(o){
   var t = { recibido:['Pedido recibido…','' ], preparando:['Preparando tu pedido…',''], en_proceso:['En proceso: el proveedor lo está enviando…',''], entregado:['¡Entregado! Revisa tu perfil en Craftland.','ok'], reembolsado:['No se pudo completar: se devolvió tu saldo.','ko'], verificar:['En verificación con el equipo. Si no llega, se te reembolsa.',''], error:['Hubo un problema. Revisa Mis compras.','ko'] }[f] || ['Procesando…',''];
   var fin = /entregado|reembolsado|verificar|error/.test(f);
   clSheet('<div class="d50-okk"><div class="d50-chk">' + (f === 'entregado' ? '✓' : f === 'reembolsado' ? '↩' : '⏳') + '</div><h3 style="justify-content:center">' + (f === 'entregado' ? '¡Listo!' : f === 'reembolsado' ? 'Pedido devuelto' : '¡Pedido recibido!') + '</h3>'
-    + '<p>Nick color · ID <b>' + clEsc(CL.id) + '</b></p>'
+    + '<p>Nick Verde · ID <b>' + clEsc(CL.id) + '</b></p>'
     + '<div class="cl-est ' + t[1] + '"><i></i><span>' + t[0] + '</span></div>'
     + '<p class="d50-sub">Saldo: <b>' + clM(typeof ckSaldoAct === 'function' ? ckSaldoAct() : CL.saldoFin) + '</b>. ' + (fin ? '' : 'Puedes cerrar esta ventana; el avance sigue en Mis compras.') + '</p>'
     + '<button type="button" class="d50-go" onclick="clCerrar();goPage(\'miscompras\')">Ver en Mis compras</button><button type="button" class="d50-ghost" onclick="clCerrar()">Cerrar</button></div>');
@@ -22015,7 +22015,7 @@ function svPintar(){
   if(d.precio_craftland){ try{ CL.precio = Number(d.precio_craftland); svPrecioCL(); }catch(e){} }
   var dt = d.detalle, ah = document.getElementById('lk-adm'), ac = document.getElementById('cl-adm');
   if(ah){ if(dt){ ah.style.display = ''; ah.textContent = '👁 Solo admin · créditos del proveedor de likes: ' + (dt.likes && dt.likes.ok ? svN(dt.likes.restantes) : 'sin datos'); } else ah.style.display = 'none'; }
-  if(ac){ if(dt){ var k = dt.craftland || {}; ac.style.display = ''; ac.textContent = '👁 Solo admin · saldo del proveedor: ' + (k.saldo_cents != null ? '$' + (k.saldo_cents / 100).toFixed(2) : 'sin datos') + ' · paquete: ' + (k.precio_cents != null ? '$' + (k.precio_cents / 100).toFixed(2) : '—') + ' · servidor: ' + (k.servidor === true ? 'con stock' : k.servidor === false ? 'sin stock' : 'sin dato'); } else ac.style.display = 'none'; }
+  if(ac){ if(dt){ var k = dt.craftland || {}; ac.style.display = ''; ac.textContent = '👁 Solo admin · saldo del proveedor: ' + (k.saldo_cents != null ? 'R$ ' + (k.saldo_cents / 100).toFixed(2) : 'sin datos') + ' · costo por pedido: ' + (k.precio_cents != null ? 'R$ ' + (k.precio_cents / 100).toFixed(2) : '—') + (k.venta_cents != null ? ' · tu precio en su perfil: R$ ' + (k.venta_cents / 100).toFixed(2) : '') + ' · servidor: ' + (k.servidor === true ? 'con stock' : k.servidor === false ? 'sin stock' : 'sin dato'); } else ac.style.display = 'none'; }
 }
 function svPrecioCL(){ var e = document.getElementById('cl-precio'); if(e && typeof fmt === 'function') e.textContent = fmt(CL.precio); }
 function svRefrescar(){
@@ -22818,7 +22818,7 @@ var CS_PAUSA_NOM = { pase:'Los Pases Booyah', caja:'Las Cajas de Fragmentos', fr
       var wa = (typeof WA !== 'undefined' && WA) ? WA : '573158844459';
       window.open('https://wa.me/' + String(wa).replace(/\D/g, '') + '?text=' + encodeURIComponent('Hola, quiero ser inversionista en CiberStore'), '_blank', 'noopener');
     });
-    titular('ni-craftland', 'Craftland', 'Nick color'); titular('ni-likes', 'Likes', 'Likes para tu cuenta'); titular('ni-likescred', 'Likes 2K · Créditos', 'Compra y usa tus créditos');
+    titular('ni-craftland', 'Craftland', 'Nick Verde'); titular('ni-likes', 'Likes', 'Likes para tu cuenta'); titular('ni-likescred', 'Likes 2K · Créditos', 'Compra y usa tus créditos');
     titular('ni-perfil', 'Mi perfil', 'Datos y nivel Prime'); titular('ni-saldo', 'Recargar saldo', 'Agrega saldo'); titular('ni-miscompras', 'Mis compras', 'Pedidos y seguimiento'); titular('ni-referidos', 'Programa de referidos', 'Gana invitando');
     titular('ni-api', 'API de revendedores', 'Vende con tu llave'); titular('ni-dist', 'Ser distribuidor', 'Compra más barato para revender');
     titular('ni-estado', 'Estado del servidor', 'Todo en tiempo real'); titular('ni-faq', 'FAQ y ayuda', 'Preguntas frecuentes');
@@ -23062,7 +23062,7 @@ var CS_PAUSA_NOM = { pase:'Los Pases Booyah', caja:'Las Cajas de Fragmentos', fr
   var OPC = [
     ['diamantes', '\uD83D\uDC8E', 'Diamantes', 'Recarga directa a tu ID'],
     ['regalos', '\uD83C\uDF81', 'Regalos por correo', 'Pases, cajas, fragmentos, tarjetas y niveles'],
-    ['craftland', '\uD83C\uDFA8', 'Craftland', 'Nick color'],
+    ['craftland', '\uD83C\uDFA8', 'Craftland', 'Nick Verde'],
     ['likes2k', '\uD83D\uDC4D', 'Likes', 'Likes para tu cuenta'],
     ['likescred', '\u2764\uFE0F', 'Likes 2K \u00B7 Cr\u00E9ditos', 'Compra y usa tus cr\u00E9ditos']
   ];
@@ -23084,7 +23084,7 @@ var CS_PAUSA_NOM = { pase:'Los Pases Booyah', caja:'Las Cajas de Fragmentos', fr
     var T = [
       ['diamantes', 'DIAMANTES', "background-image:url('img/diamantes-ilimitados.png')", 'Diamantes', 'Entrega automática'],
       ['regalos', 'REGALOS', 'background:linear-gradient(135deg,#0a4fa8,#1b87f5)', 'Regalos por correo', 'Pase, cajas, fragmentos, tarjetas y niveles'],
-      ['craftland', 'CRAFTLAND', "background-image:url('img/craftland.jpg');background-color:#1b2a52", 'Craftland', 'Nick color'],
+      ['craftland', 'CRAFTLAND', "background-image:url('img/craftland.jpg');background-color:#1b2a52", 'Craftland', 'Nick Verde'],
       ['likes2k', 'LIKES', 'background:linear-gradient(135deg,#0f7a3d,#22c55e)', 'Likes', 'Likes para tu cuenta'],
       ['likescred', 'CRÉDITOS', 'background:linear-gradient(135deg,#a3135f,#ff4da6)', 'Likes 2K · Créditos', 'Compra y usa tus créditos']
     ];
@@ -24887,7 +24887,7 @@ var AMO = { m:null, msg:'' };
 var AMO_LISTA = [
   ['catalogo', 'Catálogo de juegos', 'Página "Catálogo" del menú y la sección "Explora por juego" del inicio'],
   ['roblox', 'Roblox (en construcción)', 'Tarjeta de Roblox dentro del catálogo'],
-  ['craftland', 'Craftland', 'Nick color de Craftland (menú, Free Fire e inicio)'],
+  ['craftland', 'Craftland', 'Nick Verde de Craftland (menú, Free Fire e inicio)'],
   ['likes', 'Likes', 'Likes para la cuenta del jugador'],
   ['likescred', 'Likes 2K · Créditos', 'Compra y uso de créditos de likes'],
   ['rank_productos', 'Rankings por producto', 'Rankings de pases, fragmentos y cajas (el de diamantes siempre se ve)'],
