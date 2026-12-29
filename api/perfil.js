@@ -160,7 +160,7 @@ async function correoOcupado(email, uid){
   return Array.isArray(r.json) && r.json.length > 0;
 }
 // ── correos de compra entregada ──
-const COMPRAS_DIA = () => nEnv('EMAIL_COMPRAS_DIA', 100);
+const COMPRAS_DIA = () => nEnv('EMAIL_COMPRAS_DIA', 260);
 const HOLGURA_VERIF = () => nEnv('EMAIL_HOLGURA_VERIFICAR', 150);       // siempre deja este cupo libre para códigos
 function inicioDiaMX(){ const d = new Date(Date.now() - 6 * 3600000); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 6)).toISOString(); }
 function idMasc(id){ id = String(id || ''); return id.length > 5 ? id.slice(0, 3) + '••••' + id.slice(-2) : id; }
@@ -263,6 +263,44 @@ const ruletaPublica = () => ({ minimo: RULETA.minimo(), dias: RULETA.dias(), has
   premios: RULETA.premios.map(x => ({ k: x.k, nombre: x.nombre, pct: x.pct, tope: x.tope, prob: x.peso })), casillas: RULETA.casillas });
 
 // correo verificado de una cuenta (tabla privada correos_cuenta)
+// ════════════ CORREO DE COMPRA EN TIEMPO REAL ════════════
+// Barre los pedidos ENTREGADOS sin correo de los últimos 3 días (de todos los clientes, o de uno) y manda el comprobante.
+// Lo llama el servidor justo después de entregar una compra (api/comprar.js) y también cualquier visita a la tienda,
+// así el correo ya no depende de que el comprador deje la página abierta. Cada pedido se "aparta" antes de enviar: nunca se manda doble.
+async function barrerCompras(o){
+  o = o || {};
+  if(/^(0|no|off|false)$/i.test(String(process.env.EMAIL_COMPRAS || '').trim()) || !CORREO.listo()) return { enviados: 0 };
+  if(!o.username){ if(global.__acpT && Date.now() - global.__acpT < 15000) return { enviados: 0, espera: true }; global.__acpT = Date.now(); }
+  const desde = new Date(Date.now() - 3 * 86400000).toISOString();
+  const rp = await rest('pedidos?estado=eq.completado&correo_enviado=is.null&created_at=gte.' + desde + (o.username ? '&username=eq.' + encodeURIComponent(o.username) : '') + '&select=id,username&order=id.asc&limit=80');
+  if(rp.status >= 400 || !Array.isArray(rp.json) || !rp.json.length) return { enviados: 0 };
+  const porUsuario = {}; rp.json.forEach(x => { if(x.username) (porUsuario[x.username] = porUsuario[x.username] || []).push(Number(x.id)); });
+  let enviados = 0; const fin = Date.now() + (o.ms || 7000);
+  for(const user of Object.keys(porUsuario).slice(0, o.username ? 1 : 12)){
+    if(Date.now() > fin) break;
+    const hoy = await enviadosHoy();
+    if(hoy == null || hoy >= LIM_DIA() - RESERVA() - HOLGURA_VERIF()) break;
+    const rc = await rest('codigos_correo?tipo=eq.compra&enviado=eq.true&created_at=gte.' + inicioDiaMX() + '&select=id&limit=1000');
+    if(rc.status >= 400 || (Array.isArray(rc.json) && rc.json.length >= COMPRAS_DIA())) break;
+    const ids = porUsuario[user].filter(n => n > 0).join(',');
+    let uid = o.username === user ? o.uid : null;
+    if(!uid){ const pr = await rest('profiles?username=eq.' + encodeURIComponent(user) + '&select=id&limit=1'); uid = Array.isArray(pr.json) && pr.json[0] ? pr.json[0].id : null; }
+    const email = uid ? await correoDe(uid) : null;
+    if(!email || email.error){
+      // sin correo verificado: se marcan para no revisarlos en cada barrido (si después verifica su correo, los siguientes sí le llegan)
+      if(!email) await rest('pedidos?id=in.(' + ids + ')&correo_enviado=is.null', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ correo_enviado: false }) });
+      continue;
+    }
+    const ap = await rest('pedidos?id=in.(' + ids + ')&correo_enviado=is.null&select=id,producto,cantidad,ff_id,created_at', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: J({ correo_enviado: true }) });
+    const peds = Array.isArray(ap.json) ? ap.json : [];
+    if(!peds.length) continue;
+    try{ const t = plantillaCompra(user, peds); await CORREO.enviar({ para: email, asunto: t.asunto, texto: t.texto, html: t.html }); }
+    catch(e){ await rest('pedidos?id=in.(' + peds.map(x => x.id).join(',') + ')', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ correo_enviado: null }) }); continue; }
+    await rest('codigos_correo', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: J({ user_id: String(uid), username: user, email, tipo: 'compra', code_hash: '-', expira: new Date().toISOString(), usado: true, enviado: true, ip: o.ip || 'auto' }) });
+    enviados += peds.length;
+  }
+  return { enviados };
+}
 async function correoDe(uid){
   const r = await rest('correos_cuenta?user_id=eq.' + encodeURIComponent(uid) + '&select=email&limit=1');
   if(r.status >= 400) return { error: true };
@@ -490,31 +528,10 @@ module.exports = async function handler(req, res){
       return enviar(res, Object.assign({ ok: true, segmento: seg, premio: { k: pr.k, nombre: pr.nombre, pct: pr.pct, tope: pr.tope }, cobrados }, rs || {}));
     }
     if(a === 'aviso_compras'){
-      if(limite('ac|' + uid, 4, 60000)) return enviar(res, { ok: true, enviados: 0 });
-      if(/^(0|no|off|false)$/i.test(String(process.env.EMAIL_COMPRAS || '').trim()) || !CORREO.listo()) return enviar(res, { ok: true, enviados: 0 });
-      const email = await correoDe(uid);
-      if(!email || email.error) return enviar(res, { ok: true, enviados: 0 });
-      const desde = new Date(Date.now() - 3 * 86400000).toISOString();
-      const rp = await rest('pedidos?username=eq.' + encodeURIComponent(p.username) + '&estado=eq.completado&correo_enviado=is.null&created_at=gte.' + desde + '&select=id&order=id.asc&limit=20');
-      if(rp.status >= 400 || !Array.isArray(rp.json) || !rp.json.length) return enviar(res, { ok: true, enviados: 0 });
-      const hoy = await enviadosHoy();
-      if(hoy == null || hoy >= LIM_DIA() - RESERVA() - HOLGURA_VERIF()) return enviar(res, { ok: true, enviados: 0, cupo: false });
-      const rc = await rest('codigos_correo?tipo=eq.compra&enviado=eq.true&created_at=gte.' + inicioDiaMX() + '&select=id&limit=1000');
-      if(rc.status >= 400 || (Array.isArray(rc.json) && rc.json.length >= COMPRAS_DIA())) return enviar(res, { ok: true, enviados: 0, cupo: false });
-      // se "apartan" los pedidos antes de enviar: si llegan 2 avisos a la vez, solo uno manda el correo
-      const ids = rp.json.map(x => Number(x.id)).filter(n => n > 0).join(',');
-      const ap = await rest('pedidos?id=in.(' + ids + ')&correo_enviado=is.null&select=id,producto,cantidad,ff_id,created_at', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: J({ correo_enviado: true }) });
-      const peds = Array.isArray(ap.json) ? ap.json : [];
-      if(!peds.length) return enviar(res, { ok: true, enviados: 0 });
-      try{
-        const t = plantillaCompra(p.username, peds);
-        await CORREO.enviar({ para: email, asunto: t.asunto, texto: t.texto, html: t.html });
-      }catch(e){
-        await rest('pedidos?id=in.(' + peds.map(x => x.id).join(',') + ')', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ correo_enviado: null }) });
-        return enviar(res, { ok: true, enviados: 0 });
-      }
-      await rest('codigos_correo', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: J({ user_id: String(uid), username: p.username, email, tipo: 'compra', code_hash: '-', expira: new Date().toISOString(), usado: true, enviado: true, ip }) });
-      return enviar(res, { ok: true, enviados: peds.length });
+      if(limite('ac|' + uid, 6, 60000)) return enviar(res, { ok: true, enviados: 0 });
+      const mio = await barrerCompras({ username: p.username, uid, ip, ms: 6000 }).catch(() => ({ enviados: 0 }));
+      await barrerCompras({ ip, ms: 4000 }).catch(() => {});   // de paso, los de otros clientes que ya cerraron la página
+      return enviar(res, { ok: true, enviados: mio.enviados || 0 });
     }
     if(a === 'email_ligar'){
       const email = leerReg(b.token);
@@ -693,3 +710,4 @@ module.exports = async function handler(req, res){
     return enviar(res, { ok: false, code: 'accion', message: 'Acción no permitida' }, 400);
   }catch(e){ return enviar(res, { ok: false, code: 'error', message: 'Error del servidor' }); }
 };
+module.exports.barrerCompras = barrerCompras;

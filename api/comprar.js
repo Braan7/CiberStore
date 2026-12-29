@@ -727,6 +727,15 @@ module.exports = async function handler(req, res){
       }
       return enviar(res, { ok: true, compras: global.__viv.l });
     }
+    // ───────── Seguimiento de Craftland en tiempo real (público, con el código del pedido; nunca muestra al proveedor) ─────────
+    if(a === 'cl_seguir'){
+      if(limite('sg|' + ip, 40, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera unos segundos.' }, 429);
+      const code = String(b.code || '').replace(/^CL-/i, '').slice(0, 60), c = (global.__sgc || (global.__sgc = new Map())), x = c.get(code);
+      if(x && Date.now() - x.t < 8000) return enviar(res, x.v);
+      const v = await CRAFT.seguir(code).catch(() => ({ ok: false, code: 'proveedor', message: 'No se pudo consultar. Intenta en un momento.' }));
+      if(v.ok || v.code === 'no_existe'){ if(c.size > 500) c.clear(); c.set(code, { t: Date.now(), v }); }
+      return enviar(res, v);
+    }
     if(a === 'stock_servicios' || a === 'admin_stock'){
       const adm = a === 'admin_stock';
       if(adm && !S.verificar(b.token)) return enviar(res, { ok: false, code: 'sesion_invalida', message: 'Tu sesión del panel venció. Entra de nuevo.' }, 401);
@@ -1656,3 +1665,24 @@ module.exports = async function handler(req, res){
 };
 
 module.exports.resumenGanancias = resumenGanancias;
+
+// ── Correo de compra en tiempo real: justo después de pagar, entregar o refrescar una orden, se mandan los comprobantes
+//    de lo que ya quedó ENTREGADO (antes de responder, máximo ~5 s; si tarda más, lo termina el siguiente barrido). ──
+const _handlerCompras = module.exports, _resumenG = module.exports.resumenGanancias;
+const AVISAR = new Set(['pagar', 'hz_pagar', 'entregar', 'refrescar', 'mis_ordenes']);
+let PERFIL = null; try{ PERFIL = require('./perfil.js'); }catch(e){ PERFIL = null; }
+module.exports = async function(req, res){
+  const a = req && req.body && typeof req.body === 'object' ? String(req.body.action || '') : '';
+  if(!AVISAR.has(a) || !PERFIL || typeof PERFIL.barrerCompras !== 'function') return _handlerCompras(req, res);
+  const end = res.end.bind(res); let pend = null;
+  res.end = function(){ pend = arguments; return res; };
+  try{ await _handlerCompras(req, res); }
+  finally{
+    res.end = end;
+    if(pend){
+      try{ const ok = res.statusCode < 400 && /"ok":true/.test(String(pend[0] || '')); if(ok) await Promise.race([PERFIL.barrerCompras({ ms: 4500 }), new Promise(r => setTimeout(r, 5000))]); }catch(e){}
+      end.apply(res, pend);
+    }
+  }
+};
+module.exports.resumenGanancias = _resumenG;

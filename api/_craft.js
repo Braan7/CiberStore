@@ -107,6 +107,23 @@ async function estado(code){
   return { success: true, status: p.estado, reference: code, estado_proveedor: p.texto || p.crudo, progreso: p.total ? { hecho: p.hecho, total: p.total, pct: p.pct } : null };
 }
 
+// Seguimiento público con la marca de la tienda (sin datos ni enlaces del proveedor)
+const TXT_ES = { criando: 'Creando tu pedido', fila: 'En fila de envío', processando: 'Enviando seguidores', concluido: 'Completado', falhou: 'No se pudo completar', analise: 'En revisión' };
+async function seguir(code){
+  code = String(code || '').replace(/^CL-/i, '');
+  if(!/^[A-Za-z0-9_-]{4,48}$/.test(code)) return { ok: false, code: 'codigo', message: 'Código de seguimiento inválido.' };
+  if(!KEY()) return { ok: false, code: 'sin_configurar', message: 'Seguimiento no disponible por ahora.' };
+  let r; try{ r = await http('/api/v1/order/' + encodeURIComponent(code), null, 9000); }catch(e){ return { ok: false, code: 'proveedor', message: 'No se pudo consultar. Intenta en un momento.' }; }
+  if(r.status === 404) return { ok: false, code: 'no_existe', message: 'No encontramos ese pedido.' };
+  if(r.status !== 200 || !r.json || !r.json.order) return { ok: false, code: 'proveedor', message: 'No se pudo consultar. Intenta en un momento.' };
+  const o = r.json.order, st = String(o.status || '').toLowerCase(), est = mapEstado(st), pid = String(o.player_id || '');
+  const n = v => isFinite(Number(v)) ? Number(v) : null;
+  return { ok: true, estado: est === 'COMPLETED' ? 'completado' : est === 'FAILED' ? 'fallido' : (st === 'analise' ? 'revision' : st === 'fila' || st === 'criando' ? 'fila' : 'enviando'),
+    texto: TXT_ES[st] || 'En proceso', nick: o.nick ? String(o.nick).slice(0, 40) : '', jugador: pid.length > 5 ? pid.slice(0, 3) + '••••' + pid.slice(-2) : pid,
+    hecho: n(o.done), total: n(o.total), faltan: n(o.left), pct: Math.max(0, Math.min(100, n(o.percent) || 0)),
+    creado: o.created ? Number(o.created) * 1000 : null, terminado: o.finished ? Number(o.finished) * 1000 : null };
+}
+
 // Para api/comprar.js (llamarProveedor): misma interfaz que api/recarga.js
 async function proxy(b){
   if(b.action === 'estado') return estado(String(b.order_id || '').replace(/^CL-/, ''));
@@ -122,4 +139,4 @@ async function stockInfo(){
   const unidades = b.costo > 0 && b.saldo != null ? Math.max(0, Math.floor(b.saldo / b.costo)) : null;
   return { ok: true, disponible: unidades !== 0 && b.venta > 0, unidades, servidor: null, saldo_cents: b.saldo, precio_cents: b.costo, venta_cents: b.venta, moneda: 'BRL', saldo_texto: b.texto };
 }
-module.exports = { stockInfo, jugador, disponible, comprar, estado, proxy, idOk };
+module.exports = { stockInfo, jugador, disponible, comprar, estado, proxy, idOk, seguir };
