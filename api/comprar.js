@@ -38,7 +38,13 @@ const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 const iguales = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const J = o => JSON.stringify(o);
 const cubos = new Map();
+// ── Cuenta admin de la tienda (sin límites, saldo ilimitado, sí sale en rankings). Varias separadas por coma en Vercel: TIENDA_ADMIN_USER ──
+const ADM_TIENDA = () => String(process.env.TIENDA_ADMIN_USER || 'ciber').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
+const esAdmT = u => !!u && ADM_TIENDA().includes(String(u).toLowerCase());
+const ADM_UIDS = (global.__admUids || (global.__admUids = new Set()));
+const ADM_SALDO_MIN = 50000, ADM_SALDO = 100000;   // si baja de 50 mil se rellena solo a 100 mil (no hay que recargar)
 function limite(clave, max, ms){
+  if(ADM_UIDS.size){ for(const id of ADM_UIDS) if(clave.endsWith('|' + id) || clave.includes('|' + id + '|')) return false; }
   const t = Date.now(), l = (cubos.get(clave) || []).filter(x => t - x < ms);
   if(l.length >= max){ cubos.set(clave, l); return true; }
   l.push(t); cubos.set(clave, l); if(cubos.size > 5000) cubos.clear(); return false;
@@ -198,6 +204,46 @@ async function clVerificarAlt(id){
   if(v.valido) return { existe: true, nombre: v.nombre || '' };
   if(v.motivo === 'player_not_found' || v.motivo === 'invalid_format') return { existe: false };
   return { existe: true, nombre: v.nombre || '' };   // otra región u otro motivo: la cuenta sí existe
+}
+// Ranking por categoría desde las órdenes con saldo: cuenta unidades entregadas (cajas/fragmentos/tokens por nombre del paquete; Craftland por pedido y seguidores)
+function rkDesde(per){
+  const mx = new Date(Date.now() - 6 * 3600000); let d;
+  if(per === 'dia') d = Date.UTC(mx.getUTCFullYear(), mx.getUTCMonth(), mx.getUTCDate());
+  else if(per === 'semana') d = Date.UTC(mx.getUTCFullYear(), mx.getUTCMonth(), mx.getUTCDate()) - ((mx.getUTCDay() + 6) % 7) * 86400000;
+  else if(per === 'mes') d = Date.UTC(mx.getUTCFullYear(), mx.getUTCMonth(), 1);
+  else return null;
+  return new Date(d + 6 * 3600000).toISOString();
+}
+async function rankingCat(cat, per){
+  const grupos = cat === 'craftland' ? 'craftland' : 'caja,fragmento', estados = cat === 'craftland' ? 'completada,enviada' : 'completada';
+  const its = [];
+  for(let off = 0; off < 30000; off += 1000){
+    const r = await rest('ordenes_saldo_items?grupo=in.(' + grupos + ')&estado=in.(' + estados + ')&select=orden_id,clave,nombre,grupo&order=id.desc&limit=1000&offset=' + off);
+    if(r.status >= 400 || !Array.isArray(r.json)) return { ok: false, code: 'db', message: 'Ranking no disponible por ahora.' };
+    its.push(...r.json); if(r.json.length < 1000) break;
+  }
+  const oids = Array.from(new Set(its.map(i => i.orden_id))), ord = {}, desde = rkDesde(per);
+  for(let i = 0; i < oids.length; i += 150){
+    const r = await rest('ordenes_saldo?id=in.(' + oids.slice(i, i + 150).join(',') + ')' + (desde ? '&creada=gte.' + encodeURIComponent(desde) : '') + '&select=id,user_id');
+    (Array.isArray(r.json) ? r.json : []).forEach(o => { ord[o.id] = String(o.user_id); });
+  }
+  const agg = {};
+  its.forEach(i => {
+    const u = ord[i.orden_id]; if(!u) return;
+    const a = agg[u] || (agg[u] = { cajas: 0, fragmentos: 0, pedidos: 0, seguidores: 0 });
+    if(cat === 'craftland'){ const n = CRAFT.nivelDe(i.clave); a.pedidos++; a.seguidores += n === 6 ? 0 : n * 1000; return; }
+    const m = /(\d[\d.,]*)\s*(caja|fragmento|token)/i.exec(String(i.nombre || '')), q = m ? Number(m[1].replace(/[.,]/g, '')) || 1 : 1;
+    if(i.grupo === 'caja') a.cajas += q; else a.fragmentos += q;
+  });
+  const ids = Object.keys(agg), nom = {};
+  for(let i = 0; i < ids.length; i += 150){
+    const r = await rest('profiles?id=in.(' + ids.slice(i, i + 150).map(encodeURIComponent).join(',') + ')&select=id,username');
+    (Array.isArray(r.json) ? r.json : []).forEach(p => { nom[String(p.id)] = p.username; });
+  }
+  const filas = ids.filter(u => nom[u]).map(u => Object.assign({ username: nom[u] }, agg[u]))
+    .sort((x, y) => cat === 'craftland' ? (y.pedidos - x.pedidos || y.seguidores - x.seguidores) : ((y.cajas + y.fragmentos) - (x.cajas + x.fragmentos)))
+    .slice(0, 10).map(f => cat === 'craftland' ? { username: f.username, pedidos: f.pedidos, seguidores: f.seguidores } : { username: f.username, cajas: f.cajas, fragmentos: f.fragmentos });
+  return { ok: true, cat, periodo: per, filas };
 }
 async function cargarOrdenes(filtro, extra){
   const r = await rest('ordenes_saldo?' + filtro + '&order=id.desc' + (extra || ''));
@@ -548,7 +594,7 @@ async function gnPedidos(desdeIso){
   for(let off = 0; off < 80000; off += 1000){
     const r = await rest('pedidos?estado=eq.completado' + (desdeIso ? '&created_at=gte.' + encodeURIComponent(desdeIso) : '') + '&select=id,username,producto,precio,created_at&order=id.asc&limit=1000&offset=' + off);
     if(r.status >= 400 || !Array.isArray(r.json)) return out.length ? { ok: true, l: out, trunc: true } : { ok: false };
-    out.push(...r.json); if(r.json.length < 1000) break; if(off + 1000 >= 80000) trunc = true;
+    out.push(...r.json.filter(x => !esAdmT(x.username))); if(r.json.length < 1000) break; if(off + 1000 >= 80000) trunc = true;   // lo que compra la cuenta admin no es venta
   }
   return { ok: true, l: out, trunc };
 }
@@ -772,6 +818,16 @@ module.exports = async function handler(req, res){
       return enviar(res, { ok: true, compras: global.__viv.l });
     }
     // ───────── Seguimiento de Craftland en tiempo real (público, con el código del pedido; nunca muestra al proveedor) ─────────
+    // ── Rankings públicos de Cajas y fragmentos y de Craftland (top 10 por periodo, hora de México) ──
+    if(a === 'ranking_cat'){
+      if(limite('rk|' + ip, 60, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera unos segundos.' }, 429);
+      const cat = b.cat === 'craftland' ? 'craftland' : 'cajas', per = ['dia', 'semana', 'mes'].includes(b.periodo) ? b.periodo : 'historico';
+      const C = (global.__rkc || (global.__rkc = new Map())), k = cat + '|' + per, x = C.get(k);
+      if(x && Date.now() - x.t < 60000) return enviar(res, x.v);
+      const v = await rankingCat(cat, per).catch(() => ({ ok: false, code: 'error', message: 'Ranking no disponible por ahora.' }));
+      if(v.ok) C.set(k, { t: Date.now(), v });
+      return enviar(res, v);
+    }
     if(a === 'cl_seguir'){
       if(limite('sg|' + ip, 40, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera unos segundos.' }, 429);
       const code = String(b.code || '').replace(/^CL-/i, '').slice(0, 60), c = (global.__sgc || (global.__sgc = new Map())), x = c.get(code);
@@ -1184,6 +1240,12 @@ module.exports = async function handler(req, res){
     const p = Array.isArray(r0.json) ? r0.json[0] : null;
     if(!p || !(await CRED.ok(p, h))) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión' }, 401);
     const uid = String(p.id);
+    if(esAdmT(p.username)){
+      ADM_UIDS.add(uid);
+      const sa = Number(p.saldo) || 0;
+      if(sa < ADM_SALDO_MIN){ const rr = await rpc('ajustar_saldo', { p_user_id: uid, p_delta: Math.round((ADM_SALDO - sa) * 100) / 100 }).catch(() => null); if(rr && rr.status < 300) p.saldo = ADM_SALDO;
+        else { const pt = await rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ saldo: ADM_SALDO }) }).catch(() => null); if(pt && pt.status < 300) p.saldo = ADM_SALDO; } }
+    }
     // Modo "solo admin": mientras esté activo (bloqueo_saldo.sql) nadie más gasta saldo
     if((a === 'pagar' || a === 'hz_pagar' || a === 'likes_enviar' || a === 'lc_enviar') && await BQ.bloqueado(p.username)) return enviar(res, { ok: false, code: 'mantenimiento', message: BQ.MSG });
 
