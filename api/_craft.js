@@ -101,9 +101,19 @@ async function comprar(b){
   if(!KEY()) return { success: false, code: 'ENDPOINT_DISABLED', error: 'Servicio no configurado' };
   if(!idOk(pid)) return { success: false, code: 'PURCHASE_FAILED', error: 'ID inválido' };
   let r;
-  const nivel = nivelDe(b.producto);
-  try{ r = await http('/api/v1/order', { method: 'POST', body: nivel === 6 ? { player_id: pid } : { player_id: pid, level: nivel } }, 15000); }
-  catch(e){ return { success: false, code: 'PROVIDER_ERROR', error: 'El proveedor tardó en responder: se está verificando (no se reembolsa solo)' }; }
+  const nivel = nivelDe(b.producto), cuerpo = nivel === 6 ? { player_id: pid } : { player_id: pid, level: nivel }, t0 = Date.now();
+  try{ r = await http('/api/v1/order', { method: 'POST', body: cuerpo }, 25000); }
+  catch(e){
+    // Se cortó la espera: el pedido pudo crearse o no. 1) se busca en el proveedor; 2) si no se puede saber, se reintenta UNA vez:
+    //    el proveedor no acepta dos pedidos en curso para el mismo ID (responde 409), así que nunca se crean dos.
+    await dormir(2500);
+    const bu = await buscar(pid, t0).catch(() => null);
+    if(bu && bu.success) return bu;
+    try{ r = await http('/api/v1/order', { method: 'POST', body: cuerpo }, 15000); }
+    catch(e2){ return { success: false, code: 'PROVIDER_ERROR', error: 'El proveedor tardó en responder: se está verificando (no se reembolsa solo)' }; }
+    if(r.status === 409 && /andamento|curso|progress|ativo|activo|existe/i.test(err(r.json) + ' ' + codigo(r.json)))
+      return { success: false, code: 'PROVIDER_ERROR', error: 'El proveedor tardó, pero el pedido SÍ quedó en curso para este ID: búscalo en su panel (no se reembolsa solo)' };
+  }
   if(r.status === 401 || r.status === 403) return { success: false, code: 'ENDPOINT_DISABLED', error: 'Proveedor no disponible', alerta: 'rechazó la llave o la cuenta (' + r.status + ' ' + codigo(r.json) + ')' };
   if(r.status === 429 || r.status === 503) return { success: false, code: 'ENDPOINT_DISABLED', error: 'El servicio está saturado. Se te devolvió el saldo: intenta de nuevo en un momento.' };
   if(r.status === 402) return { success: false, code: 'ENDPOINT_DISABLED', error: 'Proveedor sin saldo', alerta: 'sin saldo para entregar (402)' };
@@ -121,6 +131,22 @@ async function comprar(b){
   if(est === 'COMPLETED') return Object.assign({ success: true, status: 'COMPLETED' }, base);
   if(est === 'FAILED') return Object.assign({ success: false, code: 'PURCHASE_FAILED', error: 'El proveedor no pudo completar el pedido (devolvió su costo)' }, base);
   return Object.assign({ success: true, status: 'PENDING' }, base);
+}
+
+// Busca un pedido reciente de ese ID en el proveedor (si su API lo permite). null = no se pudo saber.
+async function buscar(pid, desde){
+  pid = String(pid || ''); if(!idOk(pid)) return null;
+  let r; try{ r = await http('/api/v1/orders?player_id=' + encodeURIComponent(pid) + '&limit=10', null, 6000); }catch(e){ return null; }
+  if(r.status !== 200 || !r.json) return null;
+  const j = r.json, lista = Array.isArray(j) ? j : (Array.isArray(j.orders) ? j.orders : Array.isArray(j.data) ? j.data : Array.isArray(j.items) ? j.items : null);
+  if(!lista) return null;
+  const lim = desde ? Number(desde) - 5 * 60000 : 0;
+  const o = lista.filter(x => x && String(x.player_id || '') === pid && x.code != null && (!lim || !x.created || Number(x.created) * (Number(x.created) < 1e12 ? 1000 : 1) >= lim))
+    .sort((a, b) => Number(b.created || 0) - Number(a.created || 0))[0];
+  if(!o) return { success: false, code: 'NOT_FOUND', error: 'No encontrado en el proveedor' };
+  const p = leerPedido({ order: o }), base = { order_id: 'CL-' + p.code, reference: p.code, via: 'Craftland ' + p.code };
+  if(p.estado === 'FAILED') return Object.assign({ success: false, code: 'PURCHASE_FAILED', error: 'El proveedor no pudo completar el pedido' }, base);
+  return Object.assign({ success: true, status: p.estado }, base);
 }
 
 async function estado(code){
@@ -153,6 +179,7 @@ async function seguir(code){
 async function proxy(b){
   if(b.action === 'estado') return estado(String(b.order_id || '').replace(/^CL-/, ''));
   if(b.action === 'comprar') return comprar(b);
+  if(b.action === 'buscar') return (await buscar(b.player_id, b.desde).catch(() => null)) || { success: false, code: 'NOT_FOUND', error: 'No se pudo buscar' };
   return { success: false, code: 'ENDPOINT_DISABLED', error: 'Acción desconocida' };
 }
 

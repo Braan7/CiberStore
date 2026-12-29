@@ -176,6 +176,20 @@ async function agotadoClaves(){
   (kc.productos || []).forEach(x => { if(agotadoVigente(m, srvDe(x))) o[x.clave] = true; });
   return o;
 }
+// Perfil de Free Fire con foto (avatar y banner), nick, nivel, likes, región y clan: de los verificadores de likes (no cobran)
+async function ffPerfilDe(id){
+  let j2 = null;
+  for(const pv of [LK.lunexis, LK.likesystem]){ if(!pv.configurado()) continue; const x = await pv.jugador(id).catch(() => ({ ok: false, code: 'proveedor', message: 'No se pudo consultar el ID.' })); if(x.ok || x.code === 'NOT_FOUND'){ j2 = x; break; } j2 = j2 || x; }
+  if(!j2) return { ok: false, code: 'sin_proveedor', message: 'Verificador no disponible.' };
+  if(!j2.ok) return j2;
+  const pf2 = Object.assign({ ff_id: id, nick: j2.nick, region: j2.region, likes: j2.likes }, j2.perfil || {});
+  // El proveedor suele dar solo el ID del avatar (headPic) y del banner: la imagen sale de una plantilla de iconos ({id}). Cámbiala con FF_ICON_URL en Vercel ('' = sin foto).
+  const plantilla = process.env.FF_ICON_URL !== undefined ? process.env.FF_ICON_URL : 'https://cdn.jsdelivr.net/gh/ShahGCreator/icon@main/PNG/{id}.png', okP = /^https:\/\/[^\s"'<>]+\{id\}[^\s"'<>]*$/.test(plantilla);
+  if(!pf2.avatar && pf2.avatar_id && okP) pf2.avatar = plantilla.replace('{id}', pf2.avatar_id);
+  if(!pf2.banner && pf2.banner_id && okP) pf2.banner = plantilla.replace('{id}', pf2.banner_id);
+  return { ok: true, perfil: pf2 };
+}
+const conTope = (pr, ms) => Promise.race([pr, new Promise(r => setTimeout(() => r(null), ms))]);
 // Verificador alterno de ID para Craftland (usa el del Servidor 1, gratis): { existe:true, nombre } · { existe:false } · null si tampoco responde
 async function clVerificarAlt(id){
   const sk = await HZ.stock(false).catch(() => null); if(!sk || !sk.ok) return null;
@@ -1383,15 +1397,9 @@ module.exports = async function handler(req, res){
       if(limite('ffp|' + uid, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiadas consultas, espera un momento.' }, 429);
       const idF2 = String(b.ff_id || '').replace(/\D/g, '');
       if(!LK.idOk(idF2)) return enviar(res, { ok: false, code: 'id', message: 'Escribe un ID de Free Fire válido (solo números).' }, 400);
-      let j2 = null;
-      for(const pv of [LK.lunexis, LK.likesystem]){ if(!pv.configurado()) continue; const x = await pv.jugador(idF2); if(x.ok){ j2 = x; break; } if(x.code === 'NOT_FOUND'){ j2 = x; break; } j2 = j2 || x; }
-      if(!j2) return enviar(res, { ok: false, code: 'sin_proveedor', message: 'Verificador no disponible.' });
+      const j2 = await ffPerfilDe(idF2);
       if(!j2.ok) return enviar(res, { ok: false, code: j2.code, message: j2.message }, j2.code === 'NOT_FOUND' ? 404 : 503);
-      const pf2 = Object.assign({ ff_id: idF2, nick: j2.nick, region: j2.region, likes: j2.likes }, j2.perfil || {});
-      // El proveedor suele dar solo el ID del avatar (headPic): la imagen sale de una plantilla de iconos ({id}). Cámbiala con FF_ICON_URL en Vercel ('' = sin foto).
-      const plantilla = process.env.FF_ICON_URL !== undefined ? process.env.FF_ICON_URL : 'https://cdn.jsdelivr.net/gh/ShahGCreator/icon@main/PNG/{id}.png';
-      if(!pf2.avatar && pf2.avatar_id && /^https:\/\/[^\s"'<>]+\{id\}[^\s"'<>]*$/.test(plantilla)) pf2.avatar = plantilla.replace('{id}', pf2.avatar_id);
-      return enviar(res, { ok: true, perfil: pf2 });
+      return enviar(res, { ok: true, perfil: j2.perfil });
     }
     if(a === 'catalogo'){
       const k = await leerCatalogo();
@@ -1412,17 +1420,21 @@ module.exports = async function handler(req, res){
       await clAsegurar().catch(() => {});
       const k = await leerCatalogo(); const paqs = (k.productos || []).filter(x => /^cl_(60|120|240)$/.test(x.clave)).sort((x, y) => CRAFT.nivelDe(x.clave) - CRAFT.nivelDe(y.clave)); const prod = paqs[0] || (k.productos || []).find(x => x.clave === 'cl_nick');
       if(!prod) return enviar(res, { ok: false, code: 'sin_catalogo', message: 'Este servicio aún no está activado. Falta ejecutar craftland.sql en Supabase.' });
-      const [j0, dsp, sk] = await Promise.all([CRAFT.jugador(id), CRAFT.disponible(), CRAFT.stockInfo().catch(() => ({ ok: false }))]);
+      const [j0, dsp, sk, pfj] = await Promise.all([CRAFT.jugador(id), CRAFT.disponible(), CRAFT.stockInfo().catch(() => ({ ok: false })), conTope(ffPerfilDe(id).catch(() => null), 9000)]);
+      const perf = pfj && pfj.ok ? pfj.perfil : null;
       let j = j0;
       // Alternativa: si el verificador de Craftland no responde, se confirma el ID con el verificador del Servidor 1 (no cobra nada)
       if(!j.ok && (j.code === 'proveedor' || j.code === 'limite')){
         const alt = await clVerificarAlt(id).catch(() => null);
         if(alt && alt.existe === false) j = { ok: false, code: 'NOT_FOUND', message: 'No encontramos ese ID. Revísalo.', alerta: j.alerta };
         else if(alt && alt.existe) j = { ok: true, nick: alt.nombre || '', seguidores: null, meta: null, faltan: null, alt: true, alerta: j.alerta };
+        else if(perf) j = { ok: true, nick: perf.nick || '', seguidores: null, meta: null, faltan: null, alt: true, alerta: j.alerta };
+        else if(pfj && pfj.code === 'NOT_FOUND') j = { ok: false, code: 'NOT_FOUND', message: 'No encontramos ese ID. Revísalo.', alerta: j.alerta };
       }
       if(j.alerta) AL.avisarFalla(j.code === 'llave' ? 'craft' : 'craft_jug', '🔴 CRAFTLAND: ' + j.alerta, j.code === 'llave' ? 'Revisa CRAFT_API_KEY en Vercel.' : 'El cliente vio «intenta de nuevo». Si se repite, avisa al proveedor.', 30 * 60000).catch(() => {});
       if(!j.ok) return enviar(res, { ok: false, code: j.code, message: j.message }, j.code === 'NOT_FOUND' ? 404 : j.code === 'id' ? 400 : 503);
-      return enviar(res, { ok: true, ff_id: id, nick: j.nick, verificado_alt: !!j.alt, seguidores: j.seguidores, meta: j.meta, faltan: j.faltan, disponible: !!dsp.ok, motivo: dsp.ok ? null : dsp.message, precio: Number(prod.precio), nombre: prod.nombre, saldo: Number(p.saldo) || 0,
+      const pfOut = perf ? { avatar: perf.avatar || null, banner: perf.banner || null, nivel: perf.nivel != null ? perf.nivel : (j.nivel || null), likes: perf.likes, region: perf.region || null, clan: perf.clan || null } : (j.nivel ? { nivel: j.nivel } : null);
+      return enviar(res, { ok: true, ff_id: id, nick: j.nick || (perf && perf.nick) || '', perfil: pfOut, verificado_alt: !!j.alt, seguidores: j.seguidores, meta: j.meta, faltan: j.faltan, disponible: !!dsp.ok, motivo: dsp.ok ? null : dsp.message, precio: Number(prod.precio), nombre: prod.nombre, saldo: Number(p.saldo) || 0,
         paquetes: paqs.map(x => { const n = CRAFT.nivelDe(x.clave), nv = sk.ok && sk.niveles ? sk.niveles[n] : null; return { clave: x.clave, nivel: n, nombre: x.nombre, precio: Number(x.precio), disponible: !!dsp.ok && (!nv || nv.disponible) }; }) });
     }
 
@@ -1667,6 +1679,12 @@ module.exports = async function handler(req, res){
       let consultadas = 0, cambios = 0;
       for(const i of its){
         let oidp = i.proveedor && i.proveedor.order_id;
+        if(!oidp && i.estado === 'verificar' && i.grupo === 'craftland'){
+          // Craftland "en verificación": se busca un pedido reciente de ese ID en el proveedor
+          const bu = await llamarProveedor({ action: 'buscar', craftland: true, player_id: i.ff_id }, req).catch(() => null); consultadas++;
+          if(bu && bu.success && bu.order_id){ await rpc('checkout_item_resultado', { p_item: i.id, p_estado: bu.status === 'COMPLETED' ? 'completada' : 'enviada', p_ref: { order_id: bu.order_id, reference: bu.reference || null, via: bu.via || null }, p_error: null }); cambios++; }
+          continue;
+        }
         if(!oidp && i.estado === 'verificar' && i.grupo !== 'craftland'){
           // Unidad "en verificación" (se cortó la espera): se busca el pedido en el proveedor por su clave
           const bu = await llamarProveedor({ action: 'buscar', producto: HZ.esHz(i.srv) ? i.srv : undefined, client_name: p.username, idempotency_key: 'cs-os' + oid + '-' + i.id, regalo: true, robux: i.grupo === 'robux' }, req); consultadas++;

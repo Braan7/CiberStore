@@ -39,7 +39,7 @@ async function jugador(id){
   const fecha = v => { const n = num(v); if(!n) return null; const d = new Date(n < 1e12 ? n * 1000 : n); return isNaN(d) ? null : d.toISOString().slice(0, 10); };
   const perfil = { nivel: num(pick('level', 'nivel')), exp: num(pick('exp')), clan: String(cl.clanName || cl.name || pick('clanName', 'guild') || '').slice(0, 40) || null, clan_nivel: num(cl.clanLevel || cl.level),
     avatar_id: (String(pick('headPic', 'headpic', 'avatarId', 'avatar_id') || '').match(/^\d{6,12}$/) || [null])[0],
-    avatar: url(pick('avatar', 'avatarUrl', 'avatar_url', 'profilePicture', 'profile_picture', 'iconUrl', 'icon_url', 'icon', 'headPicUrl', 'headPic')), banner: url(pick('banner', 'bannerUrl', 'banner_url')),
+    avatar: url(pick('avatar', 'avatarUrl', 'avatar_url', 'profilePicture', 'profile_picture', 'iconUrl', 'icon_url', 'icon', 'headPicUrl', 'headPic')), banner: url(pick('banner', 'bannerUrl', 'banner_url')), banner_id: (String(pick('bannerId', 'banner_id', 'banner') || '').match(/^\d{6,12}$/) || [null])[0],
     creada: fecha(pick('createAt', 'createdAt', 'created_at')), ultimo: fecha(pick('lastLoginAt', 'lastLogin', 'last_login')), titulo: typeof pick('title') === 'string' ? String(pick('title')).slice(0, 40) : null };
   return { ok: true, nick: String(b.nickname || b.nick || '').slice(0, 40), region: b.region || null, likes: Number.isFinite(Number(b.liked)) ? Number(b.liked) : null, perfil };
 }
