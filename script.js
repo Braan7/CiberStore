@@ -25880,7 +25880,7 @@ function segCss(){
   document.head.appendChild(st);
 }
 function segAbrir(code){
-  code = String(code || '').replace(/^CL-/i, ''); if(!code) return; segCss();
+  code = String(code || '').replace(/^CL-/i, ''); if(!code) return; clmCss();
   var o = document.getElementById('seg-ov'); if(!o){ o = document.createElement('div'); o.id = 'seg-ov'; document.body.appendChild(o); }
   SEG.code = code; SEG.d = null; o.classList.add('on'); document.body.style.overflow = 'hidden';
   try{ var u = new URL(location.href); if(u.searchParams.get('seguir') !== code){ u.searchParams.set('seguir', code); history.replaceState(null, '', u.toString()); } }catch(e){}
@@ -25916,8 +25916,11 @@ function segPintar(){
     var cls = d.estado === 'completado' ? 'ok' : d.estado === 'fallido' ? 'ko' : d.estado === 'fila' || d.estado === 'revision' ? 'pe' : 'vivo';
     h += '<div class="seg-card"><div class="seg-k">Craftland · Nick Verde</div><div class="seg-h">' + segEsc(d.nick || 'Tu pedido') + '</div><div class="seg-sub">ID ' + segEsc(d.jugador) + (d.creado ? ' · ' + segEsc(new Date(d.creado).toLocaleString('es-MX', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' })) : '') + '</div>'
       + '<span class="seg-st ' + cls + '"><i></i>' + segEsc(d.texto) + '</span>'
-      + '<div class="seg-bar"><b style="width:' + (d.estado === 'completado' ? 100 : d.pct) + '%"></b></div><div class="seg-pct"><span>Progreso</span><b>' + (d.estado === 'completado' ? 100 : d.pct) + ' %</b></div>'
+      + segAnillo(d.estado === 'completado' ? 100 : d.pct, d.estado === 'completado' ? 'completado' : d.estado === 'fallido' ? 'detenido' : d.estado === 'fila' ? 'en fila' : d.estado === 'revision' ? 'en revisión' : 'enviando ahora', 'g')
       + '<div class="seg-g"><div><small>Enviados</small><b>' + segN(d.hecho) + '</b></div><div><small>Faltan</small><b>' + segN(d.faltan) + '</b></div><div><small>Total</small><b>' + segN(d.total) + '</b></div></div>'
+      + '<div class="seg-tb">' + segFila('Ítem', 'Nick Verde · Craftland') + segFila('Jugador', d.nick || '—') + segFila('ID', d.jugador || '—')
+      + (d.antes != null ? segFila('Seguidores antes', segN(d.antes)) : '') + (d.creado ? segFila('Pedido el', new Date(d.creado).toLocaleString('es-MX', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })) : '')
+      + (d.terminado ? segFila('Terminado el', new Date(d.terminado).toLocaleString('es-MX', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })) : '') + '</div>'
       + (d.estado === 'fallido' ? '<div class="seg-n" style="color:#fca5a5">El pedido no se pudo completar. Si pagaste con saldo, se te devuelve automáticamente.</div>' : '')
       + '</div>';
   }
@@ -25980,3 +25983,64 @@ function clElegir(clave, sinPintar){
     return r;
   };
 })();
+
+/* ═══ Anillo de progreso (plano) + MIS PEDIDOS DE CRAFTLAND ═══ */
+function segAnillo(pct, txt, tam){
+  pct = Math.max(0, Math.min(100, Number(pct) || 0)); var g = tam === 'g', r = g ? 70 : 26, w = g ? 10 : 5, sz = (r + w) * 2, L = 2 * Math.PI * r;
+  var col = pct >= 100 ? '#22c55e' : '#3b82f6', num = pct.toLocaleString('es-MX', { maximumFractionDigits: 2 }) + '%';
+  return '<div class="seg-ring' + (g ? ' g' : '') + '" style="width:' + sz + 'px;height:' + sz + 'px"><svg viewBox="0 0 ' + sz + ' ' + sz + '" width="' + sz + '" height="' + sz + '">'
+    + '<circle cx="' + sz / 2 + '" cy="' + sz / 2 + '" r="' + r + '" fill="none" stroke="#1b2230" stroke-width="' + w + '"/>'
+    + '<circle cx="' + sz / 2 + '" cy="' + sz / 2 + '" r="' + r + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linecap="round" stroke-dasharray="' + (L * pct / 100).toFixed(2) + ' ' + L.toFixed(2) + '" transform="rotate(-90 ' + sz / 2 + ' ' + sz / 2 + ')" style="transition:stroke-dasharray .6s"/></svg>'
+    + '<div><b>' + num + '</b>' + (g && txt ? '<small>' + segEsc(txt) + '</small>' : '') + '</div></div>';
+}
+function segFila(k, v){ return '<div><span>' + segEsc(k) + '</span><b>' + segEsc(v) + '</b></div>'; }
+var CLM = { t: null, d: null, on: false };
+function clmCss(){
+  segCss(); if(document.getElementById('clm-css')) return; var st = document.createElement('style'); st.id = 'clm-css';
+  st.textContent = '.seg-ring{position:relative;display:flex;align-items:center;justify-content:center;flex:none}.seg-ring svg{position:absolute;inset:0}.seg-ring div{position:relative;text-align:center}.seg-ring b{color:#fff;font-weight:800;font-size:.78rem}'
+    + '.seg-ring.g{margin:1.1rem auto .4rem}.seg-ring.g b{display:block;font-size:2rem;letter-spacing:-.02em}.seg-ring.g small{display:block;color:#93a0b5;font-size:.8rem;margin-top:.15rem}'
+    + '.seg-tb{margin-top:1rem;border-top:1px solid #1b2230}.seg-tb div{display:flex;justify-content:space-between;gap:1rem;padding:.7rem 0;border-bottom:1px solid #1b2230;font-size:.88rem}.seg-tb span{color:#7f8aa0}.seg-tb b{color:#e7eaf0;text-align:right;font-weight:600;word-break:break-word}'
+    + '#clm-ov{position:fixed;inset:0;z-index:99994;background:#080b11;overflow:auto;display:none;color:#e7eaf0;font-family:inherit}#clm-ov.on{display:block}'
+    + '.clm-it{display:flex;gap:.9rem;align-items:center}.clm-it .tx{flex:1;min-width:0}.clm-it .tx b{display:block;color:#fff;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.clm-it .tx small{display:block;color:#93a0b5;font-size:.78rem;margin-top:.1rem}'
+    + '.clm-mini{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;margin-top:.8rem}.clm-mini div{background:#0c1118;border:1px solid #1b2230;border-radius:10px;padding:.45rem;text-align:center}.clm-mini small{display:block;color:#7f8aa0;font-size:.66rem}.clm-mini b{font-size:.88rem;color:#fff}'
+    + '.clm-v{text-align:center;color:#93a0b5;padding:2.2rem 1rem}';
+  document.head.appendChild(st);
+}
+(function(){ try{ var st = document.createElement('style'); st.textContent = '.clm-abrir{display:flex;align-items:center;gap:.7rem;width:100%;margin:0 0 1rem;padding:.85rem 1rem;border-radius:14px;border:1px solid rgba(148,163,184,.22);background:rgba(15,23,42,.55);color:#e2e8f0;font:inherit;font-weight:700;cursor:pointer;text-align:left}.clm-abrir span{flex:1}.clm-abrir b{font-size:1.3rem;color:#94a3b8;font-weight:400}.clm-abrir svg{color:#60a5fa}'; document.head.appendChild(st); }catch(e){} })();
+function clmAbrir(){
+  if(typeof authSession === 'undefined' || !authSession){ if(typeof showToast === 'function') showToast('Inicia sesión para ver tus pedidos'); if(typeof showAuthModal === 'function') setTimeout(showAuthModal, 400); return; }
+  clmCss(); var o = document.getElementById('clm-ov'); if(!o){ o = document.createElement('div'); o.id = 'clm-ov'; document.body.appendChild(o); }
+  CLM.on = true; CLM.d = null; o.classList.add('on'); document.body.style.overflow = 'hidden'; clmPintar(); clmCargar();
+}
+function clmCerrar(){ CLM.on = false; clearTimeout(CLM.t); var o = document.getElementById('clm-ov'); if(o) o.classList.remove('on'); document.body.style.overflow = ''; }
+function clmCargar(){
+  clearTimeout(CLM.t); if(!CLM.on) return;
+  ckApi('cl_mis', {}, true).then(function(j){ if(!CLM.on) return; CLM.d = j; CLM.hora = new Date(); clmPintar();
+    var vivos = j && j.ok && (j.pedidos || []).some(function(x){ return x.vivo && x.vivo.estado !== 'completado' && x.vivo.estado !== 'fallido' || (!x.vivo && !x.devuelto); });
+    if(vivos) CLM.t = setTimeout(clmCargar, 20000);
+  }).catch(function(){ if(!CLM.on) return; CLM.d = { ok: false, message: 'Sin conexión. Reintentando…' }; clmPintar(); CLM.t = setTimeout(clmCargar, 20000); });
+}
+function clmPintar(){
+  var o = document.getElementById('clm-ov'); if(!o) return; var d = CLM.d;
+  var h = '<div class="seg-w"><div class="seg-top"><div class="seg-logo">CIBER<span>STORE</span></div><button type="button" class="seg-x" onclick="clmCerrar()">Cerrar</button></div>'
+    + '<div class="seg-k" style="margin:0 0 .3rem">Craftland · Nick Verde</div><div class="seg-h" style="margin:0 0 1rem">Mis pedidos de Craftland</div>';
+  if(!d) h += '<div class="seg-card clm-v">Cargando tus pedidos…</div>';
+  else if(!d.ok) h += '<div class="seg-card clm-v">' + segEsc(d.message || 'No se pudo cargar.') + '</div>';
+  else if(!(d.pedidos || []).length) h += '<div class="seg-card clm-v">Aún no tienes pedidos de Craftland.<br><br><button type="button" class="seg-btn-ab" onclick="clmCerrar()">Hacer mi primer pedido</button></div>';
+  else h += d.pedidos.map(function(x){
+    var v = x.vivo, paq = x.nivel && x.nivel !== 6 ? '+' + x.nivel + 'K seguidores' : 'Nick Verde';
+    var est, cls, pct = 0;
+    if(v){ pct = v.estado === 'completado' ? 100 : v.pct; est = v.texto || 'En proceso'; cls = v.estado === 'completado' ? 'ok' : v.estado === 'fallido' ? 'ko' : (v.estado === 'fila' || v.estado === 'revision') ? 'pe' : 'vivo'; }
+    else if(x.devuelto){ est = 'Devuelto a tu saldo'; cls = 'ko'; }
+    else if(/complet|entreg/.test(String(x.estado_item || ''))){ est = 'Entregado'; cls = 'ok'; pct = 100; }
+    else { est = x.seguir ? 'Consultando avance…' : 'Pedido recibido'; cls = 'pe'; }
+    var fe = x.creada ? new Date(x.creada).toLocaleString('es-MX', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
+    return '<div class="seg-card"><div class="clm-it">' + segAnillo(pct) + '<div class="tx"><b>' + segEsc((v && v.nick) || paq) + '</b><small>' + segEsc(paq) + ' · ID ' + segEsc(x.ff_id || (v && v.jugador) || '—') + '</small><small>' + segEsc(fe) + (x.precio ? ' · ' + segEsc(typeof fmt === 'function' ? fmt(x.precio) : '$' + x.precio + ' MXN') : '') + '</small></div></div>'
+      + '<span class="seg-st ' + cls + '"><i></i>' + segEsc(est) + '</span>'
+      + (v ? '<div class="clm-mini"><div><small>Enviados</small><b>' + segN(v.hecho) + '</b></div><div><small>Faltan</small><b>' + segN(v.faltan) + '</b></div><div><small>Total</small><b>' + segN(v.total) + '</b></div></div>' : '')
+      + (x.seguir ? '<div class="seg-b" style="margin-top:.8rem"><button type="button" class="p" onclick="segAbrir(\'' + segEsc(x.seguir) + '\')">Ver seguimiento</button><button type="button" onclick="clmCopiar(\'' + segEsc(x.seguir) + '\')">Copiar enlace</button></div>' : '')
+      + '</div>';
+  }).join('') + '<div class="seg-n">Se actualiza solo cada 20 segundos' + (CLM.hora ? ' · última vez ' + CLM.hora.toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', hour12:false }) : '') + '</div>';
+  o.innerHTML = h + '</div>';
+}
+function clmCopiar(c){ var u = segUrl(c); try{ navigator.clipboard.writeText(u).then(function(){ if(typeof showToast === 'function') showToast('Enlace copiado'); }); }catch(e){ prompt('Copia el enlace:', u); } }
