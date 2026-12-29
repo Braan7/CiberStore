@@ -26106,3 +26106,82 @@ function rkcTab(cat, per){ RKC[cat].per = per; rkcCargar(cat, false); }
   var _rk = rkCargar;
   rkCargar = function(forzar){ var r = _rk.apply(this, arguments); try{ rkcCargar('cajas', forzar); rkcCargar('craftland', forzar); }catch(e){} return r; };
 })();
+
+/* ═══ Craftland · primero el paquete, luego el ID (versión dic 2026). Lo decide solo el verificador de Craftland. ═══ */
+function clpCss2(){
+  if(document.getElementById('clp2-css')) return; var st = document.createElement('style'); st.id = 'clp2-css';
+  st.textContent = '#cl-paqs .clp-g{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:.2rem 0 0}#cl-paqs .clp-o{position:relative;text-align:left;background:#0f141d;border:1px solid #263043;border-radius:12px;padding:.75rem .65rem;color:#e7eaf0;font-family:inherit;cursor:pointer}'
+    + '#cl-paqs .clp-o b{display:block;font-size:1.05rem}#cl-paqs .clp-o small{display:block;color:#8b96aa;font-size:.72rem;margin-top:.1rem}#cl-paqs .clp-o em{display:block;font-style:normal;font-weight:800;color:#7dd3fc;margin-top:.4rem;font-size:.92rem}'
+    + '#cl-paqs .clp-o.on{border-color:#3b82f6;background:#13213a}#cl-paqs .clp-o.off{opacity:.45;cursor:default}#cl-paqs .clp-o.off em{color:#94a3b8;font-size:.74rem}#cl-paqs .clp-o i{position:absolute;top:.5rem;right:.5rem;width:16px;height:16px;border-radius:50%;border:2px solid #334155}#cl-paqs .clp-o.on i{border-color:#3b82f6;background:#3b82f6;box-shadow:inset 0 0 0 3px #13213a}'
+    + '.cl-pr.cl-pr-s b{font-size:1rem!important;color:#e2e8f0!important;font-weight:700}.cl-inf{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.25);color:#bfdbfe;border-radius:12px;padding:.7rem .8rem;font-size:.84rem;line-height:1.45;margin:.2rem 0 .8rem}'
+    + '@media(max-width:380px){#cl-paqs .clp-g{gap:.35rem}#cl-paqs .clp-o{padding:.6rem .5rem}#cl-paqs .clp-o b{font-size:.92rem}}';
+  document.head.appendChild(st);
+}
+function clPaqEt(p){ var m = /\+\s*(\d+K)/i.exec(p.nombre || ''); return m ? '+' + m[1].toUpperCase() : (p.nivel && p.nivel !== 6 ? '+' + p.nivel + 'K' : 'Nick Verde'); }
+function clPaqSel(){ return (CL.paqs || []).filter(function(x){ return x.clave === CL.sel; })[0] || null; }
+function clPaqUsable(p){ return !!p && p.disponible !== false && p.elegible !== false; }
+function clPaqPintar(){
+  var c = document.getElementById('cl-paqs'); if(!c) return; clpCss2();
+  if(!(CL.paqs || []).length){ c.innerHTML = '<div class="d50-msg' + (CL.paqErr ? ' ko' : '') + '">' + clEsc(CL.paqErr || 'Cargando paquetes…') + '</div>'; return; }
+  c.innerHTML = '<div class="clp-g">' + CL.paqs.map(function(p){
+    var off = p.disponible === false || p.elegible === false, txt = p.disponible === false ? 'Sin stock' : (p.elegible === false ? 'No disponible para este ID' : clM(p.precio));
+    return '<button type="button" class="clp-o' + (p.clave === CL.sel ? ' on' : '') + (off ? ' off' : '') + '"' + (off ? ' aria-disabled="true"' : '') + ' onclick="clElegir(\'' + p.clave + '\')"><i></i><b>' + clEsc(clPaqEt(p)) + '</b><small>seguidores</small><em>' + clEsc(txt) + '</em></button>';
+  }).join('') + '</div>';
+}
+function clPaqCargar(){
+  clpCss2(); if(CL.paqT && Date.now() - CL.paqT < 30000 && (CL.paqs || []).length){ clPaqPintar(); return; }
+  fetch('/api/comprar', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ action:'cl_paquetes' }) })
+    .then(function(r){ return r.json(); }).then(function(j){
+      if(!j || !j.ok || !(j.paquetes || []).length){ CL.paqErr = (j && j.message) || 'Este servicio no está disponible por ahora.'; clPaqPintar(); return; }
+      var eleg = {}; (CL.paqs || []).forEach(function(x){ if(x.elegible === false) eleg[x.clave] = false; });   // lo que ya dijo la consulta del ID se conserva
+      CL.paqs = j.paquetes.map(function(x){ if(eleg[x.clave] === false) x.elegible = false; return x; }); CL.paqT = Date.now(); CL.paqErr = '';
+      CL.dispG = !!j.disponible; if(!j.disponible) CL.motivo = j.motivo || 'Sin stock por ahora.';
+      if(!clPaqSel()){ var d = CL.paqs.filter(clPaqUsable)[0] || CL.paqs[0]; CL.sel = d.clave; CL.precio = Number(d.precio) || CL.precio; }
+      try{ var e = document.getElementById('cl-precio'); var mn = Math.min.apply(null, CL.paqs.map(function(x){ return Number(x.precio) || 1e9; })); if(e && mn < 1e9) e.textContent = 'desde ' + clM(mn); }catch(e){}
+      clPaqPintar(); if(CL.id) clPintar();
+    }).catch(function(){ CL.paqErr = 'Sin conexión. Recarga la página.'; clPaqPintar(); });
+}
+clElegir = function(clave){
+  var p = (CL.paqs || []).filter(function(x){ return x.clave === clave; })[0]; if(!p) return;
+  if(!clPaqUsable(p)){ if(typeof showToast === 'function') showToast(p.disponible === false ? 'Ese paquete no tiene stock por ahora' : 'Ese paquete no está disponible para este ID'); return; }
+  CL.sel = p.clave; CL.precio = Number(p.precio) || CL.precio; clPaqPintar(); if(CL.id) clPintar();
+};
+clConsultar = function(){
+  if(typeof authSession === 'undefined' || !authSession){ if(typeof showToast === 'function') showToast('Inicia sesión para continuar'); if(typeof showAuthModal === 'function') setTimeout(showAuthModal, 500); return; }
+  var id = ((document.getElementById('cl-id') || {}).value || '').replace(/\D/g, '');
+  var res = document.getElementById('cl-res'), btn = document.getElementById('cl-btn');
+  if(!/^\d{6,15}$/.test(id)){ res.innerHTML = '<div class="d50-msg ko">Escribe un ID de Free Fire válido (solo números, de 6 a 15 dígitos).</div>'; return; }
+  if(CL.busy) return; CL.busy = true; if(btn){ btn.disabled = true; btn.innerHTML = '<span class="rc-spin"></span> Consultando…'; }
+  res.innerHTML = '<div class="d50-msg">Consultando tu perfil…</div>';
+  ckApi('cl_check', { ff_id: id, clave: CL.sel || '' }, true).then(function(j){
+    CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; }
+    if(!j || !j.ok){ CL.id = ''; res.innerHTML = '<div class="d50-msg ko">' + clEsc((j && j.message) || 'No se pudo consultar. Intenta de nuevo.') + '</div>'; return; }
+    CL.id = j.ff_id; CL.nick = j.nick || ''; CL.perfil = j.perfil || null; CL.seg = j.seguidores; CL.meta = j.meta; CL.faltan = j.faltan; CL.motivoNo = j.motivo_no || '';
+    CL.dispG = !!j.disponible; CL.motivo = j.motivo || '';
+    if(Array.isArray(j.paquetes) && j.paquetes.length) CL.paqs = j.paquetes;
+    if(!clPaqUsable(clPaqSel())){ var d = (CL.paqs || []).filter(clPaqUsable)[0]; if(d){ CL.sel = d.clave; CL.precio = Number(d.precio) || CL.precio; } }
+    else CL.precio = Number(clPaqSel().precio) || CL.precio;
+    try{ if(typeof ckSyncSaldo === 'function') ckSyncSaldo(j.saldo); }catch(e){}
+    clPaqPintar(); clPintar();
+  }).catch(function(){ CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; } res.innerHTML = '<div class="d50-msg ko">Sin conexión. Intenta de nuevo.</div>'; });
+};
+clPintar = function(){
+  var res = document.getElementById('cl-res'); if(!res) return; clpCss2();
+  var p = clPaqSel(), ok = CL.dispG !== false && clPaqUsable(p), alguno = (CL.paqs || []).some(clPaqUsable);
+  var h = clPerfilHtml() + '<div class="cl-box"><b style="color:#fff">Nick Verde · Craftland</b>'
+    + '<div class="cl-pr cl-pr-s"><span>Paquete</span><b>' + clEsc(p ? clPaqEt(p) + ' seguidores' : '—') + '</b></div>'
+    + '<div class="cl-pr"><span>Precio</span><b>' + clM(p ? p.precio : CL.precio) + '</b></div>';
+  if(CL.motivoNo) h += '<div class="cl-inf">' + clEsc(CL.motivoNo) + '</div>';
+  if(ok) h += '<div class="sv-note" style="margin-bottom:.8rem"><span class="ic">⏳</span><div>Los seguidores llegan <b>poco a poco</b>; el tiempo depende del paquete. Sigue el avance en Mis pedidos de Craftland.</div></div><button type="button" class="d50-go" onclick="clComprar()">Comprar ' + clEsc(p ? clPaqEt(p) : '') + ' con saldo</button>';
+  else if(CL.dispG === false) h += '<div class="cl-no">' + clEsc(CL.motivo || 'Sin stock por ahora.') + ' No se te cobra nada.</div><button type="button" class="d50-go" disabled>No disponible</button>';
+  else h += '<div class="cl-no">' + clEsc(alguno ? 'Ese paquete no está disponible para este ID: elige otro arriba.' : 'Este perfil no puede recibir ningún paquete ahora.') + ' No se te cobra nada.</div><button type="button" class="d50-go" disabled>Elige otro paquete</button>';
+  res.innerHTML = h + '</div>';
+};
+(function(){
+  var _pp = clPreparar;
+  clPreparar = function(){ var r = _pp.apply(this, arguments); try{ clPaqCargar(); }catch(e){} return r; };
+  var enlazar = function(){ var i = document.getElementById('cl-id'); if(!i || i._clIn) return; i._clIn = true;
+    i.addEventListener('input', function(){ var v = i.value.replace(/\D/g, ''); if(CL.id && v !== CL.id){ CL.id = ''; CL.motivoNo = ''; (CL.paqs || []).forEach(function(x){ delete x.elegible; }); var r0 = document.getElementById('cl-res'); if(r0) r0.innerHTML = ''; clPaqPintar(); } }); };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enlazar); else enlazar();
+  try{ var pg = document.getElementById('page-craftland'); if(pg && pg.classList.contains('active')) clPaqCargar(); }catch(e){}
+})();
