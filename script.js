@@ -21798,7 +21798,7 @@ function clConsultar(){
   ckApi('cl_check', { ff_id: id }, true).then(function(j){
     CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; }
     if(!j || !j.ok){ res.innerHTML = '<div class="d50-msg ko">' + clEsc((j && j.message) || 'No se pudo consultar. Intenta de nuevo.') + '</div>'; return; }
-    CL.id = j.ff_id; CL.nick = j.nick || ''; CL.seg = j.seguidores; CL.meta = j.meta; CL.faltan = j.faltan; CL.precio = Number(j.precio) || 220; CL.disp = !!j.disponible; CL.motivo = j.motivo || '';
+    CL.id = j.ff_id; CL.nick = j.nick || ''; CL.seg = j.seguidores; CL.meta = j.meta; CL.faltan = j.faltan; CL.precio = Number(j.precio) || 220; CL.disp = !!j.disponible; CL.motivo = j.motivo || ''; CL.dispG = CL.disp; CL.paqs = Array.isArray(j.paquetes) ? j.paquetes : []; CL.sel = null; if(CL.paqs.length){ var pd = CL.paqs.filter(function(x){ return x.disponible; })[0] || CL.paqs[0]; clElegir(pd.clave, true); }
     try{ if(typeof ckSyncSaldo === 'function') ckSyncSaldo(j.saldo); }catch(e){}
     clPintar();
   }).catch(function(){ CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; } res.innerHTML = '<div class="d50-msg ko">Sin conexión. Intenta de nuevo.</div>'; });
@@ -21807,7 +21807,7 @@ function clPintar(){
   var res = document.getElementById('cl-res'); if(!res) return;
   res.innerHTML = '<div class="d50-who"><span>👤</span><div><b>' + clEsc(CL.nick || 'Perfil encontrado') + '</b><small>ID ' + clEsc(CL.id) + (CL.seg != null ? ' · ' + clN(CL.seg) + ' seguidores' : '') + '</small></div></div>'
     + '<div class="cl-box"><b style="color:#fff">Nick Verde · Craftland</b>' + (CL.faltan != null ? '<div class="cl-pr"><span>Seguidores que te enviamos</span><b>' + clN(CL.faltan) + '</b></div>' + (CL.meta ? '<div class="cl-pr"><span>Meta</span><b>' + clN(CL.meta) + '</b></div>' : '') : '') + '<div class="cl-pr"><span>Precio</span><b>' + clM(CL.precio) + '</b></div>'
-    + (CL.disp ? '<div class="sv-note" style="margin-bottom:.8rem"><span class="ic">⏳</span><div>Los seguidores llegan <b>poco a poco</b>; el tiempo depende de cuántos falten. Sigue el avance en Mis compras.</div></div><button type="button" class="d50-go" onclick="clComprar()">Comprar con saldo</button>' : '<div class="cl-no">' + clEsc(CL.motivo || 'Sin stock por ahora.') + ' No se te cobra nada.</div><button type="button" class="d50-go" disabled>No disponible</button>') + '</div>';
+    + (CL.disp ? '<div class="sv-note" style="margin-bottom:.8rem"><span class="ic">⏳</span><div>Los seguidores llegan <b>poco a poco</b>; el tiempo depende del paquete. Sigue el avance en Mis compras.</div></div><button type="button" class="d50-go" onclick="clComprar()">Comprar con saldo</button>' : '<div class="cl-no">' + clEsc(CL.motivo || 'Sin stock por ahora.') + ' No se te cobra nada.</div><button type="button" class="d50-go" disabled>No disponible</button>') + '</div>';
 }
 function clSheet(h){ var o = document.getElementById('cl-ov'); if(!o) return; if(o.parentNode !== document.body) document.body.appendChild(o); o.innerHTML = '<div class="d50-sheet">' + h + '</div>'; o.classList.add('on'); }
 function clCerrar(){ var o = document.getElementById('cl-ov'); if(o){ o.classList.remove('on'); o.innerHTML = ''; } CL.vivo = false; }
@@ -21815,16 +21815,16 @@ function clComprar(){
   var saldo = (authSession && Number(authSession.saldo)) || 0, falta = saldo < CL.precio;
   clSheet('<h3>Confirmar compra<button type="button" onclick="clCerrar()" aria-label="Cerrar">✕</button></h3>'
     + '<div class="d50-sum"><div class="d50-big">Nick Verde</div><div class="d50-bs" style="color:#d8a8ff">Craftland</div></div>'
-    + '<dl class="d50-dl"><dt>ID de Free Fire</dt><dd>' + clEsc(CL.id) + '</dd>' + (CL.nick ? '<dt>Jugador</dt><dd>' + clEsc(CL.nick) + '</dd>' : '') + '<dt>Paquete</dt><dd>Nick Verde' + (CL.faltan != null ? ' · +' + clN(CL.faltan) + ' seguidores' : '') + '</dd><dt>Precio</dt><dd>' + clM(CL.precio) + '</dd><dt>Tu saldo</dt><dd>' + clM(saldo) + '</dd></dl>'
+    + '<dl class="d50-dl"><dt>ID de Free Fire</dt><dd>' + clEsc(CL.id) + '</dd>' + (CL.nick ? '<dt>Jugador</dt><dd>' + clEsc(CL.nick) + '</dd>' : '') + '<dt>Paquete</dt><dd>' + clEsc(clPaqTxt()) + '</dd><dt>Precio</dt><dd>' + clM(CL.precio) + '</dd><dt>Tu saldo</dt><dd>' + clM(saldo) + '</dd></dl>'
     + '<div class="d50-note">⏳ <b>Los seguidores llegan poco a poco.</b> Revisa bien tu ID: el pedido se hace <b>a ese perfil</b>. Si el proveedor no lo puede completar, se te devuelve el saldo automáticamente.</div>'
     + '<div id="cl-err"></div>'
     + (falta ? '<button type="button" class="d50-go" onclick="clCerrar();goPage(\'saldo\')">Recargar saldo</button>' : '<button type="button" class="d50-go" id="cl-ok" onclick="clPagar()">Pagar ' + clM(CL.precio) + '</button>'));
 }
 function clPagar(){
   if(CL.busy) return;
-  var k = CL.id; if(!CL.idem[k]) CL.idem[k] = 'cl-' + (typeof ckUUID === 'function' ? ckUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+  var k = CL.id + '|' + (CL.sel || 'cl_nick'); if(!CL.idem[k]) CL.idem[k] = 'cl-' + (typeof ckUUID === 'function' ? ckUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
   var b = document.getElementById('cl-ok'), er = document.getElementById('cl-err'); CL.busy = true; if(b){ b.disabled = true; b.innerHTML = '<span class="rc-spin"></span> Procesando…'; }
-  ckApi('pagar', { items: [{ clave: 'cl_nick', ff_id: CL.id }], idem: CL.idem[k] }, true).then(function(j){
+  ckApi('pagar', { items: [{ clave: CL.sel || 'cl_nick', ff_id: CL.id }], idem: CL.idem[k] }, true).then(function(j){
     CL.busy = false;
     if(!j || !j.ok){
       if(b){ b.disabled = false; b.textContent = 'Pagar ' + clM(CL.precio); }
@@ -25943,4 +25943,37 @@ function segPintar(){
     };
   }
   try{ var q = new URL(location.href).searchParams.get('seguir'); if(q){ var go = function(){ segAbrir(q); }; if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else setTimeout(go, 50); } }catch(e){}
+})();
+
+
+/* ═══ Craftland · 3 paquetes: +60K · +120K · +240K seguidores (el precio y el stock vienen del servidor) ═══ */
+function clPaqTxt(){ var p = (CL.paqs || []).filter(function(x){ return x.clave === CL.sel; })[0]; return p ? p.nombre.replace(/^Nick Verde · /, 'Nick Verde · ') : 'Nick Verde' + (CL.faltan != null ? ' · +' + clN(CL.faltan) + ' seguidores' : ''); }
+function clElegir(clave, sinPintar){
+  var p = (CL.paqs || []).filter(function(x){ return x.clave === clave; })[0]; if(!p) return;
+  CL.sel = p.clave; CL.precio = Number(p.precio) || CL.precio; CL.disp = !!CL.dispG && !!p.disponible;
+  if(!CL.dispG) CL.motivo = CL.motivo || 'Sin stock por ahora.'; else if(!p.disponible) CL.motivo = 'Este paquete no tiene stock por ahora. Prueba con otro.';
+  if(!sinPintar) clPintar();
+}
+(function(){
+  if(typeof clPintar !== 'function') return;
+  var _p = clPintar;
+  clPintar = function(){
+    var r = _p.apply(this, arguments);
+    try{
+      if(!(CL.paqs && CL.paqs.length)) return r;
+      if(!document.getElementById('clp-css')){ var st = document.createElement('style'); st.id = 'clp-css';
+        st.textContent = '.clp-g{display:grid;grid-template-columns:repeat(3,1fr);gap:.45rem;margin:.7rem 0 .8rem}.clp-o{position:relative;text-align:left;background:#0f141d;border:1px solid #263043;border-radius:12px;padding:.65rem .6rem;color:#e7eaf0;font-family:inherit;cursor:pointer}'
+          + '.clp-o b{display:block;font-size:.98rem}.clp-o small{display:block;color:#8b96aa;font-size:.7rem;margin-top:.1rem}.clp-o em{display:block;font-style:normal;font-weight:800;color:#7dd3fc;margin-top:.35rem;font-size:.9rem}'
+          + '.clp-o.on{border-color:#3b82f6;background:#13213a}.clp-o.off{opacity:.45}.clp-o.off em{color:#94a3b8}@media(max-width:380px){.clp-g{gap:.3rem}.clp-o{padding:.55rem .45rem}.clp-o b{font-size:.88rem}}';
+        document.head.appendChild(st); }
+      var box = document.querySelector('#cl-res .cl-box'); if(!box) return r;
+      var g = '<div class="clp-g">' + CL.paqs.map(function(p){ var m = /\+\s*(\d+K)/i.exec(p.nombre), t = m ? '+' + m[1].toUpperCase() : p.nombre;
+        return '<button type="button" class="clp-o' + (p.clave === CL.sel ? ' on' : '') + (p.disponible ? '' : ' off') + '" onclick="clElegir(\'' + p.clave + '\')"><b>' + clEsc(t) + '</b><small>seguidores</small><em>' + (p.disponible ? clM(p.precio) : 'Sin stock') + '</em></button>'; }).join('') + '</div>';
+      // en lugar de "seguidores que te enviamos / meta" (eso era del paquete básico) se eligen los paquetes
+      Array.prototype.forEach.call(box.querySelectorAll('.cl-pr'), function(x){ if(/te enviamos|Meta/i.test(x.textContent)) x.remove(); });
+      var t = box.querySelector('b'); if(t){ t.textContent = 'Nick Verde · elige tu paquete'; t.insertAdjacentHTML('afterend', g); }
+      Array.prototype.forEach.call(box.querySelectorAll('.cl-pr'), function(x){ if(/Precio/i.test(x.textContent)){ var v = x.querySelector('b'); if(v) v.textContent = clM(CL.precio); } });
+    }catch(e){}
+    return r;
+  };
 })();
