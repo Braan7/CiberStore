@@ -87,11 +87,11 @@ async function jugador(id){
   // la respuesta puede venir directa o dentro de data / player
   const raiz = r.json || {}, o = (raiz.data && typeof raiz.data === 'object' ? raiz.data : null) || (raiz.player && typeof raiz.player === 'object' ? raiz.player : null) || raiz;
   if(r.status === 404 || r.status === 400 || o.found === false || raiz.found === false) return { ok: false, code: 'NOT_FOUND', message: 'No encontramos ese ID. Revísalo.' };
-  const noEleg = o.eligible === false || raiz.eligible === false || r.status === 409;
-  if(noEleg){ const m = o.message || raiz.message || err(raiz); return { ok: false, code: 'no_elegible', message: 'Este perfil no puede recibir el Nick Verde' + (m ? ': ' + String(m).slice(0, 140) : '.') }; }
-  if(r.status !== 200 || !r.json || (raiz.ok === false && !o.nick)) return { ok: false, code: 'proveedor', alerta: 'consulta de jugador falló: ' + (ultimo || ('respondió ' + r.status + ' ' + (codigo(raiz) || err(raiz) || r.text || '').slice(0, 80))), message: 'No se pudo consultar el jugador. Intenta de nuevo.' };
+  // "eligible: false" es sobre el Nick Verde básico (meta de 60K). El ID sí existe: se devuelve como encontrado y cada paquete decide (api/comprar.js)
+  const noEleg = o.eligible === false || raiz.eligible === false || r.status === 409, motivoNo = noEleg ? String(o.message || raiz.message || err(raiz) || '').slice(0, 140) : '';
+  if((r.status !== 200 && !(r.status === 409 && (o.nick || o.found))) || !r.json || (raiz.ok === false && !o.nick && !noEleg)) return { ok: false, code: 'proveedor', alerta: 'consulta de jugador falló: ' + (ultimo || ('respondió ' + r.status + ' ' + (codigo(raiz) || err(raiz) || r.text || '').slice(0, 80))), message: 'No se pudo consultar el jugador. Intenta de nuevo.' };
   const f = o.followers || raiz.followers || {}, num = v => (v != null && v !== '' && isFinite(Number(v))) ? Number(v) : null;
-  return { ok: true, nick: (o.nick || o.nickname || o.name) ? String(o.nick || o.nickname || o.name).slice(0, 40) : '', nivel: num(o.level),
+  return { ok: true, elegible: !noEleg, motivo_no: motivoNo, nick: (o.nick || o.nickname || o.name) ? String(o.nick || o.nickname || o.name).slice(0, 40) : '', nivel: num(o.level),
     seguidores: num(f.current != null ? f.current : o.followers_current), meta: num(f.target != null ? f.target : o.followers_target), faltan: num(f.missing != null ? f.missing : o.followers_missing) };
 }
 

@@ -832,6 +832,18 @@ module.exports = async function handler(req, res){
       if(v.ok) C.set(k, { t: Date.now(), v });
       return enviar(res, v);
     }
+    // ── Craftland (público): los paquetes con precio y stock, para elegir antes de poner el ID ──
+    if(a === 'cl_paquetes'){
+      if(limite('clq|' + ip, 60, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera unos segundos.' }, 429);
+      const C = (global.__clq || (global.__clq = { t: 0, v: null }));
+      if(C.v && Date.now() - C.t < 30000) return enviar(res, C.v);
+      await clAsegurar().catch(() => {});
+      const k = await leerCatalogo(), paqs = (k.productos || []).filter(x => /^cl_(60|120|240)$/.test(x.clave) && x.activo !== false).sort((x, y) => CRAFT.nivelDe(x.clave) - CRAFT.nivelDe(y.clave));
+      const [dsp, sk] = await Promise.all([CRAFT.disponible().catch(() => ({ ok: false })), CRAFT.stockInfo().catch(() => ({ ok: false }))]);
+      const v = { ok: true, disponible: !!dsp.ok, motivo: dsp.ok ? null : (dsp.message || 'Sin stock por ahora.'),
+        paquetes: paqs.map(x => { const n = CRAFT.nivelDe(x.clave), nv = sk.ok && sk.niveles ? sk.niveles[n] : null; return { clave: x.clave, nivel: n, nombre: x.nombre, precio: Number(x.precio), disponible: !!dsp.ok && (!nv || nv.disponible) }; }) };
+      C.t = Date.now(); C.v = v; return enviar(res, v);
+    }
     if(a === 'cl_seguir'){
       if(limite('sg|' + ip, 40, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera unos segundos.' }, 429);
       const code = String(b.code || '').replace(/^CL-/i, '').slice(0, 60), c = (global.__sgc || (global.__sgc = new Map())), x = c.get(code);
@@ -1487,22 +1499,18 @@ module.exports = async function handler(req, res){
       await clAsegurar().catch(() => {});
       const k = await leerCatalogo(); const paqs = (k.productos || []).filter(x => /^cl_(60|120|240)$/.test(x.clave)).sort((x, y) => CRAFT.nivelDe(x.clave) - CRAFT.nivelDe(y.clave)); const prod = paqs[0] || (k.productos || []).find(x => x.clave === 'cl_nick');
       if(!prod) return enviar(res, { ok: false, code: 'sin_catalogo', message: 'Este servicio aún no está activado. Falta ejecutar craftland.sql en Supabase.' });
-      const [j0, dsp, sk, pfj] = await Promise.all([CRAFT.jugador(id), CRAFT.disponible(), CRAFT.stockInfo().catch(() => ({ ok: false })), conTope(ffPerfilDe(id).catch(() => null), 9000)]);
+      // Solo el verificador de Craftland decide (el del Servidor 1 no se usa aquí). El de likes solo aporta la foto y el banner del perfil.
+      const [j, dsp, sk, pfj] = await Promise.all([CRAFT.jugador(id), CRAFT.disponible(), CRAFT.stockInfo().catch(() => ({ ok: false })), conTope(ffPerfilDe(id).catch(() => null), 9000)]);
       const perf = pfj && pfj.ok ? pfj.perfil : null;
-      let j = j0;
-      // Alternativa: si el verificador de Craftland no responde, se confirma el ID con el verificador del Servidor 1 (no cobra nada)
-      if(!j.ok && (j.code === 'proveedor' || j.code === 'limite')){
-        const alt = await clVerificarAlt(id).catch(() => null);
-        if(alt && alt.existe === false) j = { ok: false, code: 'NOT_FOUND', message: 'No encontramos ese ID. Revísalo.', alerta: j.alerta };
-        else if(alt && alt.existe) j = { ok: true, nick: alt.nombre || '', seguidores: null, meta: null, faltan: null, alt: true, alerta: j.alerta };
-        else if(perf) j = { ok: true, nick: perf.nick || '', seguidores: null, meta: null, faltan: null, alt: true, alerta: j.alerta };
-        else if(pfj && pfj.code === 'NOT_FOUND') j = { ok: false, code: 'NOT_FOUND', message: 'No encontramos ese ID. Revísalo.', alerta: j.alerta };
-      }
       if(j.alerta) AL.avisarFalla(j.code === 'llave' ? 'craft' : 'craft_jug', '🔴 CRAFTLAND: ' + j.alerta, j.code === 'llave' ? 'Revisa CRAFT_API_KEY en Vercel.' : 'El cliente vio «intenta de nuevo». Si se repite, avisa al proveedor.', 30 * 60000).catch(() => {});
       if(!j.ok) return enviar(res, { ok: false, code: j.code, message: j.message }, j.code === 'NOT_FOUND' ? 404 : j.code === 'id' ? 400 : 503);
+      // Un perfil que ya tiene el Nick Verde (ya llegó a la meta de 60K) no puede pedir +60K, pero sí +120K y +240K (el proveedor lo confirma al hacer el pedido)
+      const elegDe = n => j.elegible !== false || n >= 120;
+      const motivoNo = j.elegible === false ? ('Este perfil ya no puede recibir el paquete de +60K' + (j.motivo_no ? ' (' + j.motivo_no + ')' : '') + '. Puedes pedir +120K o +240K.') : null;
       const pfOut = perf ? { avatar: perf.avatar || null, banner: perf.banner || null, nivel: perf.nivel != null ? perf.nivel : (j.nivel || null), likes: perf.likes, region: perf.region || null, clan: perf.clan || null } : (j.nivel ? { nivel: j.nivel } : null);
-      return enviar(res, { ok: true, ff_id: id, nick: j.nick || (perf && perf.nick) || '', perfil: pfOut, verificado_alt: !!j.alt, seguidores: j.seguidores, meta: j.meta, faltan: j.faltan, disponible: !!dsp.ok, motivo: dsp.ok ? null : dsp.message, precio: Number(prod.precio), nombre: prod.nombre, saldo: Number(p.saldo) || 0,
-        paquetes: paqs.map(x => { const n = CRAFT.nivelDe(x.clave), nv = sk.ok && sk.niveles ? sk.niveles[n] : null; return { clave: x.clave, nivel: n, nombre: x.nombre, precio: Number(x.precio), disponible: !!dsp.ok && (!nv || nv.disponible) }; }) });
+      return enviar(res, { ok: true, ff_id: id, nick: j.nick || (perf && perf.nick) || '', perfil: pfOut, seguidores: j.seguidores, meta: j.meta, faltan: j.faltan, elegible_basico: j.elegible !== false, motivo_no: motivoNo,
+        disponible: !!dsp.ok, motivo: dsp.ok ? null : dsp.message, precio: Number(prod.precio), nombre: prod.nombre, saldo: Number(p.saldo) || 0,
+        paquetes: paqs.map(x => { const n = CRAFT.nivelDe(x.clave), nv = sk.ok && sk.niveles ? sk.niveles[n] : null; return { clave: x.clave, nivel: n, nombre: x.nombre, precio: Number(x.precio), disponible: !!dsp.ok && (!nv || nv.disponible), elegible: elegDe(n) }; }) });
     }
 
     // ───────── diamantes al 50%: qué paquetes le quedan a un ID ─────────
