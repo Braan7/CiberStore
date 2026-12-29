@@ -39,8 +39,12 @@ const iguales = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const J = o => JSON.stringify(o);
 const cubos = new Map();
 // ── Cuenta admin de la tienda (sin límites, saldo ilimitado, sí sale en rankings). Varias separadas por coma en Vercel: TIENDA_ADMIN_USER ──
-const ADM_TIENDA = () => String(process.env.TIENDA_ADMIN_USER || 'ciber').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
+// Cuentas internas: sin límites de compras, sí salen en rankings y lo que compran NO cuenta como venta en Ganancias
+const ADM_TIENDA = () => String(process.env.TIENDA_ADMIN_USER || 'ciber,cibeer,ciberpy2').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
 const esAdmT = u => !!u && ADM_TIENDA().includes(String(u).toLowerCase());
+// Solo estas tienen saldo que se rellena solo (la cuenta para comprar; la del admin "Ciber" NO): TIENDA_SALDO_USER en Vercel
+const SALDO_AUTO = () => String(process.env.TIENDA_SALDO_USER || 'cibeer,ciberpy2').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
+const esSaldoAuto = u => !!u && SALDO_AUTO().includes(String(u).toLowerCase());
 const ADM_UIDS = (global.__admUids || (global.__admUids = new Set()));
 const ADM_SALDO_MIN = 50000, ADM_SALDO = 100000;   // si baja de 50 mil se rellena solo a 100 mil (no hay que recargar)
 function limite(clave, max, ms){
@@ -1240,11 +1244,12 @@ module.exports = async function handler(req, res){
     const p = Array.isArray(r0.json) ? r0.json[0] : null;
     if(!p || !(await CRED.ok(p, h))) return enviar(res, { ok: false, code: 'credenciales', message: 'Vuelve a iniciar sesión' }, 401);
     const uid = String(p.id);
-    if(esAdmT(p.username)){
-      ADM_UIDS.add(uid);
-      const sa = Number(p.saldo) || 0;
-      if(sa < ADM_SALDO_MIN){ const rr = await rpc('ajustar_saldo', { p_user_id: uid, p_delta: Math.round((ADM_SALDO - sa) * 100) / 100 }).catch(() => null); if(rr && rr.status < 300) p.saldo = ADM_SALDO;
-        else { const pt = await rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ saldo: ADM_SALDO }) }).catch(() => null); if(pt && pt.status < 300) p.saldo = ADM_SALDO; } }
+    if(esAdmT(p.username)) ADM_UIDS.add(uid);
+    if(esSaldoAuto(p.username) && (Number(p.saldo) || 0) < ADM_SALDO_MIN){
+      // Saldo interno para comprar: se pone directo en la cuenta (sin movimiento de recarga, así no cuenta como depósito ni venta)
+      const pt = await rest('profiles?id=eq.' + encodeURIComponent(uid), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ saldo: ADM_SALDO }) }).catch(() => null);
+      if(pt && pt.status < 300) p.saldo = ADM_SALDO;
+      else { const sa = Number(p.saldo) || 0, rr = await rpc('ajustar_saldo', { p_user_id: uid, p_delta: Math.round((ADM_SALDO - sa) * 100) / 100 }).catch(() => null); if(rr && rr.status < 300) p.saldo = ADM_SALDO; }
     }
     // Modo "solo admin": mientras esté activo (bloqueo_saldo.sql) nadie más gasta saldo
     if((a === 'pagar' || a === 'hz_pagar' || a === 'likes_enviar' || a === 'lc_enviar') && await BQ.bloqueado(p.username)) return enviar(res, { ok: false, code: 'mantenimiento', message: BQ.MSG });
