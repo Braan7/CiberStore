@@ -18,7 +18,7 @@ async function http(path, opts, ms){
   opts = opts || {}; const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms || 12000);
   try{
     const r = await fetch(BASE() + path, { method: opts.method || 'GET', signal: ctrl.signal,
-      headers: Object.assign({ 'X-API-Key': KEY(), Accept: 'application/json' }, opts.body ? { 'Content-Type': 'application/json' } : {}),
+      headers: Object.assign({ 'X-API-Key': KEY(), Authorization: 'Bearer ' + KEY(), Accept: 'application/json' }, opts.body ? { 'Content-Type': 'application/json' } : {}),
       body: opts.body ? JSON.stringify(opts.body) : undefined });
     let j = null; const txt = await r.text(); try{ j = JSON.parse(txt); }catch(e){}
     return { status: r.status, json: j, text: txt.slice(0, 300) };
@@ -27,6 +27,16 @@ async function http(path, opts, ms){
 const err = j => String((j && (j.error || j.message)) || '').slice(0, 200);
 const codigo = j => String((j && j.code) || '');
 
+// Paquetes del proveedor ("level" en POST /api/v1/order): 6 = Nick Verde · 60 / 120 / 240 = +60k / +120k / +240k seguidores
+// Costo por paquete en centavos de R$ (el proveedor solo informa el del nivel básico). Se puede cambiar en Vercel: CRAFT_COSTOS="6:1350,60:1400,120:2700,240:4800"
+const NIVELES = [6, 60, 120, 240];
+function costos(){
+  const c = { 6: 1350, 60: 1400, 120: 2700, 240: 4800 };
+  String(process.env.CRAFT_COSTOS || '').split(',').forEach(x => { const m = /^\s*(\d+)\s*:\s*(\d+)\s*$/.exec(x); if(m && NIVELES.includes(Number(m[1]))) c[m[1]] = Number(m[2]); });
+  return c;
+}
+// clave del catálogo → nivel: cl_60 → 60, cl_120 → 120, cl_240 → 240; cl_nick (o cualquier otra) → 6
+function nivelDe(clave){ const m = /^cl_(\d+)$/.exec(String(clave || '')); const n = m ? Number(m[1]) : 6; return NIVELES.includes(n) ? n : 6; }
 function mapEstado(s){
   s = String(s || '').toLowerCase();
   if(/conclu|complet|done|entreg/.test(s)) return 'COMPLETED';
@@ -49,11 +59,12 @@ async function balance(){
 }
 
 // Antes de cobrar al cliente: el proveedor responde y tiene saldo para un pedido
-async function disponible(){
+async function disponible(nivel){
   if(!KEY()) return { ok: false, code: 'sin_configurar', message: 'Este servicio aún no está activado.' };
   let b; try{ b = await balance(); }catch(e){ return { ok: false, code: 'proveedor', message: 'El servicio no responde. Intenta en unos minutos.' }; }
   if(!b.ok) return b.code === 'llave' ? { ok: false, code: 'llave', alerta: b.alerta, message: 'Servicio en mantenimiento. Intenta más tarde.' } : { ok: false, code: 'proveedor', message: 'El servicio no responde. Intenta en unos minutos.' };
-  if(b.costo > 0 && b.saldo != null && b.saldo < b.costo) return { ok: false, code: 'sin_saldo_prov', alerta: 'sin saldo para entregar (tiene ' + (b.texto || (b.saldo / 100).toFixed(2)) + ', cada pedido cuesta ' + (b.costo / 100).toFixed(2) + ')', message: 'Sin stock por ahora. Vuelve a intentar más tarde: no se te cobró.' };
+  const cn = nivel && nivel !== 6 ? (costos()[nivel] || b.costo) : b.costo;
+  if(cn > 0 && b.saldo != null && b.saldo < cn) return { ok: false, code: 'sin_saldo_prov', alerta: 'sin saldo para entregar (tiene ' + (b.texto || (b.saldo / 100).toFixed(2)) + ', el paquete cuesta R$ ' + (cn / 100).toFixed(2) + ')', message: 'Sin stock por ahora. Vuelve a intentar más tarde: no se te cobró.' };
   if(!(b.venta > 0)) return { ok: false, code: 'sin_precio', alerta: 'no tienes precio de venta definido en tu Perfil del proveedor (sin eso no acepta pedidos)', message: 'Servicio en mantenimiento. Intenta más tarde.' };
   return { ok: true };
 }
@@ -78,7 +89,8 @@ async function comprar(b){
   if(!KEY()) return { success: false, code: 'ENDPOINT_DISABLED', error: 'Servicio no configurado' };
   if(!idOk(pid)) return { success: false, code: 'PURCHASE_FAILED', error: 'ID inválido' };
   let r;
-  try{ r = await http('/api/v1/order', { method: 'POST', body: { player_id: pid } }, 15000); }
+  const nivel = nivelDe(b.producto);
+  try{ r = await http('/api/v1/order', { method: 'POST', body: nivel === 6 ? { player_id: pid } : { player_id: pid, level: nivel } }, 15000); }
   catch(e){ return { success: false, code: 'PROVIDER_ERROR', error: 'El proveedor tardó en responder: se está verificando (no se reembolsa solo)' }; }
   if(r.status === 401 || r.status === 403) return { success: false, code: 'ENDPOINT_DISABLED', error: 'Proveedor no disponible', alerta: 'rechazó la llave o la cuenta (' + r.status + ' ' + codigo(r.json) + ')' };
   if(r.status === 429 || r.status === 503) return { success: false, code: 'ENDPOINT_DISABLED', error: 'El servicio está saturado. Se te devolvió el saldo: intenta de nuevo en un momento.' };
@@ -137,6 +149,8 @@ async function stockInfo(){
   let b; try{ b = await balance(); }catch(e){ return { ok: false, code: 'proveedor' }; }
   if(!b.ok) return { ok: false, code: b.code };
   const unidades = b.costo > 0 && b.saldo != null ? Math.max(0, Math.floor(b.saldo / b.costo)) : null;
-  return { ok: true, disponible: unidades !== 0 && b.venta > 0, unidades, servidor: null, saldo_cents: b.saldo, precio_cents: b.costo, venta_cents: b.venta, moneda: 'BRL', saldo_texto: b.texto };
+  const C = costos(); C[6] = b.costo || C[6]; const niveles = {};
+  NIVELES.forEach(n => { const u = C[n] > 0 && b.saldo != null ? Math.max(0, Math.floor(b.saldo / C[n])) : null; niveles[n] = { costo_cents: C[n], unidades: u, disponible: u !== 0 && b.venta > 0 }; });
+  return { ok: true, disponible: unidades !== 0 && b.venta > 0, unidades, niveles, servidor: null, saldo_cents: b.saldo, precio_cents: b.costo, venta_cents: b.venta, moneda: 'BRL', saldo_texto: b.texto };
 }
-module.exports = { stockInfo, jugador, disponible, comprar, estado, proxy, idOk, seguir };
+module.exports = { stockInfo, jugador, disponible, comprar, estado, proxy, idOk, seguir, nivelDe, costos, NIVELES };

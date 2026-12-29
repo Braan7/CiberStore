@@ -388,6 +388,27 @@ async function leerCatalogo(){
 }
 
 
+// ═══════════ CRAFTLAND · 3 paquetes (+60k $200 · +120k $390 · +240k $585 MXN). Se crean solos en catalogo_checkout la primera vez,
+//   copiando las columnas del producto que ya existía (cl_nick). Después los precios se cambian en Admin → Productos y precios. ═══════════
+const CL_PAQ = [
+  { clave: 'cl_60', nivel: 60, nombre: 'Nick Verde · +60K seguidores', precio: 200 },
+  { clave: 'cl_120', nivel: 120, nombre: 'Nick Verde · +120K seguidores', precio: 390 },
+  { clave: 'cl_240', nivel: 240, nombre: 'Nick Verde · +240K seguidores', precio: 585 }
+];
+async function clAsegurar(){
+  if(global.__clOk && Date.now() - global.__clOk < 600000) return;
+  const r = await rest('catalogo_checkout?clave=in.(cl_nick,cl_60,cl_120,cl_240)&select=*');
+  if(r.status >= 400 || !Array.isArray(r.json)) return;
+  const ya = new Set(r.json.map(x => x.clave)), base = r.json.find(x => x.clave === 'cl_nick') || r.json[0];
+  const falt = CL_PAQ.filter(x => !ya.has(x.clave));
+  if(falt.length && base){
+    const filas = falt.map((x, i) => { const f = Object.assign({}, base); ['id', 'created_at', 'updated_at', 'creado', 'actualizado', 'actualizada'].forEach(k => delete f[k]);
+      return Object.assign(f, { clave: x.clave, srv: x.clave, nombre: x.nombre, precio: x.precio, activo: true, orden: (Number(base.orden) || 0) + 1 + i, mayoreo_min: null, mayoreo_precio: null }); });
+    const w = await rest('catalogo_checkout', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: J(filas) });
+    if(w.status >= 400) return;
+  }
+  global.__clOk = Date.now();
+}
 // ═══════════ DIAMANTES AL 50 % (Volsever · Pagostore): cada paquete se puede usar UNA sola vez por ID de Free Fire ═══════════
 // La llave vive SOLO en Vercel: VOLSEVER_API_KEY. Los precios están en la tabla catalogo_checkout (claves d50_110 … d50_6160).
 const D50_PACKS = [110, 341, 572, 1166, 2398, 6160];
@@ -693,7 +714,7 @@ module.exports = async function handler(req, res){
     if(limite('g|' + ip, 400, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiadas solicitudes, espera un momento' }, 429);
 
     const lkPrecioPub = async () => { try{ const k = await leerCatalogo(); const x = (k.productos || []).find(y => y.clave === 'likes_auto'); return x ? Number(x.precio) : null; }catch(e){ return null; } };
-    const clPrecioPub = async () => { try{ const k = await leerCatalogo(); const x = (k.productos || []).find(y => y.clave === 'cl_nick'); return x ? Number(x.precio) : null; }catch(e){ return null; } };
+    const clPrecioPub = async () => { try{ await clAsegurar().catch(() => {}); const k = await leerCatalogo(); const x = (k.productos || []).find(y => y.clave === 'cl_60') || (k.productos || []).find(y => y.clave === 'cl_nick'); return x ? Number(x.precio) : null; }catch(e){ return null; } };
     // ── Stock visible (público): likes y Craftland. Con sesión de admin devuelve además el detalle del proveedor ──
     // ── Servidor 2 (público): precio por unidad, mínimo/máximo y stock SUR / US de Caja EVO, Token EVO y Pase Booyah ──
     if(a === 'hz_info'){
@@ -749,7 +770,7 @@ module.exports = async function handler(req, res){
         const cof = g => { if(!co || !co.ok || !co.stock) return { ok: false }; const ks = Object.keys(co.stock).filter(k => k.indexOf(g === 'caja' ? 'cj' : 'fa') === 0), v = ks.map(k => co.stock[k]); const t = co.total ? co.total[g] : null; return { ok: !!v.length, total: t == null ? null : Number(t), disponible: v.some(x => x === 'ok'), todos: v.every(x => x === 'ok') }; };
         global.__stk = { t: Date.now(), adm, v: { ok: true,
           likes: { ok: !!lk.ok, restantes: lk.ok ? lk.restantes : null, disponible: lk.ok ? (lk.restantes == null ? true : lk.restantes > 0) : null },
-          craftland: { ok: !!cf.ok, disponible: cf.ok ? cf.disponible : null, unidades: cf.ok ? cf.unidades : null },
+          craftland: { ok: !!cf.ok, disponible: cf.ok ? cf.disponible : null, unidades: cf.ok ? cf.unidades : null, niveles: cf.ok ? cf.niveles : null },
           pase: { ok: !!pj.ok, unidades: pj.ok ? pj.unidades : null, visibles: pj.ok ? pj.visibles : null, disponible: pj.ok && pj.unidades != null ? pj.unidades > 0 : null, ms: pj.ms == null ? null : pj.ms },
           hexz: hx && hx.ok ? { ok: true, caja: hzPub(hx.caja), fragmento: hzPub(hx.fragmento), pase: hzPub(hx.pase) } : { ok: false, code: (hx && hx.code) || 'error' },
           co: { caja: cof('caja'), fragmento: cof('fragmento') },
@@ -1379,12 +1400,14 @@ module.exports = async function handler(req, res){
     if(a === 'cl_check'){
       if(limite('cl|' + uid, 20, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Demasiadas consultas, espera un momento.' }, 429);
       const id = String(b.ff_id || '').replace(/\D/g, '');
-      const k = await leerCatalogo(); const prod = (k.productos || []).find(x => x.clave === 'cl_nick');
+      await clAsegurar().catch(() => {});
+      const k = await leerCatalogo(); const paqs = (k.productos || []).filter(x => /^cl_(60|120|240)$/.test(x.clave)).sort((x, y) => CRAFT.nivelDe(x.clave) - CRAFT.nivelDe(y.clave)); const prod = paqs[0] || (k.productos || []).find(x => x.clave === 'cl_nick');
       if(!prod) return enviar(res, { ok: false, code: 'sin_catalogo', message: 'Este servicio aún no está activado. Falta ejecutar craftland.sql en Supabase.' });
-      const [j, dsp] = await Promise.all([CRAFT.jugador(id), CRAFT.disponible()]);
+      const [j, dsp, sk] = await Promise.all([CRAFT.jugador(id), CRAFT.disponible(), CRAFT.stockInfo().catch(() => ({ ok: false }))]);
       if(j.alerta) AL.avisarFalla('craft', '🔴 CRAFTLAND: ' + j.alerta, 'Revisa CRAFT_API_KEY en Vercel.', 30 * 60000).catch(() => {});
       if(!j.ok) return enviar(res, { ok: false, code: j.code, message: j.message }, j.code === 'NOT_FOUND' ? 404 : j.code === 'id' ? 400 : 503);
-      return enviar(res, { ok: true, ff_id: id, nick: j.nick, seguidores: j.seguidores, meta: j.meta, faltan: j.faltan, disponible: !!dsp.ok, motivo: dsp.ok ? null : dsp.message, precio: Number(prod.precio), nombre: prod.nombre, saldo: Number(p.saldo) || 0 });
+      return enviar(res, { ok: true, ff_id: id, nick: j.nick, seguidores: j.seguidores, meta: j.meta, faltan: j.faltan, disponible: !!dsp.ok, motivo: dsp.ok ? null : dsp.message, precio: Number(prod.precio), nombre: prod.nombre, saldo: Number(p.saldo) || 0,
+        paquetes: paqs.map(x => { const n = CRAFT.nivelDe(x.clave), nv = sk.ok && sk.niveles ? sk.niveles[n] : null; return { clave: x.clave, nivel: n, nombre: x.nombre, precio: Number(x.precio), disponible: !!dsp.ok && (!nv || nv.disponible) }; }) });
     }
 
     // ───────── diamantes al 50%: qué paquetes le quedan a un ID ─────────
@@ -1485,7 +1508,7 @@ module.exports = async function handler(req, res){
         const rep = await rest('ordenes_saldo?idem=eq.' + encodeURIComponent(idem) + '&select=id&limit=1');
         if(!(Array.isArray(rep.json) && rep.json.length)){   // un reintento de un pedido ya hecho no se vuelve a validar
           if(limite('clp|' + uid, 20, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera un momento antes de otro pedido.' }, 429);
-          const dsp = await CRAFT.disponible();
+          const dsp = await CRAFT.disponible(CRAFT.nivelDe(cl[0].clave));
           if(dsp.alerta) AL.avisarFalla('craft', '🔴 CRAFTLAND: ' + dsp.alerta, 'Revisa CRAFT_API_KEY en Vercel.', 30 * 60000).catch(() => {});
           if(!dsp.ok) return enviar(res, { ok: false, code: dsp.code, message: dsp.message }, 503);
         }
