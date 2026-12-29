@@ -24331,12 +24331,13 @@ doLogin = function(){
 var ACP = { t:0 };
 function acpRevisar(forzar){
   if(typeof authSession === 'undefined' || !authSession || (typeof isGuest !== 'undefined' && isGuest) || typeof pfApi !== 'function') return;
-  if(!forzar && Date.now() - ACP.t < 10 * 60000) return;
+  if(!forzar && Date.now() - ACP.t < 3 * 60000) return;
   if(Date.now() - ACP.t < 20000) return;
   ACP.t = Date.now();
   pfApi('aviso_compras').then(function(r){ if(r && r.enviados > 0 && typeof showToast === 'function') showToast('Te enviamos el comprobante a tu correo', 3000); });
 }
 setTimeout(function(){ acpRevisar(); }, 9000);
+setInterval(function(){ if(!document.hidden) acpRevisar(); }, 3 * 60000);
 if(typeof window.registrarPedido === 'function'){
   var _regPedAcp = window.registrarPedido;
   window.registrarPedido = function(){ var r = _regPedAcp.apply(this, arguments); setTimeout(function(){ acpRevisar(true); }, 25000); setTimeout(function(){ acpRevisar(true); }, 120000); return r; };
@@ -25846,4 +25847,100 @@ function rg3Ir(n){ RG2.srv3 = n; ckPintarLista(); }
     if(CK.offline) body = '<div class="ck-note" style="margin-bottom:.7rem;color:#ffd08a;border-color:rgba(255,184,77,.4)">' + ckEsc(CK.offMsg) + ' <button type="button" class="ck-ver" onclick="ckListaCargar()">Reintentar</button></div>' + body;
     c.innerHTML = h + body;
   };
+})();
+
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   SEGUIMIENTO DE CRAFTLAND EN TIEMPO REAL · con la marca CIBERSTORE
+   Link para compartir: https://ciberstore.lat/?seguir=CÓDIGO  (abre aunque no tengas sesión; no muestra al proveedor)
+   ═════════════════════════════════════════════════════════════════════════════ */
+var SEG = { code:null, t:null, d:null };
+function segCodigoDe(x){ try{ var m = JSON.stringify(x || '').match(/CL-([A-Za-z0-9_-]{4,48})/); return m ? m[1] : null; }catch(e){ return null; } }
+function segUrl(c){ return location.origin + location.pathname + '?seguir=' + encodeURIComponent(c); }
+function segEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function segN(n){ return n == null ? '—' : Number(n).toLocaleString('es-MX'); }
+function segCss(){
+  if(document.getElementById('seg-css')) return; var st = document.createElement('style'); st.id = 'seg-css';
+  st.textContent = '#seg-ov{position:fixed;inset:0;z-index:99995;background:#080b11;overflow:auto;display:none;color:#e7eaf0;font-family:inherit}#seg-ov.on{display:block}'
+    + '.seg-w{max-width:520px;margin:0 auto;padding:1.1rem 1.1rem 2.5rem}.seg-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.3rem}'
+    + '.seg-logo{font-weight:800;letter-spacing:.06em;font-size:1.05rem;color:#fff}.seg-logo span{color:#3b82f6}.seg-x{background:none;border:1px solid #273042;color:#cbd5e1;border-radius:10px;padding:.45rem .8rem;font-family:inherit;cursor:pointer}'
+    + '.seg-card{background:#11161f;border:1px solid #1f2735;border-radius:16px;padding:1.15rem 1.1rem;margin-bottom:.9rem}.seg-k{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:#7f8aa0;font-weight:700}'
+    + '.seg-h{font-size:1.35rem;font-weight:800;margin:.25rem 0 .15rem;color:#fff}.seg-sub{color:#93a0b5;font-size:.86rem}'
+    + '.seg-st{display:inline-flex;align-items:center;gap:.45rem;margin-top:.8rem;border-radius:999px;padding:.32rem .75rem;font-size:.8rem;font-weight:700;background:rgba(59,130,246,.12);color:#93c5fd}.seg-st i{width:8px;height:8px;border-radius:50%;background:currentColor}'
+    + '.seg-st.ok{background:rgba(74,222,128,.12);color:#86efac}.seg-st.ko{background:rgba(248,113,113,.12);color:#fca5a5}.seg-st.pe{background:rgba(251,191,36,.12);color:#fcd34d}.seg-st.vivo i{animation:segp 1.4s infinite}@keyframes segp{50%{opacity:.25}}'
+    + '.seg-bar{height:12px;border-radius:99px;background:#1b2230;overflow:hidden;margin:1rem 0 .5rem}.seg-bar b{display:block;height:100%;background:#22c55e;border-radius:99px;transition:width .6s}'
+    + '.seg-pct{display:flex;justify-content:space-between;font-size:.82rem;color:#93a0b5}.seg-pct b{color:#fff;font-size:1rem}'
+    + '.seg-g{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.9rem}.seg-g div{background:#0c1118;border:1px solid #1b2230;border-radius:12px;padding:.6rem .55rem;text-align:center}.seg-g small{display:block;color:#7f8aa0;font-size:.7rem}.seg-g b{font-size:1rem;color:#fff}'
+    + '.seg-b{display:flex;gap:.5rem;flex-wrap:wrap}.seg-b button{flex:1;min-width:140px;border:1px solid #273042;background:transparent;color:#e7eaf0;border-radius:11px;padding:.7rem .8rem;font-weight:700;font-family:inherit;cursor:pointer}.seg-b button.p{background:#2563eb;border-color:#2563eb;color:#fff}'
+    + '.seg-n{color:#7f8aa0;font-size:.76rem;line-height:1.5;text-align:center;margin-top:1rem}.seg-lnk{display:block;width:100%;box-sizing:border-box;margin-top:.7rem;background:#0c1118;border:1px solid #1b2230;border-radius:10px;padding:.55rem .65rem;color:#cbd5e1;font-size:.78rem;word-break:break-all}'
+    + '.seg-btn-ab{display:flex;align-items:center;justify-content:center;gap:.45rem;width:100%;margin-top:.6rem;border:1px solid #2563eb;background:rgba(37,99,235,.12);color:#bfdbfe;border-radius:11px;padding:.65rem;font-weight:700;font-family:inherit;cursor:pointer}';
+  document.head.appendChild(st);
+}
+function segAbrir(code){
+  code = String(code || '').replace(/^CL-/i, ''); if(!code) return; segCss();
+  var o = document.getElementById('seg-ov'); if(!o){ o = document.createElement('div'); o.id = 'seg-ov'; document.body.appendChild(o); }
+  SEG.code = code; SEG.d = null; o.classList.add('on'); document.body.style.overflow = 'hidden';
+  try{ var u = new URL(location.href); if(u.searchParams.get('seguir') !== code){ u.searchParams.set('seguir', code); history.replaceState(null, '', u.toString()); } }catch(e){}
+  segPintar(); segCargar();
+}
+function segCerrar(){
+  var o = document.getElementById('seg-ov'); if(o) o.classList.remove('on'); document.body.style.overflow = ''; clearTimeout(SEG.t); SEG.code = null;
+  try{ var u = new URL(location.href); if(u.searchParams.has('seguir')){ u.searchParams.delete('seguir'); history.replaceState(null, '', u.toString()); } }catch(e){}
+}
+function segCargar(){
+  clearTimeout(SEG.t); var c = SEG.code; if(!c) return;
+  fetch('/api/comprar', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ action:'cl_seguir', code:c }) })
+    .then(function(r){ return r.json(); }).catch(function(){ return { ok:false, message:'Sin conexión. Reintentando…' }; })
+    .then(function(j){ if(SEG.code !== c) return; SEG.d = j; SEG.hora = new Date(); segPintar(); if(!(j && j.ok && (j.estado === 'completado' || j.estado === 'fallido'))) SEG.t = setTimeout(segCargar, 15000); });
+}
+function segCopiar(){
+  var u = segUrl(SEG.code);
+  var ok = function(){ if(typeof showToast === 'function') showToast('Link copiado', 2000); };
+  try{ if(navigator.clipboard) return navigator.clipboard.writeText(u).then(ok, function(){ prompt('Copia el link:', u); }); }catch(e){}
+  prompt('Copia el link:', u);
+}
+function segCompartir(){
+  var u = segUrl(SEG.code), t = 'Sigue mi pedido de Nick Verde en CIBERSTORE: ' + u;
+  if(navigator.share){ navigator.share({ title:'Seguimiento CIBERSTORE', text:'Sigue mi pedido de Nick Verde en CIBERSTORE', url:u }).catch(function(){}); return; }
+  window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener');
+}
+function segPintar(){
+  var o = document.getElementById('seg-ov'); if(!o) return; var d = SEG.d;
+  var h = '<div class="seg-w"><div class="seg-top"><div class="seg-logo">CIBER<span>STORE</span></div><button type="button" class="seg-x" onclick="segCerrar()">' + (typeof authSession !== 'undefined' && authSession ? 'Cerrar' : 'Ir a la tienda') + '</button></div>';
+  if(!d) h += '<div class="seg-card"><div class="seg-k">Seguimiento</div><div class="seg-h">Consultando tu pedido…</div></div>';
+  else if(!d.ok) h += '<div class="seg-card"><div class="seg-k">Seguimiento</div><div class="seg-h">' + segEsc(d.code === 'no_existe' ? 'Pedido no encontrado' : 'No disponible ahora') + '</div><div class="seg-sub">' + segEsc(d.message || '') + '</div></div>';
+  else {
+    var cls = d.estado === 'completado' ? 'ok' : d.estado === 'fallido' ? 'ko' : d.estado === 'fila' || d.estado === 'revision' ? 'pe' : 'vivo';
+    h += '<div class="seg-card"><div class="seg-k">Craftland · Nick Verde</div><div class="seg-h">' + segEsc(d.nick || 'Tu pedido') + '</div><div class="seg-sub">ID ' + segEsc(d.jugador) + (d.creado ? ' · ' + segEsc(new Date(d.creado).toLocaleString('es-MX', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' })) : '') + '</div>'
+      + '<span class="seg-st ' + cls + '"><i></i>' + segEsc(d.texto) + '</span>'
+      + '<div class="seg-bar"><b style="width:' + (d.estado === 'completado' ? 100 : d.pct) + '%"></b></div><div class="seg-pct"><span>Progreso</span><b>' + (d.estado === 'completado' ? 100 : d.pct) + ' %</b></div>'
+      + '<div class="seg-g"><div><small>Enviados</small><b>' + segN(d.hecho) + '</b></div><div><small>Faltan</small><b>' + segN(d.faltan) + '</b></div><div><small>Total</small><b>' + segN(d.total) + '</b></div></div>'
+      + (d.estado === 'fallido' ? '<div class="seg-n" style="color:#fca5a5">El pedido no se pudo completar. Si pagaste con saldo, se te devuelve automáticamente.</div>' : '')
+      + '</div>';
+  }
+  h += '<div class="seg-card"><div class="seg-k">Compartir seguimiento</div><div class="seg-b" style="margin-top:.7rem"><button type="button" class="p" onclick="segCompartir()">Compartir</button><button type="button" onclick="segCopiar()">Copiar link</button></div><div class="seg-lnk">' + segEsc(segUrl(SEG.code)) + '</div></div>'
+    + '<div class="seg-n">Se actualiza solo cada 15 segundos' + (SEG.hora ? ' · última vez ' + SEG.hora.toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false }) : '') + '<br>Los seguidores llegan poco a poco. ¿Dudas? Escríbenos por WhatsApp desde ciberstore.lat</div></div>';
+  o.innerHTML = h;
+}
+// botón "Seguimiento en tiempo real" en la confirmación de compra y en Mis compras
+(function(){
+  if(typeof clSeguimiento === 'function'){
+    var _cs = clSeguimiento;
+    clSeguimiento = function(ord){
+      var r = _cs.apply(this, arguments);
+      try{ var c = segCodigoDe(ord && ord.items); var sh = document.querySelector('#cl-ov .d50-sheet');
+        if(c && sh && !sh.querySelector('.seg-btn-ab')){ var b = document.createElement('button'); b.type = 'button'; b.className = 'seg-btn-ab'; b.textContent = 'Seguimiento en tiempo real'; b.onclick = function(){ segAbrir(c); }; var ref = sh.querySelector('.d50-go'); if(ref) sh.insertBefore(b, ref); else sh.appendChild(b); segCss(); } }catch(e){}
+      return r;
+    };
+  }
+  if(typeof mcUnidades === 'function'){
+    var _mu = mcUnidades;
+    mcUnidades = function(o){
+      var h = _mu.apply(this, arguments), cs = [];
+      try{ (o.items || []).forEach(function(i){ var c = segCodigoDe(i.ref); if(c && cs.indexOf(c) < 0) cs.push(c); }); }catch(e){}
+      if(cs.length){ segCss(); h += cs.map(function(c){ return '<button type="button" class="seg-btn-ab" onclick="segAbrir(\'' + c + '\')">Seguimiento en tiempo real</button>'; }).join(''); }
+      return h;
+    };
+  }
+  try{ var q = new URL(location.href).searchParams.get('seguir'); if(q){ var go = function(){ segAbrir(q); }; if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else setTimeout(go, 50); } }catch(e){}
 })();
