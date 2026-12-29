@@ -21801,14 +21801,14 @@ function clConsultar(){
   ckApi('cl_check', { ff_id: id }, true).then(function(j){
     CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; }
     if(!j || !j.ok){ res.innerHTML = '<div class="d50-msg ko">' + clEsc((j && j.message) || 'No se pudo consultar. Intenta de nuevo.') + '</div>'; return; }
-    CL.id = j.ff_id; CL.nick = j.nick || ''; CL.seg = j.seguidores; CL.meta = j.meta; CL.faltan = j.faltan; CL.precio = Number(j.precio) || 220; CL.disp = !!j.disponible; CL.motivo = j.motivo || ''; CL.dispG = CL.disp; CL.paqs = Array.isArray(j.paquetes) ? j.paquetes : []; CL.sel = null; if(CL.paqs.length){ var pd = CL.paqs.filter(function(x){ return x.disponible; })[0] || CL.paqs[0]; clElegir(pd.clave, true); }
+    CL.id = j.ff_id; CL.nick = j.nick || ''; CL.perfil = j.perfil || null; CL.seg = j.seguidores; CL.meta = j.meta; CL.faltan = j.faltan; CL.precio = Number(j.precio) || 220; CL.disp = !!j.disponible; CL.motivo = j.motivo || ''; CL.dispG = CL.disp; CL.paqs = Array.isArray(j.paquetes) ? j.paquetes : []; CL.sel = null; if(CL.paqs.length){ var pd = CL.paqs.filter(function(x){ return x.disponible; })[0] || CL.paqs[0]; clElegir(pd.clave, true); }
     try{ if(typeof ckSyncSaldo === 'function') ckSyncSaldo(j.saldo); }catch(e){}
     clPintar();
   }).catch(function(){ CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; } res.innerHTML = '<div class="d50-msg ko">Sin conexión. Intenta de nuevo.</div>'; });
 }
 function clPintar(){
   var res = document.getElementById('cl-res'); if(!res) return;
-  res.innerHTML = '<div class="d50-who"><span>👤</span><div><b>' + clEsc(CL.nick || 'Perfil encontrado') + '</b><small>ID ' + clEsc(CL.id) + (CL.seg != null ? ' · ' + clN(CL.seg) + ' seguidores' : '') + '</small></div></div>'
+  res.innerHTML = clPerfilHtml()
     + '<div class="cl-box"><b style="color:#fff">Nick Verde · Craftland</b>' + (CL.faltan != null ? '<div class="cl-pr"><span>Seguidores que te enviamos</span><b>' + clN(CL.faltan) + '</b></div>' + (CL.meta ? '<div class="cl-pr"><span>Meta</span><b>' + clN(CL.meta) + '</b></div>' : '') : '') + '<div class="cl-pr"><span>Precio</span><b>' + clM(CL.precio) + '</b></div>'
     + (CL.disp ? '<div class="sv-note" style="margin-bottom:.8rem"><span class="ic">⏳</span><div>Los seguidores llegan <b>poco a poco</b>; el tiempo depende del paquete. Sigue el avance en Mis compras.</div></div><button type="button" class="d50-go" onclick="clComprar()">Comprar con saldo</button>' : '<div class="cl-no">' + clEsc(CL.motivo || 'Sin stock por ahora.') + ' No se te cobra nada.</div><button type="button" class="d50-go" disabled>No disponible</button>') + '</div>';
 }
@@ -26044,3 +26044,27 @@ function clmPintar(){
   o.innerHTML = h + '</div>';
 }
 function clmCopiar(c){ var u = segUrl(c); try{ navigator.clipboard.writeText(u).then(function(){ if(typeof showToast === 'function') showToast('Enlace copiado'); }); }catch(e){ prompt('Copia el enlace:', u); } }
+
+/* ═══ Craftland: tarjeta del jugador con su foto y banner reales ═══ */
+function clPerfilHtml(){
+  var p = CL.perfil || {}, nick = CL.nick || 'Perfil encontrado', ini = clEsc(String(nick).trim().charAt(0).toUpperCase() || '?');
+  if(!document.getElementById('clpf-css')){ var st = document.createElement('style'); st.id = 'clpf-css';
+    st.textContent = '.clpf{border:1px solid rgba(148,163,184,.2);border-radius:16px;overflow:hidden;background:#0d131c;margin:.9rem 0}'
+      + '.clpf-bn{height:74px;background:#111a27 center/cover no-repeat;border-bottom:1px solid rgba(148,163,184,.14)}'
+      + '.clpf-in{display:flex;gap:.85rem;align-items:flex-start;padding:0 1rem .9rem;margin-top:-30px}'
+      + '.clpf-av{width:64px;height:64px;border-radius:14px;border:3px solid #0d131c;background:#1c2636;flex:none;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#cbd5e1;font-weight:800;font-size:1.4rem}.clpf-av img{width:100%;height:100%;object-fit:cover}'
+      + '.clpf-tx{min-width:0;flex:1;padding-top:36px}.clpf-tx b{display:block;color:#fff;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.clpf-tx small{color:#93a0b5;font-size:.8rem}'
+      + '.clpf-ok{display:inline-flex;align-items:center;gap:.3rem;color:#86efac;font-size:.72rem;font-weight:700;margin-bottom:.15rem}'
+      + '.clpf-ch{display:flex;flex-wrap:wrap;gap:.4rem;padding:0 1rem 1rem}.clpf-ch span{background:#111a27;border:1px solid rgba(148,163,184,.14);border-radius:9px;padding:.3rem .55rem;font-size:.75rem;color:#93a0b5}.clpf-ch b{color:#e2e8f0;margin-left:.25rem}';
+    document.head.appendChild(st); }
+  var bn = p.banner && /^https:\/\//.test(p.banner) ? ' style="background-image:url(\'' + clEsc(p.banner) + '\')"' : '';
+  var av = p.avatar && /^https:\/\//.test(p.avatar) ? '<img src="' + clEsc(p.avatar) + '" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.innerHTML=\'' + ini + '\'">' : ini;
+  var ch = [];
+  if(p.nivel != null) ch.push('<span>Nivel<b>' + clN(p.nivel) + '</b></span>');
+  if(p.likes != null) ch.push('<span>Likes<b>' + clN(p.likes) + '</b></span>');
+  if(CL.seg != null) ch.push('<span>Seguidores<b>' + clN(CL.seg) + '</b></span>');
+  if(p.region) ch.push('<span>Región<b>' + clEsc(p.region) + '</b></span>');
+  if(p.clan) ch.push('<span>Clan<b>' + clEsc(p.clan) + '</b></span>');
+  return '<div class="clpf"><div class="clpf-bn"' + bn + '></div><div class="clpf-in"><div class="clpf-av">' + av + '</div><div class="clpf-tx"><span class="clpf-ok"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>Cuenta encontrada</span><b>' + clEsc(nick) + '</b><small>ID ' + clEsc(CL.id) + '</small></div></div>'
+    + (ch.length ? '<div class="clpf-ch">' + ch.join('') + '</div>' : '') + '</div>';
+}
