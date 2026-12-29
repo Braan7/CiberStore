@@ -5221,7 +5221,7 @@ function _buildLikesRanking(listId, keyword, medals){
         });
 
         var sorted = Object.keys(agg)
-          .filter(function(uid){ return !admins[uid] && agg[uid].likes>0; })
+          .filter(function(uid){ return agg[uid].likes>0; })   // la cuenta admin también sale
           .map(function(uid){ return {uid:uid, username:umap[uid]||'Usuario', likes:agg[uid].likes}; })
           .sort(function(a,b){ return b.likes-a.likes; })
           .slice(0,10);
@@ -26068,3 +26068,41 @@ function clPerfilHtml(){
   return '<div class="clpf"><div class="clpf-bn"' + bn + '></div><div class="clpf-in"><div class="clpf-av">' + av + '</div><div class="clpf-tx"><span class="clpf-ok"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>Cuenta encontrada</span><b>' + clEsc(nick) + '</b><small>ID ' + clEsc(CL.id) + '</small></div></div>'
     + (ch.length ? '<div class="clpf-ch">' + ch.join('') + '</div>' : '') + '</div>';
 }
+
+/* ═══ Rankings de Cajas y fragmentos y de Craftland (top 10, mismos periodos que el de diamantes) ═══ */
+var RKC = { cajas: { per: 'historico', c: {} }, craftland: { per: 'historico', c: {} } };
+function rkcTabs(cat){
+  var t = document.getElementById('rkc-' + cat + '-tabs'); if(!t) return;
+  t.innerHTML = RK_PERIODOS.map(function(p){ var sel = p.id === RKC[cat].per; return '<button type="button" role="tab" class="rk-tab' + (sel ? ' sel' : '') + '" aria-selected="' + sel + '" onclick="rkcTab(\'' + cat + '\',\'' + p.id + '\')">' + p.n + '</button>'; }).join('');
+}
+function rkcLista(cat, filas){
+  var ul = document.getElementById('rkc-' + cat + '-list'); if(!ul) return;
+  var yo = (typeof authSession !== 'undefined' && authSession && authSession.username) ? String(authSession.username).toLowerCase() : '', med = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'], h = '';
+  for(var i = 0; i < 10; i++){
+    var r = filas[i], pos = i + 1;
+    if(!r){ h += '<li class="rk-row libre"><span class="rk-pos">#' + pos + '</span><span class="rk-nom">Lugar libre<small>¡Puede ser el tuyo!</small></span><span class="rk-val">&mdash;</span></li>'; continue; }
+    var esYo = yo && String(r.username).toLowerCase() === yo, sub, val;
+    if(cat === 'craftland'){ sub = r.seguidores ? '+' + _rkNum(r.seguidores) + ' seguidores' : 'Nick Verde'; val = _rkNum(r.pedidos) + ' <i>pedido' + (r.pedidos === 1 ? '' : 's') + '</i>'; }
+    else { sub = _rkNum(r.cajas) + ' cajas · ' + _rkNum(r.fragmentos) + ' fragmentos'; val = _rkNum((r.cajas || 0) + (r.fragmentos || 0)) + ' <i>EVO</i>'; }
+    h += '<li class="rk-row' + (i < 3 ? ' top' + pos : '') + (esYo ? ' yo' : '') + '"><span class="rk-pos">' + (med[i] || ('#' + pos)) + '</span><span class="rk-nom">' + _manEsc(r.username) + (esYo ? ' <em>(tú)</em>' : '') + '<small>' + sub + '</small></span><span class="rk-val">' + val + '</span></li>';
+  }
+  ul.innerHTML = h;
+}
+function rkcCargar(cat, forzar){
+  if(!document.getElementById('rkc-' + cat + '-list')) return;
+  rkcTabs(cat); var st = RKC[cat], per = st.per, c = st.c[per];
+  if(c && !forzar && Date.now() - c.t < 60000){ rkcLista(cat, c.f); return; }
+  if(!c){ var ul = document.getElementById('rkc-' + cat + '-list'); if(ul) ul.innerHTML = '<li class="rk-vacio">Cargando…</li>'; }
+  fetch('/api/comprar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ranking_cat', cat: cat, periodo: per }) })
+    .then(function(r){ return r.json(); }).then(function(j){
+      if(st.per !== per) return;
+      if(!j || !j.ok){ var ul = document.getElementById('rkc-' + cat + '-list'); if(ul) ul.innerHTML = '<li class="rk-vacio">El ranking se está preparando. Vuelve en un momento.</li>'; return; }
+      st.c[per] = { t: Date.now(), f: j.filas || [] }; rkcLista(cat, j.filas || []);
+    }).catch(function(){ var ul = document.getElementById('rkc-' + cat + '-list'); if(ul && !st.c[per]) ul.innerHTML = '<li class="rk-vacio">Sin conexión. Intenta de nuevo.</li>'; });
+}
+function rkcTab(cat, per){ RKC[cat].per = per; rkcCargar(cat, false); }
+(function(){
+  if(typeof rkCargar !== 'function') return;
+  var _rk = rkCargar;
+  rkCargar = function(forzar){ var r = _rk.apply(this, arguments); try{ rkcCargar('cajas', forzar); rkcCargar('craftland', forzar); }catch(e){} return r; };
+})();
