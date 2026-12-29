@@ -18435,10 +18435,10 @@ function bwR2(n){ return Math.round(n*100)/100; }
 function bwCuentaSel(){ var id=(bwEl('bw-cuenta')||{}).value, c=null; (BW.cuentas||[]).forEach(function(x){ if(x.id===id) c=x; }); return c; }
 /* Misma cuenta que hace el servidor: USD → lo que paga (con comisión fija) y lo que se acredita en MXN */
 function bwCot(c,usd){
-  if(!c||!(usd>0)||!(BW.usdMxn>0)) return null; var ex=c.moneda&&c.moneda!=='MXN', t=ex?Number(c.tasa_efectiva||c.tasa):0; if(ex&&!(t>0)) return null;
-  var cr=bwR2(usd*BW.usdMxn); if(!ex) return {usd:usd,credito:cr,moneda:'MXN',base:cr,pagar:cr,comision:0,pct:0,fija:0,tasa:0};
-  var base=bwR2(usd*t), pct=Number(c.comision_pct)||0, fija=Number(c.comision)||0, com=bwR2(base*pct/100+fija);
-  return {usd:usd,credito:cr,moneda:c.moneda,base:base,comision:com,pct:pct,fija:fija,pagar:bwR2(base+com),tasa:t};
+  // igual que el servidor: comisión en TODOS los métodos (México incluido) = % + fija en USD + fija en moneda local
+  if(!c||!(usd>0)||!(BW.usdMxn>0)) return null; var ex=c.moneda&&c.moneda!=='MXN', t=ex?Number(c.tasa_efectiva||c.tasa):BW.usdMxn; if(!(t>0)) return null;
+  var cr=bwR2(usd*BW.usdMxn), base=ex?bwR2(usd*t):cr, pct=Number(c.comision_pct)||0, fija=Number(c.comision)||0, fusd=Number(c.comision_usd)||0, com=bwR2(base*pct/100+fusd*t+fija);
+  return {usd:usd,credito:cr,moneda:ex?c.moneda:'MXN',base:base,comision:com,pct:pct,fija:fija,fusd:fusd,pagar:bwR2(base+com),tasa:ex?t:0};
 }
 function bwHora(){ if(!BW.hora) return ''; try{ return new Date(BW.hora).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',hour12:true}); }catch(e){ return ''; } }
 function bwCotizar(){
@@ -18448,12 +18448,13 @@ function bwCotizar(){
   if(!c||!q){ b.style.display='none'; return; }
   b.style.display='block';
   var ex=q.moneda!=='MXN', usdm=q.moneda==='USD', mon=function(n){ return bwEsc(bwSim(q.moneda)+bwNum(n)); };
-  b.innerHTML=(ex?(usdm?'':'<div class="bw-kv"><span>Tipo de cambio</span><b>1 USD = '+bwEsc(bwNum(q.tasa))+' '+bwEsc(q.moneda)+'</b></div>')
+  var conCom=q.comision>0;
+  b.innerHTML=((ex||conCom)?((usdm||!ex)?'':'<div class="bw-kv"><span>Tipo de cambio</span><b>1 USD = '+bwEsc(bwNum(q.tasa))+' '+bwEsc(q.moneda)+'</b></div>')
       +'<div class="bw-kv"><span>'+(usdm?'Monto':bwEsc(bwNum(q.usd))+' USD equivalen a')+'</span><b>'+mon(q.base)+'</b></div>'
       +'<div class="bw-kv"><span>+ Comisión'+(q.pct>0?' ('+bwEsc(bwNum(q.pct))+'%)':'')+'</span><b>'+mon(q.comision)+'</b></div>':'')
     +'<div class="bw-kv bw-tot"><span>'+(ex?'Total a enviar':'Debes pagar')+'</span><b class="bw-pg">'+bwEsc(bwMoneda(q.pagar,q.moneda))+'</b></div>'
     +'<div class="bw-kv bw-acr"><span>Se acreditan a tu saldo</span><b>'+bwEsc(bwMXN(q.credito))+'</b></div>'
-    +(ex?'<p class="bw-cn">La comisión es del servicio y no se acredita.'+(usdm?'':' Cotización de las '+bwEsc(bwHora())+' (se actualiza sola).')+'</p>':'');
+    +((ex||conCom)?'<p class="bw-cn">La comisión es del servicio y no se acredita.'+((usdm||!ex)?'':' Cotización de las '+bwEsc(bwHora())+' (se actualiza sola).')+'</p>':'');
 }
 function bwElegir(id){
   var c=null; (BW.cuentas||[]).forEach(function(x){ if(x.id===id) c=x; }); if(!c||c.construccion) return;
@@ -18551,7 +18552,8 @@ function bwCargarCuentas(){
     if(!BW.cuentas.length){ box.innerHTML='<div class="bw-vacio">Se ocupa una banca. Si alguien tiene una, contacte al +57 315 884 4459.</div>'; }
     else box.innerHTML=BW.cuentas.map(function(c){
       var ex=c.moneda&&c.moneda!=='MXN', ico=c.bandera?bwEsc(c.bandera):bwEsc(String(c.nombre).charAt(0).toUpperCase());
-      var sub=c.construccion?'🚧 En construcción':(ex?bwEsc(c.moneda)+((c.comision_pct>0||c.comision>0)?' · comisión '+(c.comision_pct>0?bwNum(c.comision_pct)+'%':'')+(c.comision_pct>0&&c.comision>0?' + ':'')+(c.comision>0?bwSim(c.moneda)+bwNum(c.comision):''):' · sin comisión'):'Transferencia bancaria · MXN');
+      var cp=[]; if(c.comision_pct>0) cp.push(bwNum(c.comision_pct)+'%'); if(c.comision_usd>0) cp.push(bwNum(c.comision_usd)+' USD'); if(c.comision>0) cp.push(bwSim(c.moneda||'MXN')+bwNum(c.comision));
+      var sub=c.construccion?'🚧 En construcción':(ex?bwEsc(c.moneda):'Transferencia bancaria · MXN')+(c.construccion?'':(cp.length?' · comisión '+bwEsc(cp.join(' + ')):(ex?' · sin comisión':'')));
       var at=(c.construccion?'disabled':'onclick="bwElegir(\''+bwEsc(c.id)+'\')"');
       if(c.logo) return '<button type="button" class="bw-mc bw-mb'+(c.construccion?' off':'')+'" '+at+'><img class="bw-ban" alt="'+bwEsc(c.nombre)+'" loading="lazy" src="'+bwEsc(c.logo)+'"><span class="bw-mt"><span class="bw-ms"><b>'+bwEsc(c.nombre)+'</b><small>'+sub+'</small></span></span>'+(c.construccion?'':'<span class="bw-go">›</span>')+'</button>';
       return '<button type="button" class="bw-mc" '+at+'><span class="bw-logo">'+ico+'</span><div><b>'+bwEsc(c.nombre)+'</b><small>'+sub+'</small></div>'+(c.construccion?'':'<span class="bw-go">›</span>')+'</button>';
@@ -18853,8 +18855,9 @@ function depCuePintar(){
    +'<label>CLABE (18 dígitos) — solo para México</label><input id="dc-c" inputmode="numeric" maxlength="22" value="'+depEsc(e&&(!e.moneda||e.moneda==='MXN')?e.clabe:'')+'" placeholder="000000000000000000">'
    +'<label>Datos de pago (uno por línea: Etiqueta: valor; agrega * al final si se puede copiar)</label><textarea id="dc-d" rows="4" placeholder="Yape: 996431336*&#10;BCP: 19106409557098*">'+depEsc(e&&e.detalle?e.detalle.map(function(d){ return d.et+': '+d.val+(d.copiar?'*':''); }).join('\n'):'')+'</textarea>'
    +'<label>Logo (ruta o enlace https; vacío = bandera)</label><input id="dc-l" maxlength="250" value="'+depEsc(e&&e.logo?e.logo:'')+'" placeholder="/bancos/bcp.png">'
-   +'<label>Comisión fija en moneda local (ya se suma al total)</label><input id="dc-k" type="number" min="0" step="0.01" value="'+depEsc(e&&e.comision!=null?e.comision:0)+'">'
-   +'<label>Comisión en % (ej. 7.1 = 7.1% extra sobre el monto)</label><input id="dc-kp" type="number" min="0" max="50" step="0.01" value="'+depEsc(e&&e.comision_pct!=null?e.comision_pct:0)+'">'
+   +'<label>Comisión en % (para todos los métodos, también México · ej. 3.5 = 3.5% extra sobre el monto)</label><input id="dc-kp" type="number" min="0" max="50" step="0.01" value="'+depEsc(e&&e.comision_pct!=null?e.comision_pct:0)+'">'
+   +'<label>Comisión fija en dólares (USD) · se convierte a la moneda del método y se suma al total</label><input id="dc-ku" type="number" min="0" max="100" step="0.01" value="'+depEsc(e&&e.comision_usd!=null?e.comision_usd:0)+'">'
+   +'<label>Comisión fija extra en moneda local (opcional; normalmente 0)</label><input id="dc-k" type="number" min="0" step="0.01" value="'+depEsc(e&&e.comision!=null?e.comision:0)+'">'
    +'<label>Tipo de cambio por 1 USD (vacío = el del día)</label><input id="dc-x" type="number" min="0" step="0.0001" value="'+depEsc(e&&e.tasa?e.tasa:'')+'" placeholder="Ej. 3.50">'
    +'<label>Nota importante para el cliente</label><input id="dc-no" maxlength="300" value="'+depEsc(e&&e.nota?e.nota:'')+'" placeholder="Ej. En concepto colocar: …">'
    +'<label class="dp-ck"><input id="dc-q" type="checkbox" '+(e&&e.construccion?'checked':'')+'> En construcción (se ve, pero nadie puede usarlo)</label>'
@@ -18863,7 +18866,7 @@ function depCuePintar(){
    +'<div class="dp-ac"><button type="button" class="ok" onclick="depCueGuardar()">'+(e?'Guardar cambios':'Agregar cuenta')+'</button>'+(e?'<button type="button" onclick="DEP.ed=null;depCuePintar()">Cancelar</button>':'')+'</div></div></div>';
   h+=DEP.cuentas.map(function(c,i){
     return '<div class="dp-c"><div class="dp-top"><div><b>'+depEsc(c.nombre)+'</b><small>'+depEsc(c.titular)+'</small></div><span class="dp-st '+(c.activa?'aprobada':'rechazada')+'">'+(c.activa?'Activa':'Desactivada')+'</span></div>'
-     +'<div class="dp-g"><span>'+(c.moneda&&c.moneda!=='MXN'?'Moneda':'CLABE')+'</span><b>'+depEsc(c.moneda&&c.moneda!=='MXN'?(c.moneda+(c.comision>0?' · comisión +'+c.comision:'')+(c.comision_pct>0?' · +'+c.comision_pct+'%':'')+(c.construccion?' · EN CONSTRUCCIÓN':'')):c.clabe)+'</b><span>Orden</span><b>'+depEsc(c.orden)+'</b></div>'
+     +'<div class="dp-g"><span>'+(c.moneda&&c.moneda!=='MXN'?'Moneda':'CLABE')+'</span><b>'+depEsc(c.moneda&&c.moneda!=='MXN'?(c.moneda+(c.construccion?' · EN CONSTRUCCIÓN':'')):c.clabe)+'</b><span>Comisión</span><b>'+depEsc([c.comision_pct>0?c.comision_pct+'%':'',c.comision_usd>0?c.comision_usd+' USD':'',c.comision>0?c.comision+' '+(c.moneda||'MXN'):''].filter(Boolean).join(' + ')||'Sin comisión')+'</b><span>Orden</span><b>'+depEsc(c.orden)+'</b></div>'
      +'<div class="dp-ac"><button type="button" onclick="depCueEditar('+i+')">✎ Editar</button><button type="button" onclick="depCueToggle('+i+')">'+(c.activa?'Desactivar':'Activar')+'</button><button type="button" class="no" onclick="depCueBorrar('+i+')">🗑 Eliminar</button></div></div>';
   }).join('');
   if(!DEP.cuentas.length) h+='<div class="dp-v">No hay cuentas. Los clientes verán "Buscamos banca" hasta que agregues una activa.</div>';
@@ -18873,7 +18876,7 @@ function depCueEditar(i){ DEP.ed=DEP.cuentas[i]; depCuePintar(); try{ document.g
 function depCueGuardar(){
   var g=function(i){ return document.getElementById(i); };
   var det=g('dc-d').value.split('\n').map(function(l){ l=l.trim(); if(!l) return null; var cp=/\*$/.test(l); l=l.replace(/\*$/,'').trim(); var k=l.indexOf(':'); if(k<1) return null; return {et:l.slice(0,k).trim(),val:l.slice(k+1).trim(),copiar:cp}; }).filter(Boolean);
-  var d={nombre:g('dc-n').value,titular:g('dc-t').value,clabe:g('dc-c').value,orden:g('dc-o').value,activa:g('dc-a').checked,pais:g('dc-p').value,moneda:g('dc-m').value,bandera:g('dc-b').value,detalle:det,logo:g('dc-l').value,comision:g('dc-k').value,comision_pct:g('dc-kp').value,tasa:g('dc-x').value,nota:g('dc-no').value,construccion:g('dc-q').checked};
+  var d={nombre:g('dc-n').value,titular:g('dc-t').value,clabe:g('dc-c').value,orden:g('dc-o').value,activa:g('dc-a').checked,pais:g('dc-p').value,moneda:g('dc-m').value,bandera:g('dc-b').value,detalle:det,logo:g('dc-l').value,comision:g('dc-k').value,comision_usd:g('dc-ku')?g('dc-ku').value:undefined,comision_pct:g('dc-kp').value,tasa:g('dc-x').value,nota:g('dc-no').value,construccion:g('dc-q').checked};
   if(DEP.ed) d.id=DEP.ed.id;
   depApi('admin_cuenta_guardar',d).then(function(r){ if(!r||!r.ok){ depToast((r&&r.message)||'No se pudo guardar'); return; } depToast('Cuenta guardada. Ya se ve en la Billetera.'); DEP.ed=null; depCueCargar(); });
 }
