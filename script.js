@@ -11938,7 +11938,7 @@ function admExportarSaldos(formato){
     // Filtrar solo clientes (con username)
     var clientes = rows.filter(function(r){ return r.username; });
     // Total SIN las cuentas admin (como "ciber"), solo saldo de clientes reales
-    var esAdmin = function(r){ return r.role === 'admin' || String(r.username||'').toLowerCase() === 'ciber'; };
+    var esAdmin = function(r){ var n = String(r.username||'').toLowerCase(); return r.role === 'admin' || n === 'ciber' || n === 'cibeer' || n === 'ciberpy2'; };   // cuentas internas: su saldo no es de clientes
     var totalSaldo = clientes.reduce(function(s,r){ return esAdmin(r) ? s : s + (Number(r.saldo)||0); }, 0);
     var clientesReales = clientes.filter(function(r){ return !esAdmin(r); }).length;
 
