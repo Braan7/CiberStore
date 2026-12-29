@@ -60,13 +60,14 @@ async function tasasUSD(monedas){
 const r2 = n => Math.round(Number(n) * 100) / 100;
 // Cálculo único (cliente y servidor muestran lo mismo): USD → lo que paga en su moneda (con comisión) y lo que se acredita en MXN
 function cotizar(cu, usd, rates){
+  // Comisión para TODOS los métodos (México incluido): % sobre el monto + fija en USD (convertida a la moneda del método) + fija en moneda local (la de antes, opcional)
   const mxn = rates.MXN, esMX = !cu.moneda || cu.moneda === 'MXN';
-  const tasa = esMX ? null : (Number(cu.tasa) > 0 ? Number(cu.tasa) : rates[cu.moneda]);
-  if(!(mxn > 0) || (!esMX && !(tasa > 0))) return null;
-  const credito = r2(usd * mxn);
-  if(esMX) return { usd, credito, moneda: 'MXN', base: credito, comision: 0, comision_pct: 0, pagar: credito, tasa: null, usd_mxn: mxn };
-  const base = r2(usd * tasa), pct = Number(cu.comision_pct) || 0, fija = Number(cu.comision) || 0, comision = r2(base * pct / 100 + fija);
-  return { usd, credito, moneda: cu.moneda, base, comision, comision_pct: pct, comision_fija: fija, pagar: r2(base + comision), tasa, usd_mxn: mxn };
+  const tasa = esMX ? mxn : (Number(cu.tasa) > 0 ? Number(cu.tasa) : rates[cu.moneda]);
+  if(!(mxn > 0) || !(tasa > 0)) return null;
+  const credito = r2(usd * mxn), base = esMX ? credito : r2(usd * tasa);
+  const pct = Number(cu.comision_pct) || 0, fija = Number(cu.comision) || 0, fusd = Number(cu.comision_usd) || 0;
+  const comision = r2(base * pct / 100 + fusd * tasa + fija);
+  return { usd, credito, moneda: esMX ? 'MXN' : cu.moneda, base, comision, comision_pct: pct, comision_fija: fija, comision_usd: fusd, pagar: r2(base + comision), tasa: esMX ? null : tasa, usd_mxn: mxn };
 }
 const MIN = () => { const n = Number(process.env.RECARGA_MIN_MXN); return isFinite(n) && n > 0 ? n : Math.ceil(MIN_USD() * ((_tc.get('MXN') || {}).v || 18.5)); };
 const MAX = () => { const n = Number(process.env.RECARGA_MAX_MXN); return isFinite(n) && n > 0 ? n : 50000; };
@@ -261,12 +262,14 @@ module.exports = async function handler(req, res){
           Object.assign(cuerpo, { pais: limpiaTxt(b.pais || (esMX ? 'MX' : ''), 4).toUpperCase() || 'MX', moneda, bandera: limpiaTxt(b.bandera, 8) || null, logo: /^(\/[\w\-./]{1,150}|https:\/\/[^\s"'<>]{1,250})$/.test(String(b.logo || '').trim()) ? String(b.logo).trim() : null,
             tasa: Number(b.tasa) > 0 ? Number(b.tasa) : null, comision: Math.max(0, Number(b.comision) || 0), comision_pct: Math.max(0, Math.min(50, Number(b.comision_pct) || 0)), detalle: detalle, nota: limpiaTxt(b.nota, 300) || null, construccion });
         }
+        if(b.comision_usd !== undefined){ const cu2 = Number(b.comision_usd); if(!(isFinite(cu2) && cu2 >= 0 && cu2 <= 100)) return enviar(res, { ok: false, code: 'comision', message: 'La comisión en USD debe estar entre 0 y 100' }); cuerpo.comision_usd = Math.round(cu2 * 100) / 100; }
+        if(b.comision_pct !== undefined && cuerpo.comision_pct === undefined) cuerpo.comision_pct = Math.max(0, Math.min(50, Number(b.comision_pct) || 0));
         let r;
         if(b.id){
           if(!UUID.test(String(b.id))) return enviar(res, { ok: false, code: 'id', message: 'Cuenta no válida' });
           r = await rest('cuentas_deposito?id=eq.' + b.id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: J(cuerpo) });
         } else r = await rest('cuentas_deposito', { method: 'POST', headers: { Prefer: 'return=representation' }, body: J(cuerpo) });
-        if(r.status >= 400) return enviar(res, { ok: false, code: 'db', message: /column|schema/i.test(String((r.json && r.json.message) || '')) ? 'Falta ejecutar metodos_pago.sql en Supabase' : 'No se pudo guardar la cuenta' });
+        if(r.status >= 400) return enviar(res, { ok: false, code: 'db', message: /comision_usd/i.test(String((r.json && r.json.message) || '')) ? 'Falta ejecutar comision_usd.sql en Supabase (agrega la comisión en dólares)' : /column|schema/i.test(String((r.json && r.json.message) || '')) ? 'Falta ejecutar metodos_pago.sql en Supabase' : 'No se pudo guardar la cuenta' });
         await auditar(null, b.id ? 'cuenta_editar' : 'cuenta_crear', adm, { nombre, titular, activa: cuerpo.activa });
         return enviar(res, { ok: true, item: Array.isArray(r.json) ? r.json[0] : null });
       }
@@ -297,7 +300,8 @@ module.exports = async function handler(req, res){
     const uid = String(p.id);
 
     if(a === 'cuentas'){
-      let r = await rest('cuentas_deposito?activa=eq.true&select=id,nombre,titular,clabe,pais,moneda,bandera,logo,tasa,comision,comision_pct,detalle,nota,construccion&order=orden.asc,created_at.asc');
+      let r = await rest('cuentas_deposito?activa=eq.true&select=id,nombre,titular,clabe,pais,moneda,bandera,logo,tasa,comision,comision_pct,comision_usd,detalle,nota,construccion&order=orden.asc,created_at.asc');
+      if(r.status >= 400) r = await rest('cuentas_deposito?activa=eq.true&select=id,nombre,titular,clabe,pais,moneda,bandera,logo,tasa,comision,comision_pct,detalle,nota,construccion&order=orden.asc,created_at.asc');   // aún sin comision_usd.sql
       if(r.status >= 400) r = await rest('cuentas_deposito?activa=eq.true&select=id,nombre,titular,clabe&order=orden.asc,created_at.asc');   // aún sin metodos_pago.sql
       if(r.status >= 400) return enviar(res, { ok: false, code: 'db', message: 'Falta ejecutar recargas_saldo.sql en Supabase' });
       const rates = await tasasUSD((r.json || []).map(c => c.moneda)), minUsd = MIN_USD();
@@ -324,7 +328,8 @@ module.exports = async function handler(req, res){
       const ya = await rest('recargas_saldo?idem=eq.' + encodeURIComponent(idem) + '&user_id=eq.' + encodeURIComponent(uid) + '&select=*&limit=1');
       if(Array.isArray(ya.json) && ya.json[0]) return enviar(res, { ok: true, repetida: true, item: publica(ya.json[0]) });   // mismo envío repetido: no se duplica
       if(!UUID.test(String(b.cuenta_id || ''))) return enviar(res, { ok: false, code: 'cuenta', message: 'Elige un método de depósito' });
-      let cu = await rest('cuentas_deposito?id=eq.' + b.cuenta_id + '&activa=eq.true&select=id,nombre,moneda,tasa,comision,comision_pct,construccion&limit=1');
+      let cu = await rest('cuentas_deposito?id=eq.' + b.cuenta_id + '&activa=eq.true&select=id,nombre,moneda,tasa,comision,comision_pct,comision_usd,construccion&limit=1');
+      if(cu.status >= 400) cu = await rest('cuentas_deposito?id=eq.' + b.cuenta_id + '&activa=eq.true&select=id,nombre,moneda,tasa,comision,comision_pct,construccion&limit=1');
       if(cu.status >= 400) cu = await rest('cuentas_deposito?id=eq.' + b.cuenta_id + '&activa=eq.true&select=id,nombre&limit=1');
       const cuenta = Array.isArray(cu.json) ? cu.json[0] : null;
       if(!cuenta || cuenta.construccion) return enviar(res, { ok: false, code: 'cuenta', message: cuenta ? 'Ese método está en construcción' : 'Ese método de depósito ya no está disponible' });
@@ -372,7 +377,7 @@ module.exports = async function handler(req, res){
       if(up.status >= 400) return enviar(res, { ok: false, code: 'storage', message: 'No se pudo guardar el comprobante. ¿Ejecutaste recargas_saldo.sql (crea el almacenamiento "comprobantes")?' });
       const fila = Object.assign({
         user_id: uid, username: p.username, cuenta_id: cuenta.id, banco: cuenta.nombre, monto, titular, referencia, referencia_norm: refNorm,
-        fecha_transferencia: fecha.toISOString(), comprobante_path: ruta, comprobante_tipo: tipo, comprobante_hash: hash, idem }, local && local.moneda !== 'MXN' ? { monto_usd: local.usd, monto_local: local.pagar, moneda: local.moneda } : (local ? { monto_usd: local.usd } : {}));
+        fecha_transferencia: fecha.toISOString(), comprobante_path: ruta, comprobante_tipo: tipo, comprobante_hash: hash, idem }, local && (local.moneda !== 'MXN' || local.comision > 0) ? { monto_usd: local.usd, monto_local: local.pagar, moneda: local.moneda } : (local ? { monto_usd: local.usd } : {}));
       // bono por recarga (se abona al aprobar)
       const usdBase = nuevo ? usd : (rates.MXN > 0 ? monto / rates.MXN : 0), bono = bonoDe(usdBase, monto);
       let ins = await rest('recargas_saldo', { method: 'POST', headers: { Prefer: 'return=representation' }, body: J(bono ? Object.assign({ bono_pct: bono.pct, bono_monto: bono.monto }, fila) : fila) });
@@ -392,7 +397,7 @@ module.exports = async function handler(req, res){
       const row = Array.isArray(ins.json) ? ins.json[0] : null;
       await auditar(row && row.id, 'solicitar', p.username, { monto, banco: cuenta.nombre, referencia });
       await aviso(uid, 'Solicitud de recarga recibida', 'Recibimos tu solicitud de ' + dinero(monto) + ' (' + cuenta.nombre + ').' + (conBono ? ' Aplica bonus del ' + bono.pct + '%: al aprobarse recibirás +' + dinero(bono.monto) + ' extra.' : '') + ' Está en revisión; te avisaremos cuando se resuelva.');
-      await avisoSolicitud('💳 <b>Nueva solicitud de recarga</b>\n👤 ' + esc(p.username) + '\n💰 ' + esc(dinero(monto)) + (local && local.moneda !== 'MXN' ? ' (' + local.usd + ' USD · pagó ' + local.pagar + ' ' + local.moneda + ')' : '') + ' · ' + esc(cuenta.nombre) + (conBono ? '\n🎁 <b>APLICA BONUS del ' + bono.pct + '%</b> (+' + esc(dinero(bono.monto)) + ' al aprobar · total ' + esc(dinero(monto + bono.monto)) + ')' : '') + '\n🔑 Ref: ' + esc(referencia) + '\n👥 Titular: ' + esc(titular) + '\n🆔 ' + (row ? row.id : ''), row ? row.id : '', buf, tipo, p.username, cuenta.nombre, dinero(monto), 'Recarga de saldo | ' + cuenta.nombre + ' | Ref: ' + referencia + ' | Titular: ' + titular + ' | Revísala en el panel → Depósitos', req.headers.host);
+      await avisoSolicitud('💳 <b>Nueva solicitud de recarga</b>\n👤 ' + esc(p.username) + '\n💰 ' + esc(dinero(monto)) + (local && (local.moneda !== 'MXN' || local.comision > 0) ? ' (' + local.usd + ' USD · pagó ' + local.pagar + ' ' + local.moneda + (local.comision > 0 ? ', comisión ' + local.comision + ' ' + local.moneda : '') + ')' : '') + ' · ' + esc(cuenta.nombre) + (conBono ? '\n🎁 <b>APLICA BONUS del ' + bono.pct + '%</b> (+' + esc(dinero(bono.monto)) + ' al aprobar · total ' + esc(dinero(monto + bono.monto)) + ')' : '') + '\n🔑 Ref: ' + esc(referencia) + '\n👥 Titular: ' + esc(titular) + '\n🆔 ' + (row ? row.id : ''), row ? row.id : '', buf, tipo, p.username, cuenta.nombre, dinero(monto), 'Recarga de saldo | ' + cuenta.nombre + ' | Ref: ' + referencia + ' | Titular: ' + titular + ' | Revísala en el panel → Depósitos', req.headers.host);
       return enviar(res, { ok: true, item: row ? publica(row) : null });
     }
     return enviar(res, { ok: false, code: 'accion', message: 'Acción no permitida' }, 400);
