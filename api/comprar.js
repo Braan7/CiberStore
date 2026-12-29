@@ -99,7 +99,7 @@ function faseItem(i, ped){
 function armar(o, items, peds, adm){
   const its = items.filter(i => i.orden_id === o.id).map(i => {
     const p = i.pedido_id ? peds[String(i.pedido_id)] : null;
-    return { id: i.id, clave: i.clave, nombre: i.nombre, grupo: i.grupo, img: i.img, entrega: i.entrega, precio: Number(i.precio), ff_id: i.ff_id, estado: i.estado, fase: faseItem(i, p), error: adm ? (i.error || null) : paraCliente(i.error), actualizada: i.actualizada, ref: i.ref_rbx || null, codigos: (i.grupo === 'robux' && i.proveedor && Array.isArray(i.proveedor.codigos) && i.proveedor.codigos.length) ? i.proveedor.codigos : null };
+    return { id: i.id, clave: i.clave, nombre: i.nombre, grupo: i.grupo, img: i.img, entrega: i.entrega, precio: Number(i.precio), ff_id: i.ff_id, estado: i.estado, fase: faseItem(i, p), error: adm ? (i.error || null) : paraCliente(i.error), actualizada: i.actualizada, ref: i.ref_rbx || (i.grupo === 'craftland' && i.proveedor && /^CL-/.test(String(i.proveedor.order_id || '')) ? String(i.proveedor.order_id) : null) || null, codigos: (i.grupo === 'robux' && i.proveedor && Array.isArray(i.proveedor.codigos) && i.proveedor.codigos.length) ? i.proveedor.codigos : null };
   });
   const act = its.filter(i => i.fase !== 'reembolsado'), ent = act.filter(i => i.fase === 'entregado').length;
   let fase = 'recibido';
@@ -175,6 +175,15 @@ async function agotadoClaves(){
   const kc = await leerCatalogo().catch(() => ({ productos: [] })), o = {};
   (kc.productos || []).forEach(x => { if(agotadoVigente(m, srvDe(x))) o[x.clave] = true; });
   return o;
+}
+// Verificador alterno de ID para Craftland (usa el del Servidor 1, gratis): { existe:true, nombre } · { existe:false } · null si tampoco responde
+async function clVerificarAlt(id){
+  const sk = await HZ.stock(false).catch(() => null); if(!sk || !sk.ok) return null;
+  const it = ['pase', 'caja', 'fragmento'].map(t => sk[t]).find(x => x && x.ok && x.id); if(!it) return null;
+  const v = await HZ.validar(it.id, id).catch(() => null); if(!v) return null;
+  if(v.valido) return { existe: true, nombre: v.nombre || '' };
+  if(v.motivo === 'player_not_found' || v.motivo === 'invalid_format') return { existe: false };
+  return { existe: true, nombre: v.nombre || '' };   // otra región u otro motivo: la cuenta sí existe
 }
 async function cargarOrdenes(filtro, extra){
   const r = await rest('ordenes_saldo?' + filtro + '&order=id.desc' + (extra || ''));
@@ -1403,10 +1412,17 @@ module.exports = async function handler(req, res){
       await clAsegurar().catch(() => {});
       const k = await leerCatalogo(); const paqs = (k.productos || []).filter(x => /^cl_(60|120|240)$/.test(x.clave)).sort((x, y) => CRAFT.nivelDe(x.clave) - CRAFT.nivelDe(y.clave)); const prod = paqs[0] || (k.productos || []).find(x => x.clave === 'cl_nick');
       if(!prod) return enviar(res, { ok: false, code: 'sin_catalogo', message: 'Este servicio aún no está activado. Falta ejecutar craftland.sql en Supabase.' });
-      const [j, dsp, sk] = await Promise.all([CRAFT.jugador(id), CRAFT.disponible(), CRAFT.stockInfo().catch(() => ({ ok: false }))]);
-      if(j.alerta) AL.avisarFalla('craft', '🔴 CRAFTLAND: ' + j.alerta, 'Revisa CRAFT_API_KEY en Vercel.', 30 * 60000).catch(() => {});
+      const [j0, dsp, sk] = await Promise.all([CRAFT.jugador(id), CRAFT.disponible(), CRAFT.stockInfo().catch(() => ({ ok: false }))]);
+      let j = j0;
+      // Alternativa: si el verificador de Craftland no responde, se confirma el ID con el verificador del Servidor 1 (no cobra nada)
+      if(!j.ok && (j.code === 'proveedor' || j.code === 'limite')){
+        const alt = await clVerificarAlt(id).catch(() => null);
+        if(alt && alt.existe === false) j = { ok: false, code: 'NOT_FOUND', message: 'No encontramos ese ID. Revísalo.', alerta: j.alerta };
+        else if(alt && alt.existe) j = { ok: true, nick: alt.nombre || '', seguidores: null, meta: null, faltan: null, alt: true, alerta: j.alerta };
+      }
+      if(j.alerta) AL.avisarFalla(j.code === 'llave' ? 'craft' : 'craft_jug', '🔴 CRAFTLAND: ' + j.alerta, j.code === 'llave' ? 'Revisa CRAFT_API_KEY en Vercel.' : 'El cliente vio «intenta de nuevo». Si se repite, avisa al proveedor.', 30 * 60000).catch(() => {});
       if(!j.ok) return enviar(res, { ok: false, code: j.code, message: j.message }, j.code === 'NOT_FOUND' ? 404 : j.code === 'id' ? 400 : 503);
-      return enviar(res, { ok: true, ff_id: id, nick: j.nick, seguidores: j.seguidores, meta: j.meta, faltan: j.faltan, disponible: !!dsp.ok, motivo: dsp.ok ? null : dsp.message, precio: Number(prod.precio), nombre: prod.nombre, saldo: Number(p.saldo) || 0,
+      return enviar(res, { ok: true, ff_id: id, nick: j.nick, verificado_alt: !!j.alt, seguidores: j.seguidores, meta: j.meta, faltan: j.faltan, disponible: !!dsp.ok, motivo: dsp.ok ? null : dsp.message, precio: Number(prod.precio), nombre: prod.nombre, saldo: Number(p.saldo) || 0,
         paquetes: paqs.map(x => { const n = CRAFT.nivelDe(x.clave), nv = sk.ok && sk.niveles ? sk.niveles[n] : null; return { clave: x.clave, nivel: n, nombre: x.nombre, precio: Number(x.precio), disponible: !!dsp.ok && (!nv || nv.disponible) }; }) });
     }
 
@@ -1673,6 +1689,31 @@ module.exports = async function handler(req, res){
     }
 
     // ───────── mis compras ─────────
+    // ───────── Mis pedidos de Craftland: cada pedido con su avance en vivo ─────────
+    if(a === 'cl_mis'){
+      if(limite('clm|' + uid, 30, 60000)) return enviar(res, { ok: false, code: 'limite', message: 'Espera unos segundos.' }, 429);
+      const ro = await rest('ordenes_saldo?user_id=eq.' + encodeURIComponent(uid) + '&select=id,creada&order=id.desc&limit=400');
+      if(ro.status >= 400) return enviar(res, { ok: true, pedidos: [] });
+      const os = Array.isArray(ro.json) ? ro.json : []; if(!os.length) return enviar(res, { ok: true, pedidos: [] });
+      const fch = {}; os.forEach(o => { fch[o.id] = o.creada; });
+      const ri = await rest('ordenes_saldo_items?orden_id=in.(' + os.map(o => o.id).join(',') + ')&grupo=eq.craftland&select=id,orden_id,clave,nombre,precio,ff_id,estado,proveedor&order=id.desc&limit=40');
+      const its = Array.isArray(ri.json) ? ri.json : [];
+      const c = (global.__sgc || (global.__sgc = new Map()));
+      const vivo = async code => {
+        const x = c.get(code); if(x && Date.now() - x.t < 8000) return x.v;
+        const v = await CRAFT.seguir(code).catch(() => ({ ok: false, code: 'proveedor' }));
+        if(v.ok || v.code === 'no_existe'){ if(c.size > 500) c.clear(); c.set(code, { t: Date.now(), v }); }
+        return v;
+      };
+      const pedidos = await Promise.all(its.map(async (i, n) => {
+        const code = i.proveedor && /^CL-/.test(String(i.proveedor.order_id || '')) ? String(i.proveedor.order_id).slice(3) : null;
+        const fin = /reembols|fallid|cancel/.test(String(i.estado || ''));
+        const v = code && n < 20 ? await vivo(code) : null;
+        return { id: i.id, codigo: 'OS' + i.orden_id, nombre: i.nombre, nivel: CRAFT.nivelDe(i.clave), precio: Number(i.precio), ff_id: i.ff_id, creada: fch[i.orden_id] || null,
+          estado_item: i.estado, devuelto: fin, seguir: code, vivo: v && v.ok ? v : null };
+      }));
+      return enviar(res, { ok: true, pedidos });
+    }
     if(a === 'mis_ordenes'){
       const off = Math.max(0, Math.min(5000, Number(b.offset) || 0)), lim = Math.max(1, Math.min(50, Number(b.limit) || 20));
       const x = await cargarOrdenes('user_id=eq.' + encodeURIComponent(uid), '&limit=' + lim + '&offset=' + off);

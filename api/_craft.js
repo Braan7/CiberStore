@@ -72,15 +72,27 @@ async function disponible(nivel){
 async function jugador(id){
   if(!idOk(id)) return { ok: false, code: 'id', message: 'Escribe un ID de Free Fire válido (de 6 a 15 números).' };
   if(!KEY()) return { ok: false, code: 'sin_configurar', message: 'Este servicio aún no está activado.' };
-  let r; try{ r = await http('/api/v1/player/' + encodeURIComponent(id), null, 10000); }catch(e){ return { ok: false, code: 'proveedor', message: 'No se pudo consultar el jugador. Intenta de nuevo.' }; }
+  // El proveedor consulta a Free Fire en vivo y a veces tarda o falla una vez: se reintenta (2 intentos, hasta ~20 s en total)
+  let r = null, ultimo = '';
+  for(let n = 0; n < 2; n++){
+    try{ r = await http('/api/v1/player/' + encodeURIComponent(id), null, n ? 9000 : 11000); }
+    catch(e){ r = null; ultimo = e && e.name === 'AbortError' ? 'tardó más de ' + (n ? 9 : 11) + ' s' : 'sin conexión (' + String((e && e.message) || e).slice(0, 60) + ')'; }
+    if(r && !(r.status >= 500 || r.status === 429 || r.status === 408 || (r.status === 200 && !r.json))) break;
+    if(r) ultimo = 'respondió ' + r.status + ' ' + (codigo(r.json) || err(r.json) || r.text || '').slice(0, 80);
+    if(n === 0) await dormir(r && r.status === 429 ? 1500 : 600);
+  }
+  if(!r) return { ok: false, code: 'proveedor', alerta: 'consulta de jugador falló: ' + ultimo, message: 'El servicio tardó en responder. Intenta de nuevo en unos segundos.' };
   if(r.status === 401 || r.status === 403) return { ok: false, code: 'llave', alerta: 'rechazó la llave (' + r.status + ' ' + codigo(r.json) + ')', message: 'Servicio en mantenimiento. Intenta más tarde.' };
   if(r.status === 429) return { ok: false, code: 'limite', message: 'Muchas consultas en este momento. Espera unos segundos.' };
-  if(r.status === 404 || r.status === 400 || (r.json && r.json.found === false)) return { ok: false, code: 'NOT_FOUND', message: 'No encontramos ese ID. Revísalo.' };
-  if(r.status !== 200 || !r.json || r.json.ok === false) return { ok: false, code: 'proveedor', message: 'No se pudo consultar el jugador. Intenta de nuevo.' };
-  const o = r.json, f = o.followers || {};
-  if(o.eligible === false) return { ok: false, code: 'no_elegible', message: 'Este perfil no puede recibir el Nick Verde' + (o.message ? ': ' + String(o.message).slice(0, 140) : '.') };
-  return { ok: true, nick: o.nick ? String(o.nick).slice(0, 40) : '', nivel: Number(o.level) || null, seguidores: isFinite(Number(f.current)) ? Number(f.current) : null,
-    meta: isFinite(Number(f.target)) ? Number(f.target) : null, faltan: isFinite(Number(f.missing)) ? Number(f.missing) : null };
+  // la respuesta puede venir directa o dentro de data / player
+  const raiz = r.json || {}, o = (raiz.data && typeof raiz.data === 'object' ? raiz.data : null) || (raiz.player && typeof raiz.player === 'object' ? raiz.player : null) || raiz;
+  if(r.status === 404 || r.status === 400 || o.found === false || raiz.found === false) return { ok: false, code: 'NOT_FOUND', message: 'No encontramos ese ID. Revísalo.' };
+  const noEleg = o.eligible === false || raiz.eligible === false || r.status === 409;
+  if(noEleg){ const m = o.message || raiz.message || err(raiz); return { ok: false, code: 'no_elegible', message: 'Este perfil no puede recibir el Nick Verde' + (m ? ': ' + String(m).slice(0, 140) : '.') }; }
+  if(r.status !== 200 || !r.json || (raiz.ok === false && !o.nick)) return { ok: false, code: 'proveedor', alerta: 'consulta de jugador falló: ' + (ultimo || ('respondió ' + r.status + ' ' + (codigo(raiz) || err(raiz) || r.text || '').slice(0, 80))), message: 'No se pudo consultar el jugador. Intenta de nuevo.' };
+  const f = o.followers || raiz.followers || {}, num = v => (v != null && v !== '' && isFinite(Number(v))) ? Number(v) : null;
+  return { ok: true, nick: (o.nick || o.nickname || o.name) ? String(o.nick || o.nickname || o.name).slice(0, 40) : '', nivel: num(o.level),
+    seguidores: num(f.current != null ? f.current : o.followers_current), meta: num(f.target != null ? f.target : o.followers_target), faltan: num(f.missing != null ? f.missing : o.followers_missing) };
 }
 
 // Compra: misma forma que api/recarga.js (success · status · order_id · reference · via · code · error)
@@ -133,7 +145,8 @@ async function seguir(code){
   return { ok: true, estado: est === 'COMPLETED' ? 'completado' : est === 'FAILED' ? 'fallido' : (st === 'analise' ? 'revision' : st === 'fila' || st === 'criando' ? 'fila' : 'enviando'),
     texto: TXT_ES[st] || 'En proceso', nick: o.nick ? String(o.nick).slice(0, 40) : '', jugador: pid.length > 5 ? pid.slice(0, 3) + '••••' + pid.slice(-2) : pid,
     hecho: n(o.done), total: n(o.total), faltan: n(o.left), pct: Math.max(0, Math.min(100, n(o.percent) || 0)),
-    creado: o.created ? Number(o.created) * 1000 : null, terminado: o.finished ? Number(o.finished) * 1000 : null };
+    creado: o.created ? Number(o.created) * 1000 : null, terminado: o.finished ? Number(o.finished) * 1000 : null,
+    antes: n(o.followers_before != null ? o.followers_before : (o.before != null ? o.before : o.start)), nivel: n(o.player_level != null ? o.player_level : o.level_player), likes: n(o.likes) };
 }
 
 // Para api/comprar.js (llamarProveedor): misma interfaz que api/recarga.js
