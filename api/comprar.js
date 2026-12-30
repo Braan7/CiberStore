@@ -344,7 +344,7 @@ const COLS_CAT = 'clave,nombre,grupo,precio,mayoreo_min,mayoreo_precio,max_cant,
 // ── Servidor 2 (Hexz): configuración de precios (+% sobre el precio de distribuidor) y sincronización con la tabla catalogo_checkout ──
 //    Se guarda en estado_config (clave "hexz_cfg"): { markup: 10, auto: true, t: última sincronización }
 // ── MÓDULOS de la tienda (se prenden/apagan desde el panel admin → Módulos). Por defecto, lo que no se usa queda apagado. ──
-const MODS_DEF = { catalogo: false, craftland: false, likes: false, likescred: false, roblox: false, rank_productos: false, co_regalos: false, d50: 'mantenimiento' };
+const MODS_DEF = { catalogo: false, craftland: false, likes: false, likescred: false, roblox: false, rank_productos: false, co_regalos: false, hz_preventa: true, d50: 'mantenimiento' };
 function modsLimpios(v){
   const o = Object.assign({}, MODS_DEF);
   if(v && typeof v === 'object') Object.keys(MODS_DEF).forEach(k => {
@@ -410,11 +410,14 @@ async function regSync(cfg){
   return { ok: true, cambios };
 }
 // Precio de venta POR UNIDAD (USD) de lo que se compra con cantidad libre en el Servidor 2. null = costo del proveedor + markup %.
-const HZ_PRECIO_BASE = { caja: 0.30, fragmento: 0.0959, pase: 0.90 };
+const HZ_PRECIO_BASE = { caja: 0.30, fragmento: 0.0959, pase: 0.90, preventa: 0.90 };   // preventa = Pase Booyah de la próxima temporada (cámbialo en el panel)
 // Versión de precios: al subir esta versión, los precios guardados se reemplazan UNA vez por HZ_PRECIO_BASE (28 dic 2026: Caja 0.30 · Token 0.0959 · Pase 0.90 US$)
 const PRECIOS_VER = 2;
 function hzPreciosDe(v){ const o = {}; Object.keys(HZ_PRECIO_BASE).forEach(k => { const n = v && v[k] !== undefined ? (v[k] === null ? null : Number(v[k])) : HZ_PRECIO_BASE[k]; o[k] = n != null && isFinite(n) && n > 0 ? Math.round(n * 10000) / 10000 : null; }); return o; }
-const HZ_NOMBRE = { caja: 'Caja EVO', fragmento: 'Token EVO (fragmentos)', pase: 'Pase Booyah' }, HZ_IMG = { caja: 'img/caja-fragmentos.png', fragmento: 'img/fragmento-universal.png', pase: 'img/pase-booyah.png' }, HZ_COD = { caja: 'caja', fragmento: 'frag', pase: 'pase' };
+const HZ_NOMBRE = { caja: 'Caja EVO', fragmento: 'Token EVO (fragmentos)', pase: 'Pase Booyah', preventa: 'Pase Booyah · Preventa' }, HZ_IMG = { caja: 'img/caja-fragmentos.png', fragmento: 'img/fragmento-universal.png', pase: 'img/pase-booyah.png', preventa: 'img/pase-booyah.png' }, HZ_COD = { caja: 'caja', fragmento: 'frag', pase: 'pase', preventa: 'pre' };
+// Preventa: hasta cuándo se puede reservar (10 min antes de que el proveedor cierre: SUR entrega 31 dic 9:00 p. m. y US 11:00 p. m., hora de México/Costa Rica)
+const PRE_CIERRE = { SUR: process.env.HEXZ_PRE_CIERRE_SUR || '2027-01-01T02:45:00Z', US: process.env.HEXZ_PRE_CIERRE_US || '2027-01-01T04:45:00Z' };
+const preAbierta = reg => Date.now() < Date.parse(PRE_CIERRE[reg === 'US' ? 'US' : 'SUR']);
 // Lo que ve el cliente de cada producto del Servidor 2: precio por unidad (USD y MXN), mínimo/máximo y stock SUR / US
 function hzPublico(sk, cfg){
   const out = {};
@@ -423,6 +426,12 @@ function hzPublico(sk, cfg){
     const usd = cfg.precios[t] != null ? cfg.precios[t] : Math.ceil(Number(r.precio_usd) * (1 + cfg.markup / 100) * 10000 - 1e-6) / 10000;
     out[t] = { ok: true, nombre: HZ_NOMBRE[t], img: HZ_IMG[t], usd, mxn: Math.round(usd * HZ.TC() * 10000) / 10000, tc: HZ.TC(), min: Math.max(1, r.min || 1), max: Math.min(500, Math.max(1, r.max || 1)), sac: r.sac, us: r.us, total: r.total, disponible: !!r.disponible };
   });
+  // Preventa del Pase Booyah (próxima temporada): 1 por jugador; no depende del stock del pase actual
+  const pz = sk && sk.pase;
+  if(pz && pz.ok && cfg.pre_on !== false && (preAbierta('SUR') || preAbierta('US'))){
+    const usd = cfg.precios.preventa != null ? cfg.precios.preventa : Math.ceil(HZ.PRE_USD() * (1 + cfg.markup / 100) * 10000 - 1e-6) / 10000;
+    out.preventa = { ok: true, nombre: HZ_NOMBRE.preventa, img: HZ_IMG.preventa, usd, mxn: Math.round(usd * HZ.TC() * 10000) / 10000, tc: HZ.TC(), min: 1, max: 1, sac: null, us: null, total: null, disponible: true, preventa: true, cierre_sur: PRE_CIERRE.SUR, cierre_us: PRE_CIERRE.US };
+  } else out.preventa = { ok: false };
   return out;
 }
 async function hzCfgGuardar(c){ return rest('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J([{ clave: 'hexz_cfg', valor: J(c), actualizada: new Date().toISOString() }]) }); }
@@ -582,6 +591,7 @@ async function gnContexto(){
 function gnCosto(prod, venta, ctx){
   const L = gnLeer(prod), M = ctx.manual || {}, tc = ctx.tc;
   let usd = null, fuente = null;
+  if(L.cat === 'pases' && /preventa/i.test(String(prod || ''))) return { cat: L.cat, costo: HZ.PRE_USD() * L.u * tc, fuente: 'proveedor', u: L.u };   // preventa del pase: 0.65 US$
   if(L.cat === 'diamantes' || L.cat === 'combos'){ const pz = gnPartes(L.diam); if(pz){ usd = pz.reduce((a, q) => a + (ctx.diam[q] || 0), 0); fuente = 'proveedor'; } }
   else if(L.cat === 'd50'){ const pk = GN_PAQ.find(q => q === L.diam) || (L.diam ? (gnPartes(L.diam) || [])[0] : null); if(pk && M['d50_' + pk] != null){ usd = Number(M['d50_' + pk]); fuente = 'manual'; } }
   else if(L.cat === 'cajas' || L.cat === 'fragmentos' || L.cat === 'pases'){
@@ -795,7 +805,8 @@ module.exports = async function handler(req, res){
       if(!HZ.configurado()) return enviar(res, { ok: false, code: 'sin_configurar' });
       const sk = await HZ.stock(false).catch(() => ({ ok: false }));
       if(!sk.ok) return enviar(res, { ok: false, code: 'proveedor' });
-      return enviar(res, { ok: true, productos: hzPublico(sk, await hzCfg()) });
+      const cfgI = await hzCfg(); cfgI.pre_on = (await modsLeer(false)).hz_preventa !== false;
+      return enviar(res, { ok: true, productos: hzPublico(sk, cfgI) });
     }
     if(a === 'modulos'){
       if(limite('mod|' + ip, 60, 60000)) return enviar(res, { ok: true, modulos: MODS_DEF });
@@ -1538,12 +1549,28 @@ module.exports = async function handler(req, res){
       if(!/^[A-Za-z0-9_-]{8,100}$/.test(idem)) return enviar(res, { ok: false, code: 'solicitud', message: 'Solicitud inválida. Recarga la página.' });
       if(p.banned) return enviar(res, { ok: false, code: 'suspendida', message: 'Tu cuenta está suspendida. Contacta a soporte.' });
       const rep0 = await rest('ordenes_saldo?idem=eq.' + encodeURIComponent(idem) + '&select=id&limit=1'), repetida = Array.isArray(rep0.json) && rep0.json.length;
-      const cfg = await hzCfg(), sk = await HZ.stock(true).catch(() => ({ ok: false }));
+      const cfg = await hzCfg(), sk = await HZ.stock(true).catch(() => ({ ok: false })), esPreV = t === 'preventa';
       if(!sk.ok) return enviar(res, { ok: false, code: 'proveedor', message: 'No pudimos comprobar el stock. Intenta en unos minutos: no se te cobró.' }, 503);
+      if(esPreV) cfg.pre_on = (await modsLeer(false)).hz_preventa !== false;
       const info = hzPublico(sk, cfg)[t];
+      if(esPreV && !info.ok && !repetida) return enviar(res, { ok: false, code: 'producto', message: 'La preventa del Pase Booyah ya cerró o no está disponible.' });
       if(!info.ok) return enviar(res, { ok: false, code: 'producto', message: 'Este producto no está disponible por ahora.' });
       if(!(q >= info.min && q <= info.max)) return enviar(res, { ok: false, code: 'cantidad', message: 'La cantidad debe ser de ' + info.min + ' a ' + info.max + '.' });
-      if(!repetida){
+      if(!repetida && esPreV){
+        if(limite('hzp|' + uid, 20, 3600000)) return enviar(res, { ok: false, code: 'limite', message: 'Hiciste muchas compras seguidas. Espera un poco.' }, 429);
+        // una sola preventa por jugador (las devueltas no cuentan)
+        const ya = await rest('ordenes_saldo_items?clave=eq.hz_pre&ff_id=eq.' + ff + '&select=estado&limit=20');
+        if(Array.isArray(ya.json) && ya.json.some(x => !/reembols|fallid|cancel|rechaz/i.test(String(x.estado || '')))) return enviar(res, { ok: false, code: 'repetida', message: 'Ese ID ya tiene su Pase Booyah reservado (solo se permite uno por jugador). No se te cobró.' });
+        const v = await HZ.validar(sk.pase.id, ff).catch(() => null);
+        if(v && v.valido === false){
+          if(v.motivo === 'wrong_region') return enviar(res, { ok: false, code: 'region', message: 'Esa cuenta' + (v.nombre ? ' (' + v.nombre + ')' : '') + ' es de la región ' + (v.region || 'otra') + ': la preventa solo es para cuentas de SUR (Latinoamérica) o US. No se te cobró.' });
+          if(v.motivo === 'player_not_found') return enviar(res, { ok: false, code: 'id', message: 'Ese ID de Free Fire no existe. Revísalo: no se te cobró.' });
+          if(v.motivo === 'invalid_format') return enviar(res, { ok: false, code: 'id', message: 'Revisa tu ID de Free Fire (solo números).' });
+        }
+        const reg = v && v.region_prod === 'US' ? 'US' : 'SUR';
+        if(!preAbierta(reg)) return enviar(res, { ok: false, code: 'cerrada', message: 'La preventa para cuentas de ' + reg + ' ya cerró. No se te cobró.' });
+      }
+      if(!repetida && !esPreV){
         if(limite('hzp|' + uid, 20, 3600000)) return enviar(res, { ok: false, code: 'limite', message: 'Hiciste muchas compras seguidas. Espera un poco.' }, 429);
         const costo = Number(sk[t].precio_usd);
         if(costo > 0 && costo > info.usd + 1e-9) return enviar(res, { ok: false, code: 'precio', message: 'Precio en actualización: intenta en unos minutos. No se te cobró.' }, 409);
@@ -1560,7 +1587,7 @@ module.exports = async function handler(req, res){
         if(disp != null && disp < q) return enviar(res, { ok: false, code: 'sin_stock', message: disp < 1 ? 'No hay stock en ' + (enReg != null ? regTxt : 'el servidor') + ' por ahora. No se te cobró.' : 'Solo hay ' + disp + ' disponibles' + (enReg != null ? ' en ' + regTxt : '') + '. Baja la cantidad: no se te cobró.' }, 409);
       }
       const total = Math.ceil(info.usd * q * HZ.TC() * 100 - 1e-9) / 100, nombre = HZ_NOMBRE[t] + (q > 1 ? ' x' + q : '');
-      const r = await rpc('hz_pagar', { p_user: uid, p_idem: idem, p_clave: 'hz_' + HZ_COD[t], p_nombre: nombre, p_grupo: t, p_srv: 'hz_' + HZ_COD[t] + '_' + q, p_img: HZ_IMG[t], p_total: total, p_ff: ff });
+      const r = await rpc('hz_pagar', { p_user: uid, p_idem: idem, p_clave: 'hz_' + HZ_COD[t], p_nombre: esPreV ? 'Pase Booyah · Preventa (próxima temporada)' : nombre, p_grupo: esPreV ? 'pase' : t, p_srv: 'hz_' + HZ_COD[t] + '_' + q, p_img: HZ_IMG[t], p_total: total, p_ff: ff });
       if(r.status >= 400 || !r.json || !r.json.ok){
         const e = errorSql(msgErr(r)); if(e) return enviar(res, Object.assign({ ok: false }, e));
         if(/hz_pagar|does not exist|schema cache/.test(msgErr(r))) return enviar(res, { ok: false, code: 'db', message: 'Falta activar esta compra (servidor2_cantidad.sql). No se te cobró.' });

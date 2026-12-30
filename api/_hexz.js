@@ -28,10 +28,15 @@ const SRV = {
 };
 const esHz = s => /^hz_/.test(String(s || ''));
 // Compras con cantidad libre (1 a 500): srv = hz_caja_37 · hz_frag_120 · hz_pase_2 → [tipo, cantidad]
-const TIPO_SRV = { caja: 'caja', frag: 'fragmento', pase: 'pase' };
+const TIPO_SRV = { caja: 'caja', frag: 'fragmento', pase: 'pase', pre: 'pase' };
+// Preventa del Pase Booyah de la próxima temporada (hz_pre_1): mismo producto "Pase Booyah", con "reserve": true en la línea del pedido.
+//   Se cobra al reservar y el proveedor lo envía solo al empezar la temporada. Una por jugador (nivel 15+). Costo: HEXZ_PRE_USD (0.65 US$).
+const esPre = s => /^hz_pre_/.test(String(s || ''));
+const PRE_USD = () => { const n = Number(process.env.HEXZ_PRE_USD || 0.65); return n > 0 ? n : 0.65; };
 function spDe(clave){
   const k = String(clave || ''); if(SRV[k]) return SRV[k];
-  const m = /^hz_(caja|frag|pase)_(\d{1,3})$/.exec(k); if(!m) return null;
+  const m = /^hz_(caja|frag|pase|pre)_(\d{1,3})$/.exec(k); if(!m) return null;
+  if(m[1] === 'pre') return Number(m[2]) === 1 ? ['pase', 1] : null;   // preventa: siempre 1
   const q = Number(m[2]); return q >= 1 && q <= 500 ? [TIPO_SRV[m[1]], q] : null;
 }
 // cómo se reconoce cada producto en el catálogo del puente (nombre exacto de Hexz, región LATAM)
@@ -70,7 +75,7 @@ async function hx(path, opts, ms){
     return { status: r.status, json: j, text: txt.slice(0, 200) };
   }finally{ clearTimeout(t); }
 }
-const MAPD = { completed: 'COMPLETED', confirmed: 'PENDING', processing: 'PENDING', partially_completed: 'PENDING', failed: 'FAILED', cancelled: 'FAILED' };
+const MAPD = { completed: 'COMPLETED', confirmed: 'PENDING', processing: 'PENDING', partially_completed: 'PENDING', reserved: 'PENDING', scheduled: 'PENDING', preordered: 'PENDING', pending: 'PENDING', failed: 'FAILED', cancelled: 'FAILED', canceled: 'FAILED', refunded: 'FAILED' };
 // Comprueba el ID del jugador (no cobra nada): { valido:true/false, nombre } o null si no se pudo saber
 async function validar(productId, playerId){
   if(!DIRECTO()) return null;
@@ -106,17 +111,20 @@ async function proxyDirecto(b){
     const it = b.hz_item ? (c.items.find(i => i.id === b.hz_item) || null) : buscar(c.items, sp[0]); if(!it) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
     const q = sp[1]; if(q < (it.min || 1) || q > (it.max || 1)) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Ese paquete no se puede enviar por el servidor 2 (cantidad ' + q + ')' };
     // Protección de margen: si el precio actual de Hexz supera lo que cobraste, no se compra (se reembolsa)
-    const tope = Number(b.precio_unit_max) > 0 ? Number(b.precio_unit_max) : (Number(b.precio_mxn) > 0 ? Number(b.precio_mxn) / (q * TC()) : 0);
+    const pre = esPre(b.producto);
+    const tope = pre ? 0 : (Number(b.precio_unit_max) > 0 ? Number(b.precio_unit_max) : (Number(b.precio_mxn) > 0 ? Number(b.precio_mxn) / (q * TC()) : 0));   // la preventa tiene su propio precio (no el del pase actual)
     if(tope > 0 && Number(it.precio) > tope + 1e-9) return { success: false, code: 'PURCHASE_FAILED', error: 'Precio en actualización (stock no disponible por ahora): el precio del servidor 2 subió a ' + it.precio, detalle: 'precio_cambio' };
-    const body = { items: [{ catalog_item_id: it.id, quantity: q, target_payload: { player_id: String(b.player_id || '') } }], note: ('CS|' + rf).slice(0, 100), on_failure: 'refund' };
+    const linea = { catalog_item_id: it.id, quantity: q, target_payload: { player_id: String(b.player_id || '') } }; if(pre) linea.reserve = true;
+    const body = { items: [linea], note: ('CS|' + rf).slice(0, 100), on_failure: 'refund' };
     let r = await hx('/orders', { method: 'POST', body, idem: rf }, 50000).catch(() => ({ status: 0 }));
     if(r.status === 0 || r.status === 502 || r.status === 504 || r.status === 500) r = await hx('/orders', { method: 'POST', body, idem: rf }, 50000).catch(() => ({ status: 0 }));   // misma llave: es seguro repetir
     const j = r.json || {}, o = j.order, er = j.error || {};
     if((r.status === 200 || r.status === 201) && o){
       const st = MAPD[o.status] || 'PENDING';
       if(st === 'FAILED') return { success: false, code: 'PURCHASE_FAILED', error: 'El servidor 2 no pudo entregar' };
-      return { success: true, status: st, order_id: 'HZ-' + o.id, reference: o.reference_code || o.id, via: 'Servidor 2', costo_usd: Number(it.precio) * q };
+      return { success: true, status: st, order_id: 'HZ-' + o.id, reference: o.reference_code || o.id, via: 'Servidor 2', costo_usd: pre ? PRE_USD() : Number(it.precio) * q, reserva: pre || undefined };
     }
+    if(pre && (r.status === 409 || r.status === 400 || r.status === 422) && er.code && er.code !== 'insufficient_balance' && !/idempot/i.test(er.code)) return { success: false, code: 'PURCHASE_FAILED', error: 'No se pudo reservar: ' + String(er.message_es || er.message || er.code).slice(0, 140) };
     if(r.status === 409 && (er.code === 'out_of_stock' || er.code === 'insufficient_stock' || er.code === 'insufficient_balance')) return { success: false, code: 'PURCHASE_FAILED', sin_stock: true, error: er.code === 'insufficient_balance' ? 'Servidor 2 sin saldo' : 'Sin stock en el servidor 2' };
     if(r.status === 503) return { success: false, code: 'PURCHASE_FAILED', sin_stock: true, error: 'Servidor 2 en mantenimiento' };
     if(r.status === 400) return { success: false, code: 'PURCHASE_FAILED', error: String(er.message_es || 'Datos rechazados: revisa el ID de Free Fire').slice(0, 140) };
@@ -203,7 +211,7 @@ async function proxy(b){
     const c = await catalogo(); if(!c.ok) return { success: false, code: c.code === 'llave' ? 'ENDPOINT_DISABLED' : 'PURCHASE_FAILED', sin_stock: true, error: 'Servidor 2 no disponible (' + (c.code || 'error') + ')' };
     const it = b.hz_item ? (c.items.find(i => i.id === b.hz_item) || null) : buscar(c.items, sp[0]); if(!it) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Producto no disponible en el servidor 2' };
     const q = sp[1]; if(q < (it.min || 1) || q > (it.max || 1)) return { success: false, code: 'PRODUCT_INACTIVE', error: 'Ese paquete no se puede enviar por el servidor 2 (cantidad ' + q + ' fuera de ' + (it.min || 1) + '–' + (it.max || 1) + ')' };
-    const cuerpo = { ref: rf, producto: it.id, player_id: String(b.player_id || ''), cantidad: q };
+    const cuerpo = { ref: rf, producto: it.id, player_id: String(b.player_id || ''), cantidad: q }; if(esPre(b.producto)) cuerpo.reserve = true;
     // Protección de margen: si Hexz sube el precio por encima de lo que cobraste, el puente rechaza (precio_cambio) y se reembolsa en vez de vender con pérdida
     const venta = Number(b.precio_mxn); if(venta > 0) cuerpo.precio_esperado = Math.round(venta / (q * TC()) * 10000) / 10000;
     if(b.precio_unit_max > 0) cuerpo.precio_esperado = Math.round(Number(b.precio_unit_max) * 10000) / 10000;   // modo Free Fire por Hexz: tope por unidad (si Hexz cobra más, el puente rechaza y se reembolsa)
@@ -227,4 +235,4 @@ async function proxy(b){
   }
 }
 
-module.exports = { spDe, validar, directo: DIRECTO, configurado, catalogo, buscar, stock, stockDe, precioMxn, proxy, esHz, SRV, TC };
+module.exports = { esPre, PRE_USD, spDe, validar, directo: DIRECTO, configurado, catalogo, buscar, stock, stockDe, precioMxn, proxy, esHz, SRV, TC };
