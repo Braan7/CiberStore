@@ -23338,7 +23338,7 @@ function ipvCargar(){
 
 /* ═══ Servidor 2 · Caja EVO, Token EVO (fragmentos) y Pase Booyah: tarjetas con stock SUR / US y compra con cantidad libre (1 a 500) en UN solo pedido ═══ */
 var HZ2 = { t: 0, p: null, busy: false, tipo: null, q: 1, id: '', err: '', base: '' };
-var HZ2_SUB = { caja: 'EVO', fragmento: 'EVO', pase: 'Pase' };
+var HZ2_SUB = { caja: 'EVO', fragmento: 'EVO', pase: 'Pase', preventa: 'Preventa' };
 function hz2Css(){
   if(document.getElementById('hz2-css')) return; var s = document.createElement('style'); s.id = 'hz2-css';
   s.textContent = '.hz2-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.8rem;margin:0 0 1rem}'
@@ -23368,7 +23368,7 @@ function hz2Chips(x){ var s = x.sac, u = x.us; return '<span class="' + (s > 0 ?
 function hz2Tarjetas(grupos){
   if(!HZ2.p) return '';
   var h = ''; grupos.forEach(function(t){ var x = HZ2.p[t]; if(!x || !x.ok) return; var ag = !x.disponible;
-    h += '<button type="button" class="hz2-c' + (ag ? ' ag' : '') + '" onclick="hz2Abrir(\'' + t + '\')"><span class="hz2-tag">' + HZ2_SUB[t] + '</span><span class="hz2-st">☆</span><b>' + ckEsc(x.nombre) + '</b><small>' + (t === 'pase' ? 'Pase Booyah' : 'EVO') + ' · SUR y US</small><div class="hz2-ch">' + hz2Chips(x) + '</div>'
+    h += '<button type="button" class="hz2-c' + (ag ? ' ag' : '') + '" onclick="hz2Abrir(\'' + t + '\')"><span class="hz2-tag">' + HZ2_SUB[t] + '</span><span class="hz2-st">☆</span><b>' + ckEsc(x.nombre) + '</b><small>' + (x.preventa ? 'Próxima temporada · SUR y US' : (t === 'pase' ? 'Pase Booyah' : 'EVO') + ' · SUR y US') + '</small><div class="hz2-ch">' + (x.preventa ? '<span class="on">Se entrega al iniciar la temporada</span>' : hz2Chips(x)) + '</div>'
       + '<div class="hz2-pr"><strong>' + hz2Num(x.usd) + ' US$</strong><em>' + (ag ? 'Sin stock' : '≈ ' + ckFmt(x.mxn) + ' c/u') + '</em></div></button>'; });
   return h ? '<div class="hz2-grid">' + h + '</div>' : '';
 }
@@ -23472,7 +23472,7 @@ hzaPintar = function(){
   var h = '<div class="cta-top"><div><b>Precio al cliente por unidad · Servidores 1, 2 y 3</b><small>Caja EVO, Token EVO y Pase Booyah cuestan lo mismo en Hexz, Lojaff y Central One (cuando lo enciendas). Al guardar se actualizan todos los paquetes · tipo de cambio $' + tc.toFixed(2) + ' MXN</small></div></div>';
   if(!r.configurado) h += '<div class="cta-err">Falta HEXZ_API_KEY en Vercel.</div>';
   else if(!sk.ok) h += '<div class="cta-err">No se pudo leer el catálogo del proveedor (' + ctaE(sk.code || 'error') + (sk.http ? ' · HTTP ' + ctaE(sk.http) : '') + ').</div>';
-  [['caja','Caja EVO'],['fragmento','Token EVO (fragmentos)'],['pase','Pase Booyah']].forEach(function(x){
+  [['caja','Caja EVO'],['fragmento','Token EVO (fragmentos)'],['pase','Pase Booyah'],['preventa','Pase Booyah · Preventa (costo 0.65 US$)']].forEach(function(x){
     var i = sk[x[0]] || {}, v = vt[x[0]] || {}, val = pr[x[0]];
     h += '<div class="cta-gr" style="align-items:end;margin-top:.55rem"><label>' + x[1] + ' · venta US$ c/u<input id="hza-p-' + x[0] + '" type="number" inputmode="decimal" step="0.0001" min="0" placeholder="auto (costo + %)" value="' + (val != null ? Number(val).toFixed(4) : '') + '"></label>'
       + '<div style="font-size:.74rem;line-height:1.55;color:#9aa3b5">' + (val != null && tc ? 'Cliente paga ≈ <b>$' + (val * tc).toFixed(2) + ' MXN</b> c/u<br>' : '') + (i.ok ? 'Costo Hexz US$ ' + Number(i.precio_usd).toFixed(4) + ' · SUR <b>' + (i.sac == null ? '?' : i.sac) + '</b> · US <b>' + (i.us == null ? '?' : i.us) + '</b>' + (v.ok ? '<br>Cliente paga: <b style="color:#9af0bb">US$ ' + Number(v.usd).toFixed(4) + ' ≈ $' + Number(v.mxn).toFixed(2) + ' MXN</b> c/u' + (Number(i.precio_usd) > Number(v.usd) ? ' <b style="color:#ff8a8a">· ¡debajo del costo! no se vende</b>' : '') : '') : '<b style="color:#f5b43a">no encontrado</b>') + '</div></div>';
@@ -23486,7 +23486,7 @@ hzaPintar = function(){
 };
 hzaGuardar = function(){
   if(HZA.busy) return; var mk = Number((document.getElementById('hza-mk') || {}).value), m = document.getElementById('hza-msg'), precios = {}, mal = '';
-  ['caja','fragmento','pase'].forEach(function(k){ var e = document.getElementById('hza-p-' + k); if(!e) return; var v = String(e.value).trim(); if(v === ''){ precios[k] = null; return; } var n = Number(v); if(!(n > 0)) mal = k; precios[k] = n; });
+  ['caja','fragmento','pase','preventa'].forEach(function(k){ var e = document.getElementById('hza-p-' + k); if(!e) return; var v = String(e.value).trim(); if(v === ''){ precios[k] = null; return; } var n = Number(v); if(!(n > 0)) mal = k; precios[k] = n; });
   if(mal){ if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ Revisa el precio (debe ser mayor a 0, o déjalo vacío).'; } return; }
   if(!(mk >= 0 && mk <= 300)){ if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ El porcentaje debe estar entre 0 y 300.'; } return; }
   var tcv = String((document.getElementById('hza-tc') || {}).value || '').replace(',', '.').trim();
@@ -24814,7 +24814,7 @@ function lotePagar(){
 /* ═══════════ MANTENIMIENTO 2026 · MÓDULOS (se prenden/apagan desde Admin → Módulos) ═══════════
    Por defecto se ocultan: Catálogo (y "Explora por juego"), Craftland, Likes, Likes 2K · Créditos, Roblox (en construcción)
    y los rankings por producto. Diamantes al 50% queda "En mantenimiento". Nada se borra: todo vuelve con un interruptor. */
-var MODS_DEF = { catalogo:false, craftland:false, likes:false, likescred:false, roblox:false, rank_productos:false, d50:'mantenimiento' , co_regalos:false};
+var MODS_DEF = { catalogo:false, craftland:false, likes:false, likescred:false, roblox:false, rank_productos:false, d50:'mantenimiento' , co_regalos:false, hz_preventa:true};
 var MODS = (function(){ try{ var v = JSON.parse(localStorage.getItem('cs_mods') || 'null'); if(v && typeof v === 'object') return Object.assign({}, MODS_DEF, v); }catch(e){} return Object.assign({}, MODS_DEF); })();
 var MODS_PAG = { catalogo:'catalogo', craftland:'craftland', likes2k:'likes', likescred:'likescred' };
 function modsCss(){
@@ -24896,7 +24896,8 @@ var AMO_LISTA = [
   ['likes', 'Likes', 'Likes para la cuenta del jugador'],
   ['likescred', 'Likes 2K · Créditos', 'Compra y uso de créditos de likes'],
   ['rank_productos', 'Rankings por producto', 'Rankings de pases, fragmentos y cajas (el de diamantes siempre se ve)'],
-  ['co_regalos', 'Central One · cajas y fragmentos', 'Servidor 3 en Regalos por correo (apagado mientras esté desactivado el proveedor)']
+  ['co_regalos', 'Central One · cajas y fragmentos', 'Servidor 3 en Regalos por correo (apagado mientras esté desactivado el proveedor)'],
+  ['hz_preventa', 'Preventa del Pase Booyah', 'Servidor 1 en Regalos: reservar el pase de la próxima temporada (se entrega solo al iniciar)']
 ];
 function amoInyectar(){
   if(document.getElementById('admn-modulos')) return;
@@ -25839,7 +25840,7 @@ function rg3Ir(n){ RG2.srv3 = n; ckPintarLista(); }
     var body = '';
     if(S === 1){
       if(!HZ2.p){ if(!HZ2.busy){ HZ2.busy = true; hz2Cargar(function(){ HZ2.busy = false; if(RG2.sel === 'evo') ckPintarLista(); }); } body = '<div class="ck-note">Cargando precios y existencias…</div>'; }
-      else { body = hz2Tarjetas(['caja', 'fragmento', 'pase']); if(!body) body = '<div class="ck-note">Este servidor no tiene productos disponibles por ahora. Prueba en otro servidor.</div>'; else body = '<div class="rg3-head"><span>Elige la cantidad que quieras (de 1 a 500) en un solo pedido.</span></div>' + body; }
+      else { body = hz2Tarjetas(['preventa', 'caja', 'fragmento', 'pase']); if(!body) body = '<div class="ck-note">Este servidor no tiene productos disponibles por ahora. Prueba en otro servidor.</div>'; else body = '<div class="rg3-head"><span>Elige la cantidad que quieras (de 1 a 500) en un solo pedido.</span></div>' + body; }
     } else {
       var L = cat.filter(function(p){ return rg3Prov(p) === S; });
       if(S === 2) body += '<div class="rg3-dest"><b>Servidor especializado en Pase Booyah.</b> El pase llega como regalo al correo del juego de la cuenta.</div>';
@@ -26184,4 +26185,32 @@ clPintar = function(){
     i.addEventListener('input', function(){ var v = i.value.replace(/\D/g, ''); if(CL.id && v !== CL.id){ CL.id = ''; CL.motivoNo = ''; (CL.paqs || []).forEach(function(x){ delete x.elegible; }); var r0 = document.getElementById('cl-res'); if(r0) r0.innerHTML = ''; clPaqPintar(); } }); };
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enlazar); else enlazar();
   try{ var pg = document.getElementById('page-craftland'); if(pg && pg.classList.contains('active')) clPaqCargar(); }catch(e){}
+})();
+
+/* ═══ Preventa del Pase Booyah (Servidor 1): 1 por jugador, se cobra al reservar y se entrega solo al iniciar la temporada ═══ */
+(function(){
+  if(typeof hz2Render !== 'function') return;
+  var _r = hz2Render;
+  hz2Render = function(soloDatos){
+    var r = _r.apply(this, arguments);
+    try{
+      if(HZ2.tipo !== 'preventa' || soloDatos) return r;
+      var m = ckEl('hz2-m'); if(!m) return r;
+      var t = m.querySelector('.hz2-t'); if(t) t.textContent = 'Pase Booyah · Preventa (próxima temporada)';
+      var sm = m.querySelector('.hz2-h small'); if(sm) sm.textContent = 'Preventa · SUR y US';
+      var av = m.querySelector('.hz2-av'); if(av) av.innerHTML = '<b>Reserva el pase de la próxima temporada.</b> Se cobra al reservar y llega solo al iniciar la temporada:'
+        + '<br>· Cuentas SUR: <b>31 de diciembre, 9:00 p. m.</b> (hora de México)<br>· Cuentas US: <b>31 de diciembre, 11:00 p. m.</b> (hora de México)'
+        + '<br>Uno por jugador, para cuentas de <b>nivel 15 o más</b>. Si no se puede entregar, se te devuelve el saldo.';
+      // sin cantidad ni existencias: siempre es 1
+      var q = m.querySelector('.hz2-q'); if(q){ var lb = q.previousElementSibling; if(lb && lb.classList.contains('hz2-l')) lb.style.display = 'none'; q.style.display = 'none'; }
+      var qs = ckEl('hz2-qs'); if(qs){ qs.style.display = 'none'; var hn = qs.nextElementSibling; if(hn && hn.classList.contains('hz2-hint')) hn.style.display = 'none'; }
+      var ex = ckEl('hz2-ex'); if(ex){ var l2 = ex.previousElementSibling; if(l2 && l2.classList.contains('hz2-l')) l2.style.display = 'none'; ex.style.display = 'none'; var h2 = ex.nextElementSibling; if(h2 && h2.classList.contains('hz2-hint')) h2.style.display = 'none'; }
+      var bt = ckEl('hz2-buy'); if(bt && !bt.disabled) bt.textContent = bt.textContent.replace('Comprar con saldo', 'Reservar con saldo');
+    }catch(e){}
+    return r;
+  };
+  if(typeof hz2Total === 'function'){
+    var _t = hz2Total;
+    hz2Total = function(){ var r = _t.apply(this, arguments); try{ if(HZ2.tipo === 'preventa'){ var bt = ckEl('hz2-buy'); if(bt && !HZ2.busy) bt.textContent = bt.textContent.replace('Comprar con saldo', 'Reservar con saldo'); var tu = ckEl('hz2-tu'); if(tu) tu.textContent = '1 pase · se entrega al iniciar la temporada'; } }catch(e){} return r; };
+  }
 })();
