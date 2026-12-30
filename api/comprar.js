@@ -397,6 +397,17 @@ function regCantidad(clave, grupo){
   const m = /^([cf])(\d{1,3})$/.exec(k); if(m && (grupo === 'caja' || grupo === 'fragmento')) return [grupo, Number(m[2])];
   return null;
 }
+// La preventa necesita su fila en el catálogo (el cobro en la base de datos la exige). Se crea sola copiando la del Pase Booyah de Hexz; no se muestra en las listas.
+async function preFila(){
+  if(global.__preFila && Date.now() - global.__preFila < 600000) return;
+  const ya = await rest('catalogo_checkout?clave=eq.hz_pre&select=clave,activo&limit=1');
+  if(Array.isArray(ya.json) && ya.json[0]){ if(ya.json[0].activo === false) await rest('catalogo_checkout?clave=eq.hz_pre', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ activo: true }) }); global.__preFila = Date.now(); return; }
+  const bp = await rest('catalogo_checkout?clave=eq.hz_pase&select=' + COLS_CAT + '&limit=1');
+  const base = Array.isArray(bp.json) && bp.json[0] ? bp.json[0] : { grupo: 'pase', entrega: 'auto', img: HZ_IMG.pase, orden: 900 };
+  const fila = Object.assign({}, base, { clave: 'hz_pre', nombre: 'Pase Booyah · Preventa', activo: true, max_cant: 1, detalle: 'Preventa del Pase Booyah de la próxima temporada (Servidor 1)' });
+  const w = await rest('catalogo_checkout', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: J([fila]) });
+  if(w.status < 400) global.__preFila = Date.now();
+}
 async function regSync(cfg){
   cfg = cfg || await hzCfg();
   const rr = await rest('catalogo_checkout?grupo=in.(caja,fragmento,pase)&select=clave,grupo,precio,mayoreo_min,activo');
@@ -1250,7 +1261,7 @@ module.exports = async function handler(req, res){
     if(a === 'catalogo' && (!u || !h)){
       const k = await leerCatalogo();
       const mdC = await modsLeer(false), coOn = mdC.co_regalos, ljOn = mdC.lj_regalos;
-      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes' && !(esCoReg(x.clave) && !coOn) && !(esLjReg(x.clave) && !ljOn)), saldo: null });
+      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes' && !(esCoReg(x.clave) && !coOn) && !(esLjReg(x.clave) && !ljOn) && x.clave !== 'hz_pre'), saldo: null });
     }
     // ── Venta de cuentas: lo público se ve sin iniciar sesión ──
     if(a === 'cuentas_lista'){
@@ -1499,7 +1510,7 @@ module.exports = async function handler(req, res){
     if(a === 'catalogo'){
       const k = await leerCatalogo();
       const mdC = await modsLeer(false), coOn = mdC.co_regalos, ljOn = mdC.lj_regalos;
-      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes' && !(esCoReg(x.clave) && !coOn) && !(esLjReg(x.clave) && !ljOn)), saldo: Number(p.saldo) || 0 });
+      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes' && !(esCoReg(x.clave) && !coOn) && !(esLjReg(x.clave) && !ljOn) && x.clave !== 'hz_pre'), saldo: Number(p.saldo) || 0 });
     }
 
     // ───────── API de revendedores: llaves del cliente ─────────
@@ -1593,6 +1604,7 @@ module.exports = async function handler(req, res){
         if(disp != null && disp < q) return enviar(res, { ok: false, code: 'sin_stock', message: disp < 1 ? 'No hay stock en ' + (enReg != null ? regTxt : 'el servidor') + ' por ahora. No se te cobró.' : 'Solo hay ' + disp + ' disponibles' + (enReg != null ? ' en ' + regTxt : '') + '. Baja la cantidad: no se te cobró.' }, 409);
       }
       const total = Math.ceil(info.usd * q * HZ.TC() * 100 - 1e-9) / 100, nombre = HZ_NOMBRE[t] + (q > 1 ? ' x' + q : '');
+      if(esPreV) await preFila().catch(() => {});
       const r = await rpc('hz_pagar', { p_user: uid, p_idem: idem, p_clave: 'hz_' + HZ_COD[t], p_nombre: esPreV ? 'Pase Booyah · Preventa (próxima temporada)' : nombre, p_grupo: esPreV ? 'pase' : t, p_srv: 'hz_' + HZ_COD[t] + '_' + q, p_img: HZ_IMG[t], p_total: total, p_ff: ff });
       if(r.status >= 400 || !r.json || !r.json.ok){
         const e = errorSql(msgErr(r)); if(e) return enviar(res, Object.assign({ ok: false }, e));
