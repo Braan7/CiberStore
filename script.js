@@ -23472,6 +23472,9 @@ hzaPintar = function(){
   var h = '<div class="cta-top"><div><b>Precio al cliente por unidad · Servidores 1, 2 y 3</b><small>Caja EVO, Token EVO y Pase Booyah cuestan lo mismo en Hexz, Lojaff y Central One (cuando lo enciendas). Al guardar se actualizan todos los paquetes · tipo de cambio $' + tc.toFixed(2) + ' MXN</small></div></div>';
   if(!r.configurado) h += '<div class="cta-err">Falta HEXZ_API_KEY en Vercel.</div>';
   else if(!sk.ok) h += '<div class="cta-err">No se pudo leer el catálogo del proveedor (' + ctaE(sk.code || 'error') + (sk.http ? ' · HTTP ' + ctaE(sk.http) : '') + ').</div>';
+  var rsv = Number(r.cfg && r.cfg.reserva_pases) || 0, sh = r.saldo_hz != null ? Number(r.saldo_hz) : null;
+  h += '<div class="cta-gr" style="align-items:end;margin-top:.55rem;padding:.7rem;border:1px solid rgba(148,163,184,.2);border-radius:12px"><label>Saldo apartado para Pase Booyah (US$)<input id="hza-rsv" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0 = sin apartar" value="' + (rsv > 0 ? rsv.toFixed(2) : '') + '"></label>'
+    + '<div style="font-size:.74rem;line-height:1.55;color:#9aa3b5">' + (sh != null ? 'Saldo en Hexz: <b style="color:#e2e8f0">US$ ' + sh.toFixed(2) + '</b><br>' : 'No se pudo leer el saldo de Hexz.<br>') + (rsv > 0 ? 'Apartado para pases (actuales y preventa): <b>US$ ' + rsv.toFixed(2) + '</b><br>Libre para cajas, tokens y diamantes: <b style="color:' + (sh != null && sh - rsv <= 0 ? '#fca5a5' : '#9af0bb') + '">US$ ' + (sh != null ? Math.max(0, sh - rsv).toFixed(2) : '?') + '</b>' : 'Sin apartar: todo el saldo sirve para cualquier producto.') + '<br>Lo que no sea pase solo se compra si después siguen quedando los dólares apartados.</div></div>';
   [['caja','Caja EVO'],['fragmento','Token EVO (fragmentos)'],['pase','Pase Booyah'],['preventa','Pase Booyah · Preventa (costo 0.65 US$)']].forEach(function(x){
     var i = sk[x[0]] || {}, v = vt[x[0]] || {}, val = pr[x[0]];
     h += '<div class="cta-gr" style="align-items:end;margin-top:.55rem"><label>' + x[1] + ' · venta US$ c/u<input id="hza-p-' + x[0] + '" type="number" inputmode="decimal" step="0.0001" min="0" placeholder="auto (costo + %)" value="' + (val != null ? Number(val).toFixed(4) : '') + '"></label>'
@@ -23492,7 +23495,9 @@ hzaGuardar = function(){
   var tcv = String((document.getElementById('hza-tc') || {}).value || '').replace(',', '.').trim();
   if(tcv !== '' && !(Number(tcv) > 10 && Number(tcv) < 40)){ if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ El tipo de cambio debe estar entre 10 y 40 pesos (o vacío para automático).'; } return; }
   HZA.busy = true; if(m){ m.className = 'cta-msg'; m.textContent = 'Guardando…'; }
-  ctaApi('admin_hexz', { accion:'guardar', markup:mk, precios:precios, auto:false, tc_fijo: tcv === '' ? null : Number(tcv) }).then(function(r){ HZA.busy = false; if(r && r.ok){ HZA.r = r; hzaPintar(); var m2 = document.getElementById('hza-msg'); if(m2){ m2.className = 'cta-msg ok'; m2.textContent = '✓ Precios guardados'; } if(typeof HZ2 !== 'undefined') HZ2.t = 0; } else if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); } });
+  var rsvv = String((document.getElementById('hza-rsv') || {}).value || '').replace(',', '.').trim();
+  if(rsvv !== '' && !(Number(rsvv) >= 0)){ HZA.busy = false; if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ El saldo apartado debe ser 0 o más dólares.'; } return; }
+  ctaApi('admin_hexz', { accion:'guardar', markup:mk, precios:precios, auto:false, tc_fijo: tcv === '' ? null : Number(tcv), reserva_pases: rsvv === '' ? 0 : Number(rsvv) }).then(function(r){ HZA.busy = false; if(r && r.ok){ HZA.r = r; hzaPintar(); var m2 = document.getElementById('hza-msg'); if(m2){ m2.className = 'cta-msg ok'; m2.textContent = '✓ Precios guardados'; } if(typeof HZ2 !== 'undefined') HZ2.t = 0; } else if(m){ m.className = 'cta-msg bad'; m.textContent = '✗ ' + ((r && r.message) || 'No se pudo guardar'); } });
 };
 
 /* Regalos: Pase Booyah, Cajas y Fragmentos juntos en UNA sola entrada y una sola lista */
@@ -24814,7 +24819,7 @@ function lotePagar(){
 /* ═══════════ MANTENIMIENTO 2026 · MÓDULOS (se prenden/apagan desde Admin → Módulos) ═══════════
    Por defecto se ocultan: Catálogo (y "Explora por juego"), Craftland, Likes, Likes 2K · Créditos, Roblox (en construcción)
    y los rankings por producto. Diamantes al 50% queda "En mantenimiento". Nada se borra: todo vuelve con un interruptor. */
-var MODS_DEF = { catalogo:false, craftland:false, likes:false, likescred:false, roblox:false, rank_productos:false, d50:'mantenimiento' , co_regalos:false, hz_preventa:true};
+var MODS_DEF = { catalogo:false, craftland:false, likes:false, likescred:false, roblox:false, rank_productos:false, d50:'mantenimiento' , co_regalos:false, lj_regalos:false, hz_preventa:true};
 var MODS = (function(){ try{ var v = JSON.parse(localStorage.getItem('cs_mods') || 'null'); if(v && typeof v === 'object') return Object.assign({}, MODS_DEF, v); }catch(e){} return Object.assign({}, MODS_DEF); })();
 var MODS_PAG = { catalogo:'catalogo', craftland:'craftland', likes2k:'likes', likescred:'likescred' };
 function modsCss(){
@@ -24897,6 +24902,7 @@ var AMO_LISTA = [
   ['likescred', 'Likes 2K · Créditos', 'Compra y uso de créditos de likes'],
   ['rank_productos', 'Rankings por producto', 'Rankings de pases, fragmentos y cajas (el de diamantes siempre se ve)'],
   ['co_regalos', 'Central One · cajas y fragmentos', 'Servidor 3 en Regalos por correo (apagado mientras esté desactivado el proveedor)'],
+  ['lj_regalos', 'Lojaff · Servidor 2 de pases', 'Servidor 2 en Regalos por correo (Pase Booyah). Enciéndelo cuando el proveedor vuelva a funcionar'],
   ['hz_preventa', 'Preventa del Pase Booyah', 'Servidor 1 en Regalos: reservar el pase de la próxima temporada (se entrega solo al iniciar)']
 ];
 function amoInyectar(){
@@ -25803,7 +25809,7 @@ function wbEnviar(){
    ═════════════════════════════════════════════════════════════════════════════ */
 var RG3_SRV = [
   { n:1, t:'Servidor 1', d:'Cajas, tokens y pases' },
-  { n:2, t:'Servidor 2', d:'Especialista en Pase Booyah', dest:true },
+  { n:2, t:'Servidor 2', d:'Especialista en Pase Booyah', dest:true, mod:'lj_regalos' },
   { n:3, t:'Servidor 3', d:'Cajas y fragmentos', mod:'co_regalos' }
 ];
 function rg3Lista(){ return RG3_SRV.filter(function(x){ return !x.mod || (typeof MODS !== 'undefined' && MODS[x.mod]); }); }
