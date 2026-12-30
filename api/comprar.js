@@ -304,7 +304,7 @@ async function paseStock(directo){
 }
 function llamarProveedor(body, req){
   // Servidor 2 (Hexz vía puente): productos hz_*, pedidos HZ-<ref>
-  if(body && (HZ.esHz(body.producto) || /^HZ-/.test(String(body.order_id || '')))) return HZ.proxy(body);
+  if(body && (HZ.esHz(body.producto) || /^HZ-/.test(String(body.order_id || '')))) return (async () => { if(!(global.__hzReservaT && Date.now() - global.__hzReservaT < 60000)) await hzCfg().catch(() => {}); return HZ.proxy(body); })();
   // Lojaff (Pase Booyah): su producto es lj_pase; el proveedor no tiene idempotencia ni consulta de estado
   if(body && /^lj_/.test(String(body.producto || ''))) return paseEnviar(body);
   // Craftland (Lunexis) usa otro proveedor: sus productos empiezan con cl_ y sus pedidos se guardan como CL-<código>
@@ -344,7 +344,7 @@ const COLS_CAT = 'clave,nombre,grupo,precio,mayoreo_min,mayoreo_precio,max_cant,
 // ── Servidor 2 (Hexz): configuración de precios (+% sobre el precio de distribuidor) y sincronización con la tabla catalogo_checkout ──
 //    Se guarda en estado_config (clave "hexz_cfg"): { markup: 10, auto: true, t: última sincronización }
 // ── MÓDULOS de la tienda (se prenden/apagan desde el panel admin → Módulos). Por defecto, lo que no se usa queda apagado. ──
-const MODS_DEF = { catalogo: false, craftland: false, likes: false, likescred: false, roblox: false, rank_productos: false, co_regalos: false, hz_preventa: true, d50: 'mantenimiento' };
+const MODS_DEF = { catalogo: false, craftland: false, likes: false, likescred: false, roblox: false, rank_productos: false, co_regalos: false, lj_regalos: false, hz_preventa: true, d50: 'mantenimiento' };
 function modsLimpios(v){
   const o = Object.assign({}, MODS_DEF);
   if(v && typeof v === 'object') Object.keys(MODS_DEF).forEach(k => {
@@ -361,11 +361,14 @@ async function modsLeer(forzar){
 }
 // Cajas c1..c50 y fragmentos f10..f500 = Central One (Servidor 3). Solo se venden con el módulo «co_regalos» encendido.
 const esCoReg = k => /^[cf]\d{1,3}$/.test(String(k || ''));
+// Pase Booyah del Servidor 2 (Lojaff): solo se vende con el módulo «lj_regalos» encendido (Admin → Módulos)
+const esLjReg = k => k === 'pase' || k === 'pase_oferta' || /^lj_/.test(String(k || ''));
 async function hzCfg(){
   try{
     const r = await rest('estado_config?clave=eq.hexz_cfg&select=valor'); const v = Array.isArray(r.json) && r.json[0] ? JSON.parse(r.json[0].valor) : {};
     const c = { markup: isFinite(Number(v.markup)) && v.markup !== null ? Number(v.markup) : 10, auto: v.auto !== false, t: Number(v.t) || 0, pv: Number(v.pv) || 0, precios: hzPreciosDe(v.precios),
-      tc_fijo: Number(v.tc_fijo) > 10 && Number(v.tc_fijo) < 40 ? Number(v.tc_fijo) : null, tca: Number(v.tca) || 0 };
+      tc_fijo: Number(v.tc_fijo) > 10 && Number(v.tc_fijo) < 40 ? Number(v.tc_fijo) : null, tca: Number(v.tca) || 0, reserva_pases: Number(v.reserva_pases) > 0 ? Math.round(Number(v.reserva_pases) * 100) / 100 : 0 };
+    global.__hzReserva = c.reserva_pases; global.__hzReservaT = Date.now();
     // Tipo de cambio de cajas, fragmentos y pases: el que fijes en el panel, o el dólar del día (mercado, se revisa cada 3 h)
     const m = c.tc_fijo ? null : await tcMercado();
     const tc = c.tc_fijo || m || null; if(tc) process.env.HEXZ_TC = String(tc);
@@ -1032,6 +1035,7 @@ module.exports = async function handler(req, res){
               if(v !== null && !(isFinite(v) && v > 0 && v < 1000)) return enviar(res, { ok: false, code: 'solicitud', message: 'Precio inválido para ' + HZ_NOMBRE[k] }); cfg.precios[k] = v === null ? null : Math.round(v * 10000) / 10000; }
           }
           if(b.tc_fijo !== undefined){ const t = b.tc_fijo === '' || b.tc_fijo === null ? null : Number(b.tc_fijo); if(t !== null && !(t > 10 && t < 40)) return enviar(res, { ok: false, code: 'solicitud', message: 'El tipo de cambio debe estar entre 10 y 40 pesos' }); cfg.tc_fijo = t === null ? null : Math.round(t * 10000) / 10000; if(t === null){ if(TC_ENV) process.env.HEXZ_TC = TC_ENV; else delete process.env.HEXZ_TC; } }
+          if(b.reserva_pases !== undefined){ const rv = b.reserva_pases === '' || b.reserva_pases === null ? 0 : Number(b.reserva_pases); if(!(isFinite(rv) && rv >= 0 && rv <= 100000)) return enviar(res, { ok: false, code: 'solicitud', message: 'La reserva para pases debe ser 0 o más dólares' }); cfg.reserva_pases = Math.round(rv * 100) / 100; }
           cfg.tca = 0; await hzCfgGuardar(cfg);
         }
         if(acc === 'sincronizar' || (acc === 'guardar' && cfg.auto)) sync = await hzSync();
@@ -1039,7 +1043,8 @@ module.exports = async function handler(req, res){
         cfg = await hzCfg();
         const sk = HZ.configurado() ? await HZ.stock(true).catch(() => ({ ok: false })) : { ok: false, code: 'sin_configurar' };
         const rr = await rest('catalogo_checkout?clave=like.hz_*&order=orden.asc&select=clave,nombre,precio,activo');
-        return enviar(res, { ok: true, configurado: HZ.configurado(), modo: HZ.directo() ? 'directo' : 'puente', cfg, tc: HZ.TC(), stock: sk, venta: sk && sk.ok ? hzPublico(sk, cfg) : null, sync, productos: Array.isArray(rr.json) ? rr.json.map(x => ({ clave: x.clave, nombre: x.nombre, precio: Number(x.precio), activo: x.activo })) : [] });
+        const saldoHz = HZ.configurado() ? await HZ.saldoUSD(true).catch(() => null) : null;
+        return enviar(res, { ok: true, configurado: HZ.configurado(), modo: HZ.directo() ? 'directo' : 'puente', cfg, tc: HZ.TC(), saldo_hz: saldoHz, stock: sk, venta: sk && sk.ok ? hzPublico(sk, cfg) : null, sync, productos: Array.isArray(rr.json) ? rr.json.map(x => ({ clave: x.clave, nombre: x.nombre, precio: Number(x.precio), activo: x.activo })) : [] });
       }
       if(a === 'admin_agotado_reabrir'){
         const srv = String(b.srv || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); if(!srv) return enviar(res, { ok: false, code: 'solicitud', message: 'Producto inválido' });
@@ -1244,8 +1249,8 @@ module.exports = async function handler(req, res){
     // El catálogo (precios) es público: se puede ver antes de iniciar sesión. El saldo solo si la sesión es válida.
     if(a === 'catalogo' && (!u || !h)){
       const k = await leerCatalogo();
-      const coOn = (await modsLeer(false)).co_regalos;
-      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes' && !(esCoReg(x.clave) && !coOn)), saldo: null });
+      const mdC = await modsLeer(false), coOn = mdC.co_regalos, ljOn = mdC.lj_regalos;
+      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes' && !(esCoReg(x.clave) && !coOn) && !(esLjReg(x.clave) && !ljOn)), saldo: null });
     }
     // ── Venta de cuentas: lo público se ve sin iniciar sesión ──
     if(a === 'cuentas_lista'){
@@ -1493,8 +1498,8 @@ module.exports = async function handler(req, res){
     }
     if(a === 'catalogo'){
       const k = await leerCatalogo();
-      const coOn = (await modsLeer(false)).co_regalos;
-      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes' && !(esCoReg(x.clave) && !coOn)), saldo: Number(p.saldo) || 0 });
+      const mdC = await modsLeer(false), coOn = mdC.co_regalos, ljOn = mdC.lj_regalos;
+      return enviar(res, { ok: true, sin_bd: k.sin_bd, diag: k.diag || null, productos: k.productos.filter(x => x.grupo !== 'd50' && x.grupo !== 'craftland' && x.grupo !== 'likes' && !(esCoReg(x.clave) && !coOn) && !(esLjReg(x.clave) && !ljOn)), saldo: Number(p.saldo) || 0 });
     }
 
     // ───────── API de revendedores: llaves del cliente ─────────
@@ -1575,6 +1580,7 @@ module.exports = async function handler(req, res){
         const costo = Number(sk[t].precio_usd);
         if(costo > 0 && costo > info.usd + 1e-9) return enviar(res, { ok: false, code: 'precio', message: 'Precio en actualización: intenta en unos minutos. No se te cobró.' }, 409);
         if(!info.disponible) return enviar(res, { ok: false, code: 'sin_stock', message: 'Sin stock por este momento. No se te cobró.' }, 409);
+        if(t !== 'pase'){ const rv = await HZ.reservaOk(costo * q).catch(() => ({ ok: true })); if(!rv.ok) return enviar(res, { ok: false, code: 'sin_stock', message: 'Sin stock por este momento. No se te cobró.' }, 409); }
         // ID y región de la cuenta (el pedido va solo a su región: SUR o US). Se cobra solo si su región tiene stock para esa cantidad.
         const v = await HZ.validar(sk[t].id, ff).catch(() => null);
         if(v && v.valido === false){
@@ -1611,6 +1617,7 @@ module.exports = async function handler(req, res){
       const items = Array.isArray(b.items) ? b.items : [];
       if(!items.length || items.length > 100) return enviar(res, { ok: false, code: 'solicitud', message: 'Tu pedido está vacío.' });
       const lim = items.map(x => ({ clave: String((x && x.clave) || '').slice(0, 40), ff_id: String((x && x.ff_id) || '').replace(/\s+/g, '') }));
+      if(lim.some(x => esLjReg(x.clave)) && !(await modsLeer(false)).lj_regalos) return enviar(res, { ok: false, code: 'sin_stock', message: 'Ese servidor no está disponible por ahora. Compra el Pase Booyah en el Servidor 1. No se te cobró.' }, 409);
       if(lim.some(x => esCoReg(x.clave)) && !(await modsLeer(false)).co_regalos) return enviar(res, { ok: false, code: 'sin_stock', message: 'Ese servidor no está disponible por ahora. Compra en otro servidor. No se te cobró.' }, 409);
       const idem = String(b.idem || '');
       if(!/^[A-Za-z0-9_-]{8,100}$/.test(idem)) return enviar(res, { ok: false, code: 'solicitud', message: 'Solicitud inválida. Recarga la página.' });

@@ -86,6 +86,24 @@ async function validar(productId, playerId){
   if(j.status === 'invalid') return Object.assign({ valido: false, motivo: j.reason, nombre: pl.name || '' }, reg);
   return null;
 }
+// ── Reserva de saldo para Pase Booyah: lo que NO sea pase (cajas, tokens, diamantes…) solo se compra si después queda al menos la reserva.
+//    La reserva (US$) se configura en el panel (hexz_cfg.reserva_pases) y la tienda la pone en global.__hzReserva.
+async function saldoUSD(forzar){
+  if(!DIRECTO()) return null;
+  const g = global.__hzSaldo; if(!forzar && g && Date.now() - g.t < 20000) return g.v;
+  let v = null;
+  try{ const r = await hx('/balance', null, 8000), j = r.json || {}; if(r.status === 200){ const n = Number(j.available_balance != null ? j.available_balance : (j.balance != null ? j.balance : (j.data && j.data.available_balance))); if(isFinite(n)) v = n; } }catch(e){}
+  if(v != null) global.__hzSaldo = { t: Date.now(), v };
+  return v;
+}
+// { ok, saldo, reserva, libre } · ok:false = comprar esto se comería la reserva de los pases. Si no se puede leer el saldo, deja pasar (lo cuida el proveedor).
+async function reservaOk(costoUsd){
+  const res = Number(global.__hzReserva) || 0; if(!(res > 0)) return { ok: true, reserva: 0 };
+  const s = await saldoUSD(); if(s == null) return { ok: true, reserva: res, saldo: null };
+  const libre = Math.round((s - res) * 10000) / 10000;
+  return { ok: s - (Number(costoUsd) || 0) >= res - 1e-9, saldo: s, reserva: res, libre };
+}
+
 async function proxyDirecto(b){
   try{
     if(b.action === 'estado'){
@@ -114,6 +132,7 @@ async function proxyDirecto(b){
     const pre = esPre(b.producto);
     const tope = pre ? 0 : (Number(b.precio_unit_max) > 0 ? Number(b.precio_unit_max) : (Number(b.precio_mxn) > 0 ? Number(b.precio_mxn) / (q * TC()) : 0));   // la preventa tiene su propio precio (no el del pase actual)
     if(tope > 0 && Number(it.precio) > tope + 1e-9) return { success: false, code: 'PURCHASE_FAILED', error: 'Precio en actualización (stock no disponible por ahora): el precio del servidor 2 subió a ' + it.precio, detalle: 'precio_cambio' };
+    if(sp[0] !== 'pase'){ const rv = await reservaOk(Number(it.precio) * q); if(!rv.ok) return { success: false, code: 'PURCHASE_FAILED', sin_stock: true, error: 'Saldo apartado para Pase Booyah: no se compra (libre US$ ' + rv.libre + ', costo US$ ' + (Number(it.precio) * q).toFixed(4) + ')' }; }
     const linea = { catalog_item_id: it.id, quantity: q, target_payload: { player_id: String(b.player_id || '') } }; if(pre) linea.reserve = true;
     const body = { items: [linea], note: ('CS|' + rf).slice(0, 100), on_failure: 'refund' };
     let r = await hx('/orders', { method: 'POST', body, idem: rf }, 50000).catch(() => ({ status: 0 }));
@@ -122,6 +141,7 @@ async function proxyDirecto(b){
     if((r.status === 200 || r.status === 201) && o){
       const st = MAPD[o.status] || 'PENDING';
       if(st === 'FAILED') return { success: false, code: 'PURCHASE_FAILED', error: 'El servidor 2 no pudo entregar' };
+      try{ if(global.__hzSaldo) global.__hzSaldo.v -= pre ? PRE_USD() : Number(it.precio) * q; }catch(e){}
       return { success: true, status: st, order_id: 'HZ-' + o.id, reference: o.reference_code || o.id, via: 'Servidor 2', costo_usd: pre ? PRE_USD() : Number(it.precio) * q, reserva: pre || undefined };
     }
     if(pre && (r.status === 409 || r.status === 400 || r.status === 422) && er.code && er.code !== 'insufficient_balance' && !/idempot/i.test(er.code)) return { success: false, code: 'PURCHASE_FAILED', error: 'No se pudo reservar: ' + String(er.message_es || er.message || er.code).slice(0, 140) };
@@ -235,4 +255,4 @@ async function proxy(b){
   }
 }
 
-module.exports = { esPre, PRE_USD, spDe, validar, directo: DIRECTO, configurado, catalogo, buscar, stock, stockDe, precioMxn, proxy, esHz, SRV, TC };
+module.exports = { saldoUSD, reservaOk, esPre, PRE_USD, spDe, validar, directo: DIRECTO, configurado, catalogo, buscar, stock, stockDe, precioMxn, proxy, esHz, SRV, TC };
