@@ -29,7 +29,8 @@ function hayStock(it){ const s = HZ.stockDe(it); return it.en_stock !== false &&
 // Para la acción "disponibilidad": { 110: true/false, ... }
 async function disponibilidad(){
   const c = await HZ.catalogo(); if(!c.ok) return null;
-  const out = {}; Object.keys(BASE_D).forEach(d => { const it = buscar(c.items, 'd' + d); out[BASE_D[d]] = !!(it && hayStock(it)); });
+  const rv = HZ.reservaOk ? await HZ.reservaOk(0).catch(() => null) : null, libre = rv && rv.reserva > 0 && rv.libre != null ? rv.libre : null;   // saldo apartado para Pase Booyah
+  const out = {}; Object.keys(BASE_D).forEach(d => { const it = buscar(c.items, 'd' + d); out[BASE_D[d]] = !!(it && hayStock(it) && (libre == null || libre >= Number(it.precio))); });
   return out;
 }
 // spec = { clave, q (cantidad a Hexz), tope (USD por unidad: lo máximo que se puede pagar sin perder) }

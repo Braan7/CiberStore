@@ -97,7 +97,23 @@ async function saldoUSD(forzar){
   return v;
 }
 // { ok, saldo, reserva, libre } · ok:false = comprar esto se comería la reserva de los pases. Si no se puede leer el saldo, deja pasar (lo cuida el proveedor).
+// Lee la reserva directo de Supabase (estado_config.hexz_cfg) cuando esta función no la tiene fresca: así funciona igual
+// desde api/recarga.js (diamantes, tarjetas) que desde api/comprar.js.
+async function reservaLeer(){
+  if(global.__hzReservaT && Date.now() - global.__hzReservaT < 60000) return;
+  const url = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/+$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE || process.env.SUPABASE_SECRET_KEY || process.env.SERVICE_ROLE_KEY || '';
+  if(!url || !key) return;
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 5000);
+  try{
+    const r = await fetch(url + '/rest/v1/estado_config?clave=eq.hexz_cfg&select=valor&limit=1', { headers: { apikey: key, Authorization: 'Bearer ' + key }, signal: ac.signal });
+    if(r.status !== 200) return;
+    const j = await r.json(); let v = Array.isArray(j) && j[0] ? j[0].valor : null; if(typeof v === 'string') v = JSON.parse(v);
+    global.__hzReserva = v && Number(v.reserva_pases) > 0 ? Number(v.reserva_pases) : 0; global.__hzReservaT = Date.now();
+  }catch(e){}finally{ clearTimeout(t); }
+}
 async function reservaOk(costoUsd){
+  await reservaLeer();
   const res = Number(global.__hzReserva) || 0; if(!(res > 0)) return { ok: true, reserva: 0 };
   const s = await saldoUSD(); if(s == null) return { ok: true, reserva: res, saldo: null };
   const libre = Math.round((s - res) * 10000) / 10000;
@@ -132,7 +148,7 @@ async function proxyDirecto(b){
     const pre = esPre(b.producto);
     const tope = pre ? 0 : (Number(b.precio_unit_max) > 0 ? Number(b.precio_unit_max) : (Number(b.precio_mxn) > 0 ? Number(b.precio_mxn) / (q * TC()) : 0));   // la preventa tiene su propio precio (no el del pase actual)
     if(tope > 0 && Number(it.precio) > tope + 1e-9) return { success: false, code: 'PURCHASE_FAILED', error: 'Precio en actualización (stock no disponible por ahora): el precio del servidor 2 subió a ' + it.precio, detalle: 'precio_cambio' };
-    if(sp[0] !== 'pase'){ const rv = await reservaOk(Number(it.precio) * q); if(!rv.ok) return { success: false, code: 'PURCHASE_FAILED', sin_stock: true, error: 'Saldo apartado para Pase Booyah: no se compra (libre US$ ' + rv.libre + ', costo US$ ' + (Number(it.precio) * q).toFixed(4) + ')' }; }
+    if(sp[0] !== 'pase'){ const rv = await reservaOk(Number(it.precio) * q); if(!rv.ok) return { success: false, code: 'PURCHASE_FAILED', sin_stock: true, error: 'Sin stock por este momento', detalle: 'saldo apartado para pases (libre US$ ' + rv.libre + ', costo US$ ' + (Number(it.precio) * q).toFixed(4) + ')' }; }
     const linea = { catalog_item_id: it.id, quantity: q, target_payload: { player_id: String(b.player_id || '') } }; if(pre) linea.reserve = true;
     const body = { items: [linea], note: ('CS|' + rf).slice(0, 100), on_failure: 'refund' };
     let r = await hx('/orders', { method: 'POST', body, idem: rf }, 50000).catch(() => ({ status: 0 }));
