@@ -1539,6 +1539,9 @@ module.exports = async function handler(req, res){
       if(j.alerta) AL.avisarFalla(j.code === 'llave' ? 'craft' : 'craft_jug', '🔴 CRAFTLAND: ' + j.alerta, j.code === 'llave' ? 'Revisa CRAFT_API_KEY en Vercel.' : 'El cliente vio «intenta de nuevo». Si se repite, avisa al proveedor.', 30 * 60000).catch(() => {});
       if(!j.ok) return enviar(res, { ok: false, code: j.code, message: j.message }, j.code === 'NOT_FOUND' ? 404 : j.code === 'id' ? 400 : 503);
       // Un perfil que ya tiene el Nick Verde (ya llegó a la meta de 60K) no puede pedir +60K, pero sí +120K y +240K (el proveedor lo confirma al hacer el pedido)
+      // Perfil de Craftland privado/oculto: no se puede pedir nada hasta que el jugador lo haga público
+      if(j.elegible === false && /priv|p[uú]blic|ocult|escond|fechad|hidden|closed/i.test(String(j.motivo_no || '')))
+        return enviar(res, { ok: false, code: 'perfil_privado', message: 'Tu perfil de Craftland no es público. Hazlo público en Free Fire y vuelve a consultar.', detalle: String(j.motivo_no).slice(0, 140), nick: j.nick || '' });
       // Según el proveedor: las cuentas con más de 60 mil seguidores solo aceptan los paquetes +60K, +120K y +240K (el Nick Verde básico no)
       const mas60 = j.elegible === false || (j.seguidores != null && j.seguidores >= 60000);
       const elegDe = n => !mas60 || n >= 60;
