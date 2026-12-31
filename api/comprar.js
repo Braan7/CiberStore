@@ -487,9 +487,9 @@ async function leerCatalogo(){
 // ═══════════ CRAFTLAND · 3 paquetes (+60k $200 · +120k $390 · +240k $585 MXN). Se crean solos en catalogo_checkout la primera vez,
 //   copiando las columnas del producto que ya existía (cl_nick). Después los precios se cambian en Admin → Productos y precios. ═══════════
 const CL_PAQ = [
-  { clave: 'cl_60', nivel: 60, nombre: 'Nick Verde · +60K seguidores', precio: 200 },
-  { clave: 'cl_120', nivel: 120, nombre: 'Nick Verde · +120K seguidores', precio: 390 },
-  { clave: 'cl_240', nivel: 240, nombre: 'Nick Verde · +240K seguidores', precio: 585 }
+  { clave: 'cl_60', nivel: 60, nombre: 'Nick Verde · +60K seguidores', precio: 280 },
+  { clave: 'cl_120', nivel: 120, nombre: 'Nick Verde · +120K seguidores', precio: 495 },
+  { clave: 'cl_240', nivel: 240, nombre: 'Nick Verde · +240K seguidores', precio: 590 }
 ];
 async function clAsegurar(){
   if(global.__clOk && Date.now() - global.__clOk < 600000) return;
@@ -502,6 +502,13 @@ async function clAsegurar(){
       return Object.assign(f, { clave: x.clave, srv: x.clave, nombre: x.nombre, precio: x.precio, activo: true, orden: (Number(base.orden) || 0) + 1 + i, mayoreo_min: null, mayoreo_precio: null }); });
     const w = await rest('catalogo_checkout', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: J(filas) });
     if(w.status >= 400) return;
+  }
+  // Precios nuevos (31 dic 2026), UNA sola vez: Nick Verde $250 · +60K $280 · +120K $495 · +240K $590. Después se cambian en el panel.
+  const CL_PV = 2, pv = await rest('estado_config?clave=eq.cl_precios_ver&select=valor');
+  if(pv.status < 400 && !(Array.isArray(pv.json) && pv.json[0] && Number(pv.json[0].valor) >= CL_PV)){
+    const P = { cl_nick: 250, cl_60: 280, cl_120: 495, cl_240: 590 }; let ok = true;
+    for(const k of Object.keys(P)){ const w = await rest('catalogo_checkout?clave=eq.' + k, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: J({ precio: P[k] }) }); if(w.status >= 400) ok = false; }
+    if(ok){ await rest('estado_config?on_conflict=clave', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: J([{ clave: 'cl_precios_ver', valor: String(CL_PV) }]) }); try{ delete global.__clq; delete global.__cat; }catch(e){} }
   }
   global.__clOk = Date.now();
 }
