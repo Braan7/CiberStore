@@ -271,4 +271,5 @@ async function proxy(b){
   }
 }
 
-module.exports = { saldoUSD, reservaOk, esPre, PRE_USD, spDe, validar, directo: DIRECTO, configurado, catalogo, buscar, stock, stockDe, precioMxn, proxy, esHz, SRV, TC };
+async function reservaUSD(){ await reservaLeer(); return Number(global.__hzReserva) || 0; }
+module.exports = { reservaUSD, saldoUSD, reservaOk, esPre, PRE_USD, spDe, validar, directo: DIRECTO, configurado, catalogo, buscar, stock, stockDe, precioMxn, proxy, esHz, SRV, TC };

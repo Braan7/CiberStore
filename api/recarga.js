@@ -29,6 +29,13 @@ const A = require('./_alerta.js');
 const BQ = require('./_bloqueo.js');
 const HF = require('./_hexzff.js');   // Free Fire por Hexz (FF_PROV=hexz)
 const HZ = require('./_hexz.js');
+// Saldo apartado para Pase Booyah (Admin → Productos y precios): con Hexz, lo que no sea pase solo se compra si después siguen quedando esos dólares
+async function reservaPases(costo, nombre){
+  if(!P.esHexz() || /booyah|\bpase\b/i.test(String(nombre || ''))) return true;
+  const res = await HZ.reservaUSD().catch(() => 0); if(!(res > 0)) return true;
+  const s = await A.leerSaldo().catch(() => null); if(s == null) return true;
+  return s - (Number(costo) || 0) >= res - 1e-9;
+}
 const P = require('./_prov.js');
 const PR = require('./_precios.js');   // aviso por Telegram cuando Hexz cambia precios en USD   // Central One o Hexz (CO_PROVEEDOR=hexz)
 const BASE = P.base();
@@ -651,6 +658,7 @@ module.exports = async function handler(req, res){
     // Protección de saldo con el proveedor: si queda poco (o no alcanza para este pedido) se pausa y se te avisa por Telegram
     const sp = await A.estado(d.precio);
     if(sp.pausa){ await A.avisarSaldoBajo(sp.saldo, sp.motivo); return enviar(res, NO_HECHO(sp.motivo === 'no_alcanza' ? 'Esta recarga no está disponible por ahora. Escríbenos por WhatsApp para activarla o pedirla manual.' : 'Recargas en pausa por unos minutos: estamos reponiendo saldo del sistema. Intenta de nuevo en un rato.', 'ENDPOINT_DISABLED')); }
+    if(!(await reservaPases(d.precio, d.item && d.item.name))) return enviar(res, NO_HECHO('Esta recarga no está disponible por ahora. Intenta más tarde o escríbenos por WhatsApp.', 'ENDPOINT_DISABLED'));
     if(LIM_DIA > 0 && rev.total + d.precio > LIM_DIA) return enviar(res, NO_HECHO('Recargas automáticas en pausa por hoy. Intenta más tarde o contacta al administrador', 'ENDPOINT_DISABLED'));
     if(LIM_USER_H > 0 && rev.delUsuario >= LIM_USER_H) return enviar(res, NO_HECHO('Alcanzaste el límite de recargas por hora. Intenta más tarde', 'ENDPOINT_DISABLED'));
 
@@ -701,6 +709,7 @@ async function comprarCombo(b, items, cliente, key, pid){
   if(!rev.existente){
     const sp = await A.estado(costo);
     if(sp.pausa){ await A.avisarSaldoBajo(sp.saldo, sp.motivo); return NO_HECHO('Este combo no está disponible por ahora. Escríbenos por WhatsApp para pedirlo. No se te cobró.', 'ENDPOINT_DISABLED'); }
+    if(!(await reservaPases(costo, 'combo'))) return NO_HECHO('Este combo no está disponible por ahora. Escríbenos por WhatsApp para pedirlo. No se te cobró.', 'ENDPOINT_DISABLED');
     if(LIM_DIA > 0 && rev.total + costo > LIM_DIA) return NO_HECHO('Este combo supera el límite de recargas automáticas de hoy. Escríbenos por WhatsApp. No se te cobró.', 'ENDPOINT_DISABLED');
     if(LIM_USER_H > 0 && rev.delUsuario >= LIM_USER_H) return NO_HECHO('Alcanzaste el límite de recargas por hora. Intenta más tarde', 'ENDPOINT_DISABLED');
   }
