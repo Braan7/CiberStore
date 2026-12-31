@@ -26176,7 +26176,7 @@ clPintar = function(){
   var res = document.getElementById('cl-res'); if(!res) return; clpCss2();
   var p = clPaqSel(), ok = CL.dispG !== false && clPaqUsable(p), alguno = (CL.paqs || []).some(clPaqUsable);
   var h = clPerfilHtml() + '<div class="cl-box"><b style="color:#fff">Nick Verde · Craftland</b>'
-    + '<div class="cl-pr cl-pr-s"><span>Paquete</span><b>' + clEsc(p ? clPaqEt(p) + ' seguidores' : '—') + '</b></div>'
+    + '<div class="cl-pr cl-pr-s"><span>Paquete</span><b>' + clEsc(p ? clPaqEt(p) : '—') + '</b></div>'
     + '<div class="cl-pr"><span>Precio</span><b>' + clM(p ? p.precio : CL.precio) + '</b></div>';
   if(CL.motivoNo) h += '<div class="cl-inf">' + clEsc(CL.motivoNo) + '</div>';
   if(ok) h += '<div class="sv-note" style="margin-bottom:.8rem"><span class="ic">⏳</span><div>Los seguidores llegan <b>poco a poco</b>; el tiempo depende del paquete. Sigue el avance en Mis pedidos de Craftland.</div></div><button type="button" class="d50-go" onclick="clComprar()">Comprar ' + clEsc(p ? clPaqEt(p) : '') + ' con saldo</button>';
@@ -26220,3 +26220,21 @@ clPintar = function(){
     hz2Total = function(){ var r = _t.apply(this, arguments); try{ if(HZ2.tipo === 'preventa'){ var bt = ckEl('hz2-buy'); if(bt && !HZ2.busy) bt.textContent = bt.textContent.replace('Comprar con saldo', 'Reservar con saldo'); var tu = ckEl('hz2-tu'); if(tu) tu.textContent = '1 pase · se entrega al iniciar la temporada'; } }catch(e){} return r; };
   }
 })();
+
+/* ═══ Craftland · paquetes en tarjetas 2×2 (Nick Verde, +60k, +120k, +240k) con existencias ═══ */
+function clPaqEt(p){ if(!p.nivel || p.nivel === 6) return 'Nick Verde'; return '+' + p.nivel + 'k seguidores'; }
+clPaqPintar = function(){
+  var c = document.getElementById('cl-paqs'); if(!c) return; clpCss2();
+  if(!document.getElementById('clp3-css')){ var st = document.createElement('style'); st.id = 'clp3-css';
+    st.textContent = '#cl-paqs .clp3{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}#cl-paqs .clp3 button{text-align:left;background:#0d131c;border:1px solid #23324a;border-radius:16px;padding:1rem .95rem;color:#e7eaf0;font-family:inherit;cursor:pointer;min-height:104px}'
+      + '#cl-paqs .clp3 b{display:block;font-size:1rem;font-weight:700;color:#f1f5f9}#cl-paqs .clp3 strong{display:block;font-size:1.3rem;font-weight:800;color:#38bdf8;margin:.35rem 0 .2rem;letter-spacing:-.01em}#cl-paqs .clp3 small{display:block;color:#8b96aa;font-size:.8rem}'
+      + '#cl-paqs .clp3 button.on{border:2px solid #f97316;padding:calc(1rem - 1px) calc(.95rem - 1px)}#cl-paqs .clp3 button.off{opacity:.45;cursor:default}#cl-paqs .clp3 button.off strong{color:#94a3b8;font-size:1rem}'
+      + '@media(max-width:360px){#cl-paqs .clp3 strong{font-size:1.1rem}#cl-paqs .clp3 button{padding:.85rem .75rem}}';
+    document.head.appendChild(st); }
+  if(!(CL.paqs || []).length){ c.innerHTML = '<div class="d50-msg' + (CL.paqErr ? ' ko' : '') + '">' + clEsc(CL.paqErr || 'Cargando paquetes…') + '</div>'; return; }
+  c.innerHTML = '<div class="clp3">' + CL.paqs.map(function(p){
+    var sin = p.disponible === false || p.unidades === 0, noEl = p.elegible === false, off = sin || noEl;
+    var pie = sin ? 'Sin stock' : (noEl ? 'No disponible para este ID' : (p.unidades != null ? clN(p.unidades) + ' disponible' + (p.unidades === 1 ? '' : 's') : 'Disponible'));
+    return '<button type="button" class="' + (p.clave === CL.sel ? 'on' : '') + (off ? ' off' : '') + '"' + (off ? ' aria-disabled="true"' : '') + ' onclick="clElegir(\'' + p.clave + '\')"><b>' + clEsc(clPaqEt(p)) + '</b><strong>' + clM(p.precio) + '</strong><small>' + clEsc(pie) + '</small></button>';
+  }).join('') + '</div>';
+};
