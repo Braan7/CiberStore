@@ -26159,9 +26159,10 @@ clConsultar = function(){
   var res = document.getElementById('cl-res'), btn = document.getElementById('cl-btn');
   if(!/^\d{6,15}$/.test(id)){ res.innerHTML = '<div class="d50-msg ko">Escribe un ID de Free Fire válido (solo números, de 6 a 15 dígitos).</div>'; return; }
   if(CL.busy) return; CL.busy = true; if(btn){ btn.disabled = true; btn.innerHTML = '<span class="rc-spin"></span> Consultando…'; }
-  res.innerHTML = '<div class="d50-msg">Consultando tu perfil…</div>';
+  clProgIni(res);
   ckApi('cl_check', { ff_id: id, clave: CL.sel || '' }, true).then(function(j){
-    CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; }
+    clProgFin(); CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; }
+    if(j && j.code === 'perfil_privado'){ CL.id = ''; res.innerHTML = clPrivadoHtml(j); return; }
     if(!j || !j.ok){ CL.id = ''; res.innerHTML = '<div class="d50-msg ko">' + clEsc((j && j.message) || 'No se pudo consultar. Intenta de nuevo.') + '</div>'; return; }
     CL.id = j.ff_id; CL.nick = j.nick || ''; CL.perfil = j.perfil || null; CL.seg = j.seguidores; CL.meta = j.meta; CL.faltan = j.faltan; CL.motivoNo = j.motivo_no || '';
     CL.dispG = !!j.disponible; CL.motivo = j.motivo || '';
@@ -26170,7 +26171,7 @@ clConsultar = function(){
     else CL.precio = Number(clPaqSel().precio) || CL.precio;
     try{ if(typeof ckSyncSaldo === 'function') ckSyncSaldo(j.saldo); }catch(e){}
     clPaqPintar(); clPintar();
-  }).catch(function(){ CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; } res.innerHTML = '<div class="d50-msg ko">Sin conexión. Intenta de nuevo.</div>'; });
+  }).catch(function(){ clProgFin(); CL.busy = false; if(btn){ btn.disabled = false; btn.textContent = 'Consultar ID'; } res.innerHTML = '<div class="d50-msg ko">Sin conexión. Intenta de nuevo.</div>'; });
 };
 clPintar = function(){
   var res = document.getElementById('cl-res'); if(!res) return; clpCss2();
@@ -26238,3 +26239,38 @@ clPaqPintar = function(){
     return '<button type="button" class="' + (p.clave === CL.sel ? 'on' : '') + (off ? ' off' : '') + '"' + (off ? ' aria-disabled="true"' : '') + ' onclick="clElegir(\'' + p.clave + '\')"><b>' + clEsc(clPaqEt(p)) + '</b><strong>' + clM(p.precio) + '</strong><small>' + clEsc(pie) + '</small></button>';
   }).join('') + '</div>';
 };
+
+/* ═══ Craftland · verificación con pasos (como el verificador del proveedor) y aviso de perfil privado ═══ */
+var CLPG = { t: null, i: 0 };
+var CLPG_PASOS = ['Localizando al jugador', 'Leyendo el perfil de Craftland', 'Revisando nivel y seguidores', 'Comprobando qué paquetes aplican'];
+function clProgCss(){
+  if(document.getElementById('clpg-css')) return; var st = document.createElement('style'); st.id = 'clpg-css';
+  st.textContent = '.clpg{border:1px solid rgba(148,163,184,.18);border-radius:16px;background:#0d131c;padding:1rem 1.05rem;margin:.9rem 0}.clpg-bar{height:7px;border-radius:9px;background:#1c2636;overflow:hidden;margin-bottom:.9rem}.clpg-bar b{display:block;height:100%;width:0;background:#3b82f6;border-radius:9px;transition:width .6s ease}'
+    + '.clpg ul{list-style:none;margin:0;padding:0}.clpg li{display:flex;align-items:center;gap:.65rem;padding:.38rem 0;color:#64748b;font-size:.93rem;font-weight:600}.clpg li.on{color:#e2e8f0}.clpg li.ok{color:#e2e8f0}'
+    + '.clpg li i{width:22px;height:22px;border-radius:50%;flex:none;border:2px solid #334155;display:flex;align-items:center;justify-content:center}.clpg li.on i{border-color:#1e293b;border-top-color:#60a5fa;animation:clpgr .8s linear infinite}.clpg li.ok i{border:0;background:#22c55e}.clpg li.ok i:after{content:"";width:9px;height:5px;border-left:2px solid #0b1220;border-bottom:2px solid #0b1220;transform:rotate(-45deg) translate(1px,-1px)}'
+    + '.clpg p{color:#8b96aa;font-size:.82rem;margin:.6rem 0 0}@keyframes clpgr{to{transform:rotate(360deg)}}'
+    + '.clpv{border:1px solid rgba(248,113,113,.28);border-radius:16px;background:#140e12;padding:1.1rem;margin:.9rem 0;text-align:center}.clpv svg{display:block;margin:.2rem auto .7rem}.clpv b{display:block;color:#fecaca;font-size:1.02rem}.clpv p{color:#cbd5e1;font-size:.88rem;line-height:1.5;margin:.45rem 0 .8rem}'
+    + '.clpv ol{text-align:left;margin:0 auto;padding:0 0 0 1.2rem;color:#cbd5e1;font-size:.86rem;line-height:1.6;max-width:320px}.clpv small{display:block;color:#8b96aa;font-size:.74rem;margin-top:.7rem}';
+  document.head.appendChild(st);
+}
+function clProgPintar(){
+  var c = document.getElementById('clpg'); if(!c) return; var i = CLPG.i, n = CLPG_PASOS.length;
+  c.querySelector('.clpg-bar b').style.width = Math.min(92, Math.round((i + 0.5) / n * 100)) + '%';
+  c.querySelector('ul').innerHTML = CLPG_PASOS.map(function(p, k){ return '<li class="' + (k < i ? 'ok' : (k === i ? 'on' : '')) + '"><i></i>' + clEsc(p) + '</li>'; }).join('');
+}
+function clProgIni(res){
+  clProgCss(); clearInterval(CLPG.t); CLPG.i = 0;
+  res.innerHTML = '<div class="clpg" id="clpg"><div class="clpg-bar"><b></b></div><ul></ul><p>Esto puede tardar unos segundos. No cierres la página.</p></div>';
+  clProgPintar();
+  CLPG.t = setInterval(function(){ if(CLPG.i < CLPG_PASOS.length - 1){ CLPG.i++; clProgPintar(); } }, 1800);
+}
+function clProgFin(){ clearInterval(CLPG.t); CLPG.t = null; }
+function clPrivadoHtml(j){
+  clProgCss();
+  var ilus = '<svg width="96" height="96" viewBox="0 0 96 96" fill="none" aria-hidden="true"><rect x="14" y="18" width="68" height="56" rx="10" fill="#1e293b"/><rect x="14" y="18" width="68" height="14" rx="10" fill="#334155"/><circle cx="34" cy="52" r="9" fill="#475569"/><rect x="48" y="45" width="24" height="5" rx="2.5" fill="#475569"/><rect x="48" y="55" width="16" height="5" rx="2.5" fill="#475569"/>'
+    + '<circle cx="70" cy="70" r="15" fill="#7f1d1d"/><rect x="63" y="68" width="14" height="10" rx="2" fill="#fecaca"/><path d="M66 68v-3a4 4 0 0 1 8 0v3" stroke="#fecaca" stroke-width="2.2" fill="none"/></svg>';
+  return '<div class="clpv">' + ilus + '<b>Tu perfil de Craftland no es público</b>'
+    + '<p>' + (j && j.nick ? 'Encontramos a <strong style="color:#fff">' + clEsc(j.nick) + '</strong>, pero ' : 'Encontramos tu cuenta, pero ') + 'no podemos ver tus seguidores. Hazlo público y vuelve a consultar:</p>'
+    + '<ol><li>Abre Free Fire y entra a <strong style="color:#fff">Craftland</strong>.</li><li>Ve a tu perfil de creador.</li><li>Cambia la privacidad a <strong style="color:#fff">Público</strong>.</li><li>Regresa aquí y toca <strong style="color:#fff">Consultar ID</strong>.</li></ol>'
+    + '<small>No se te cobró nada.</small></div>';
+}
