@@ -881,6 +881,18 @@ module.exports = async function handler(req, res){
       const code = String(b.code || '').replace(/^CL-/i, '').slice(0, 60), c = (global.__sgc || (global.__sgc = new Map())), x = c.get(code);
       if(x && Date.now() - x.t < 8000) return enviar(res, x.v);
       const v = await CRAFT.seguir(code).catch(() => ({ ok: false, code: 'proveedor', message: 'No se pudo consultar. Intenta en un momento.' }));
+      // Perfil del jugador para la tarjeta (foto, nivel, likes, región): se lee una vez cada 10 min por ID
+      if(v.ok && v._pid){
+        const P = (global.__segPf || (global.__segPf = new Map())), pc = P.get(v._pid);
+        let pf = pc && Date.now() - pc.t < 600000 ? pc.pf : null;
+        if(!pf){
+          const [jj, fp] = await Promise.all([conTope(CRAFT.jugador(v._pid).catch(() => null), 7000), conTope(ffPerfilDe(v._pid).catch(() => null), 7000)]);
+          const q = fp && fp.ok ? fp.perfil : {};
+          pf = { avatar: q.avatar || null, region: q.region || null, nivel: q.nivel != null ? q.nivel : (jj && jj.ok ? jj.nivel : null), likes: q.likes != null ? q.likes : null };
+          if(P.size > 500) P.clear(); P.set(v._pid, { t: Date.now(), pf });
+        }
+        v.perfil = pf; if(v.nivel == null) v.nivel = pf.nivel; if(v.likes == null) v.likes = pf.likes;
+      }
       if(v.ok || v.code === 'no_existe'){ if(c.size > 500) c.clear(); c.set(code, { t: Date.now(), v }); }
       return enviar(res, v);
     }

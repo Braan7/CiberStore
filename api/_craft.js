@@ -176,11 +176,13 @@ async function seguir(code){
   if(r.status !== 200 || !r.json || !r.json.order) return { ok: false, code: 'proveedor', message: 'No se pudo consultar. Intenta en un momento.' };
   const o = r.json.order, st = String(o.status || '').toLowerCase(), est = mapEstado(st), pid = String(o.player_id || '');
   const n = v => isFinite(Number(v)) ? Number(v) : null;
-  return { ok: true, estado: est === 'COMPLETED' ? 'completado' : est === 'FAILED' ? 'fallido' : (st === 'analise' ? 'revision' : st === 'fila' || st === 'criando' ? 'fila' : 'enviando'),
+  const out = { ok: true, estado: est === 'COMPLETED' ? 'completado' : est === 'FAILED' ? 'fallido' : (st === 'analise' ? 'revision' : st === 'fila' || st === 'criando' ? 'fila' : 'enviando'),
     texto: TXT_ES[st] || 'En proceso', nick: o.nick ? String(o.nick).slice(0, 40) : '', jugador: pid.length > 5 ? pid.slice(0, 3) + '••••' + pid.slice(-2) : pid,
     hecho: n(o.done), total: n(o.total), faltan: n(o.left), pct: Math.max(0, Math.min(100, n(o.percent) || 0)),
     creado: o.created ? Number(o.created) * 1000 : null, terminado: o.finished ? Number(o.finished) * 1000 : null,
     antes: n(o.followers_before != null ? o.followers_before : (o.before != null ? o.before : o.start)), nivel: n(o.player_level != null ? o.player_level : o.level_player), likes: n(o.likes) };
+  Object.defineProperty(out, '_pid', { value: pid, enumerable: false });   // el ID completo NO se manda al navegador (solo sirve para leer el perfil en el servidor)
+  return out;
 }
 
 // Para api/comprar.js (llamarProveedor): misma interfaz que api/recarga.js
