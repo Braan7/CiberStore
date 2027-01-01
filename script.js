@@ -25889,7 +25889,7 @@ function segCss(){
 function segAbrir(code){
   code = String(code || '').replace(/^CL-/i, ''); if(!code) return; clmCss();
   var o = document.getElementById('seg-ov'); if(!o){ o = document.createElement('div'); o.id = 'seg-ov'; document.body.appendChild(o); }
-  SEG.code = code; SEG.d = null; o.classList.add('on'); document.body.style.overflow = 'hidden';
+  SEG.code = code; SEG.d = null; SEG.mu = null; SEG._m = null; o.classList.add('on'); document.body.style.overflow = 'hidden';
   try{ var u = new URL(location.href); if(u.searchParams.get('seguir') !== code){ u.searchParams.set('seguir', code); history.replaceState(null, '', u.toString()); } }catch(e){}
   segPintar(); segCargar();
 }
@@ -26274,3 +26274,120 @@ function clPrivadoHtml(j){
     + '<ol><li>Abre Free Fire y entra a <strong style="color:#fff">Craftland</strong>.</li><li>Ve a tu perfil de creador.</li><li>Cambia la privacidad a <strong style="color:#fff">Público</strong>.</li><li>Regresa aquí y toca <strong style="color:#fff">Consultar ID</strong>.</li></ol>'
     + '<small>No se te cobró nada.</small></div>';
 }
+
+/* ═══ Seguimiento de Craftland v2 (como el del proveedor, con marca CIBERSTORE): jugador, progreso por pasos, velocidad en vivo y detalles ═══ */
+function segMuestras(code){ try{ var v = JSON.parse(localStorage.getItem('cs_seg_' + code) || '[]'); return Array.isArray(v) ? v : []; }catch(e){ return []; } }
+function segGuardarMuestra(code, d){
+  if(!d || !d.ok || d.hecho == null) return segMuestras(code);
+  var m = segMuestras(code), t = Date.now(), u = m[m.length - 1];
+  if(!u || u.h !== d.hecho || t - u.t > 60000) m.push({ t: t, h: d.hecho });
+  var lim = t - 6 * 3600000; m = m.filter(function(x){ return x.t >= lim; }).slice(-400);
+  try{ localStorage.setItem('cs_seg_' + code, JSON.stringify(m)); }catch(e){}
+  return m;
+}
+// por minuto en los últimos 15 min + eventos (+N seguidores) + promedio, pico y pausas
+function segVelocidad(m){
+  var ahora = Date.now(), min = 60000, n = 15, cubos = []; for(var i = 0; i < n; i++) cubos.push(0);
+  var ev = [], pausas = 0, sin = 0;
+  for(var k = 1; k < m.length; k++){
+    var dh = m[k].h - m[k - 1].h, dt = m[k].t - m[k - 1].t;
+    if(dh > 0){ ev.push({ t: m[k].t, n: dh }); var b = n - 1 - Math.floor((ahora - m[k].t) / min); if(b >= 0 && b < n) cubos[b] += dh; sin = 0; }
+    else { sin += dt; if(sin >= 5 * min && sin - dt < 5 * min) pausas++; }
+  }
+  var obs = m.length > 1 ? (m[m.length - 1].t - m[0].t) / min : 0, gan = m.length > 1 ? m[m.length - 1].h - m[0].h : 0;
+  return { cubos: cubos, ev: ev.slice(-6).reverse(), prom: obs >= 1 ? gan / obs : null, pico: Math.max.apply(null, cubos), pausas: pausas, actual: cubos[n - 1] || cubos[n - 2] || 0, midiendo: obs < 1 };
+}
+function segTiempo(ms){
+  if(!(ms > 0) || !isFinite(ms)) return null; var m = Math.round(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  return d ? '~' + d + ' d ' + h + ' h' : (h ? '~' + h + ' h ' + mm + ' min' : '~' + Math.max(1, mm) + ' min');
+}
+function segTiempoLargo(ms){
+  if(!(ms > 0) || !isFinite(ms)) return null; var m = Math.round(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  return 'unos ' + (d ? d + ' día' + (d > 1 ? 's' : '') + (h ? ' y ' + h + ' hora' + (h > 1 ? 's' : '') : '') : (h ? h + ' hora' + (h > 1 ? 's' : '') + (mm ? ' y ' + mm + ' min' : '') : Math.max(1, mm) + ' minutos'));
+}
+function segGrafica(c){
+  var W = 300, H = 120, px = 30, py = 8, max = Math.max(10, Math.max.apply(null, c)), paso = max <= 10 ? 5 : max <= 50 ? 25 : max <= 150 ? 50 : Math.ceil(max / 3 / 50) * 50, top = Math.ceil(max / paso) * paso;
+  var x = function(i){ return px + (W - px - 4) * i / (c.length - 1); }, y = function(v){ return py + (H - py - 18) * (1 - v / top); };
+  var pts = c.map(function(v, i){ return x(i).toFixed(1) + ',' + y(v).toFixed(1); }), g = '';
+  for(var v = 0; v <= top; v += paso) g += '<line x1="' + px + '" x2="' + (W - 4) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="#1e2a3b" stroke-width="1"/><text x="' + (px - 6) + '" y="' + (y(v) + 3.5).toFixed(1) + '" text-anchor="end" fill="#6b7a90" font-size="9">' + v + '</text>';
+  var ul = c.length - 1;
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block;margin-top:.4rem" aria-hidden="true">' + g
+    + '<polygon points="' + x(0).toFixed(1) + ',' + y(0).toFixed(1) + ' ' + pts.join(' ') + ' ' + x(ul).toFixed(1) + ',' + y(0).toFixed(1) + '" fill="rgba(56,189,248,.12)"/>'
+    + '<polyline points="' + pts.join(' ') + '" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'
+    + '<circle cx="' + x(ul).toFixed(1) + '" cy="' + y(c[ul]).toFixed(1) + '" r="4" fill="#e0f2fe" stroke="#38bdf8" stroke-width="2"/>'
+    + '<text x="' + px + '" y="' + (H - 3) + '" fill="#6b7a90" font-size="9">hace 15 min</text><text x="' + (W - 4) + '" y="' + (H - 3) + '" text-anchor="end" fill="#6b7a90" font-size="9">ahora</text></svg>';
+}
+function segCss2(){
+  if(document.getElementById('seg2-css')) return; var st = document.createElement('style'); st.id = 'seg2-css';
+  st.textContent = '.sg2-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem}.sg2-chip{display:inline-flex;align-items:center;gap:.4rem;border:1px solid #23466b;background:#0e1d2e;color:#7dd3fc;border-radius:999px;padding:.35rem .8rem;font-size:.8rem;font-weight:700}.sg2-chip i{width:8px;height:8px;border-radius:50%;background:currentColor}'
+    + '.sg2-chip.ok{border-color:#1f5138;background:#0d2119;color:#86efac}.sg2-chip.ko{border-color:#5b2424;background:#1d1010;color:#fca5a5}.sg2-chip.pe{border-color:#5a4a1c;background:#1c170b;color:#fcd34d}'
+    + '.sg2-c{background:#0f1622;border:1px solid #1d2838;border-radius:18px;padding:1.05rem 1.05rem;margin-bottom:.8rem}.sg2-k{font-size:.72rem;letter-spacing:.13em;text-transform:uppercase;color:#7f8aa0;font-weight:700}'
+    + '.sg2-pl{display:flex;align-items:center;gap:.9rem}.sg2-av{position:relative;width:74px;height:74px;border-radius:16px;background:#1d2b40;flex:none;display:flex;align-items:center;justify-content:center;color:#cbd5e1;font-size:1.6rem;font-weight:800;overflow:visible}.sg2-av img{width:100%;height:100%;object-fit:cover;border-radius:16px}'
+    + '.sg2-nv{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);background:#0b1220;border:1px solid #23324a;color:#fcd34d;font-size:.7rem;font-weight:800;border-radius:999px;padding:.12rem .5rem;white-space:nowrap}'
+    + '.sg2-pl .tx{flex:1;min-width:0}.sg2-pl .tx b{display:block;color:#fff;font-size:1.15rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sg2-pl .tx small{color:#93a0b5;font-size:.82rem}.sg2-lk{text-align:center;color:#e2e8f0;font-weight:800;font-size:.86rem}.sg2-lk span{display:flex;width:46px;height:46px;border-radius:50%;border:1px solid #23466b;align-items:center;justify-content:center;color:#7dd3fc;margin:0 auto .25rem}'
+    + '.sg2-pc{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin:.35rem 0 .6rem}.sg2-pc b{font-size:2.5rem;font-weight:800;color:#fff;letter-spacing:-.02em;line-height:1}.sg2-pc small{color:#93a0b5;font-size:.86rem}'
+    + '.sg2-bar{height:10px;border-radius:99px;background:#0a101a;overflow:hidden}.sg2-bar b{display:block;height:100%;background:#38bdf8;border-radius:99px;transition:width .6s}.sg2-bar.ok b{background:#22c55e}.sg2-bar.ko b{background:#ef4444}'
+    + '.sg2-g{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.8rem}.sg2-g div{background:#0b121c;border-radius:12px;padding:.65rem .4rem;text-align:center}.sg2-g b{display:block;color:#fff;font-size:1.05rem;font-weight:800}.sg2-g small{color:#7f8aa0;font-size:.74rem}'
+    + '.sg2-st{display:flex;justify-content:space-between;position:relative;margin-top:.9rem}.sg2-st:before{content:"";position:absolute;left:12%;right:12%;top:12px;height:2px;background:#1e2a3b}.sg2-st div{position:relative;flex:1;text-align:center;font-size:.74rem;color:#6b7a90;font-weight:600}.sg2-st i{display:flex;width:24px;height:24px;margin:0 auto .3rem;border-radius:50%;border:2px solid #2a3850;background:#0f1622;align-items:center;justify-content:center}'
+    + '.sg2-st .ok{color:#e2e8f0}.sg2-st .ok i{background:#38bdf8;border-color:#38bdf8}.sg2-st .ok i:after{content:"";width:8px;height:4px;border-left:2px solid #0b1220;border-bottom:2px solid #0b1220;transform:rotate(-45deg) translate(1px,-1px)}.sg2-st .on{color:#7dd3fc}.sg2-st .on i{border-color:#7dd3fc}.sg2-st .ko{color:#fca5a5}.sg2-st .ko i{border-color:#ef4444;background:#3b1414}'
+    + '.sg2-vh{display:flex;align-items:center;justify-content:space-between}.sg2-vv{display:flex;align-items:baseline;gap:.5rem;margin-top:.3rem}.sg2-vv b{font-size:2.2rem;font-weight:800;color:#7dd3fc;line-height:1}.sg2-vv small{color:#cbd5e1;font-size:.9rem;font-weight:600}'
+    + '.sg2-ev{list-style:none;margin:0;padding:0}.sg2-ev li{display:flex;align-items:center;gap:.6rem;padding:.62rem 0;border-bottom:1px solid #1a2433;font-size:.92rem}.sg2-ev li:last-child{border-bottom:0}.sg2-ev i{width:8px;height:8px;border-radius:50%;background:#22c55e;flex:none}.sg2-ev b{color:#86efac}.sg2-ev span{flex:1;color:#e2e8f0;font-weight:600}.sg2-ev small{color:#7f8aa0;font-size:.78rem}'
+    + '.sg2-mini{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-bottom:.8rem}.sg2-mini div{background:#0f1622;border:1px solid #1d2838;border-radius:14px;padding:.75rem .4rem;text-align:center}.sg2-mini b{display:block;color:#fff;font-size:1.1rem;font-weight:800}.sg2-mini small{color:#7f8aa0;font-size:.74rem}'
+    + '.sg2-dt div{display:flex;justify-content:space-between;gap:1rem;padding:.72rem 0;border-bottom:1px solid #1a2433;font-size:.9rem}.sg2-dt div:last-child{border-bottom:0}.sg2-dt span{color:#8b96aa}.sg2-dt b{color:#f1f5f9;text-align:right;font-weight:700}'
+    + '.sg2-nota{color:#8b96aa;font-size:.82rem;text-align:center;padding:.6rem 0 .1rem}';
+  document.head.appendChild(st);
+}
+segPintar = function(){
+  var o = document.getElementById('seg-ov'); if(!o) return; segCss(); segCss2(); var d = SEG.d;
+  var cerrar = '<button type="button" class="seg-x" onclick="segCerrar()">' + (typeof authSession !== 'undefined' && authSession ? 'Cerrar' : 'Ir a la tienda') + '</button>';
+  if(!d || !d.ok){
+    o.innerHTML = '<div class="seg-w"><div class="seg-top"><div class="seg-logo">CIBER<span>STORE</span></div>' + cerrar + '</div><div class="sg2-c"><div class="sg2-k">Seguimiento</div><div class="seg-h">' + segEsc(!d ? 'Consultando tu pedido…' : (d.code === 'no_existe' ? 'Pedido no encontrado' : 'No disponible ahora')) + '</div>' + (d && d.message ? '<div class="seg-sub">' + segEsc(d.message) + '</div>' : '') + '</div></div>';
+    return;
+  }
+  if(SEG.hora && SEG._m !== SEG.hora){ SEG._m = SEG.hora; SEG.mu = segGuardarMuestra(SEG.code, d); } else if(!SEG.mu) SEG.mu = segMuestras(SEG.code);
+  var est = d.estado, fin = est === 'completado', ko = est === 'fallido', pct = fin ? 100 : Math.max(0, Math.min(100, Number(d.pct) || 0));
+  var chip = fin ? ['ok', 'Completado'] : ko ? ['ko', 'Detenido'] : est === 'fila' ? ['pe', 'En cola'] : est === 'revision' ? ['pe', 'En revisión'] : ['', 'En curso'];
+  var pf = d.perfil || {}, nick = d.nick || 'Tu pedido', ini = segEsc(String(nick).trim().charAt(0).toUpperCase() || '?');
+  var av = pf.avatar && /^https:\/\//.test(pf.avatar) ? '<img src="' + segEsc(pf.avatar) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()">' : ini;
+  var nivel = d.nivel != null ? d.nivel : pf.nivel, likes = d.likes != null ? d.likes : pf.likes;
+  var V = segVelocidad(SEG.mu || []), edadMin = d.creado ? (Date.now() - d.creado) / 60000 : 0;
+  var rate = V.prom != null && V.prom > 0 ? V.prom : (edadMin > 1 && d.hecho > 0 ? d.hecho / edadMin : null);
+  var resta = !fin && !ko && rate && d.faltan > 0 ? d.faltan / rate * 60000 : null;
+  var pct2 = (Math.round(pct * 100) / 100).toLocaleString('es-MX', { minimumFractionDigits: pct % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  var pasos = [['Creado', 0], ['En cola', 1], ['Enviando', 2], ['Completado', 3]], act = fin ? 4 : est === 'fila' ? 1 : 2;
+  var stp = pasos.map(function(p){ var c = ko && p[1] === act ? 'ko' : (p[1] < act ? 'ok' : (p[1] === act ? 'on' : '')); return '<div class="' + c + '"><i></i>' + (ko && p[1] === act ? 'Detenido' : (est === 'revision' && p[1] === 2 ? 'En revisión' : p[0])) + '</div>'; }).join('');
+  var fmt = function(t){ return new Date(t).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', hour12:false }); };
+  var hace = function(t){ var m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'ahora' : 'hace ' + m + ' min'; };
+  var h = '<div class="seg-w"><div class="sg2-top"><div class="seg-logo">CIBER<span>STORE</span></div><span class="sg2-chip ' + chip[0] + '"><i></i>' + chip[1] + '</span></div>'
+    // jugador
+    + '<div class="sg2-c"><div class="sg2-pl"><div class="sg2-av">' + av + (nivel != null ? '<span class="sg2-nv">Nv. ' + segEsc(nivel) + '</span>' : '') + '</div><div class="tx"><b>' + segEsc(nick) + '</b><small>' + (pf.region ? segEsc(pf.region) + ' · ' : '') + 'ID ' + segEsc(d.jugador || '—') + '</small></div>'
+    + (likes != null ? '<div class="sg2-lk"><span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3z"/><path d="M7 10l4-7a2.5 2.5 0 0 1 3 2.8L13.3 9H19a2 2 0 0 1 2 2.3l-1.2 7.6A2.5 2.5 0 0 1 17.3 21H7"/></svg></span>' + segN(likes) + '</div>' : '') + '</div></div>'
+    // progreso
+    + '<div class="sg2-c"><div class="sg2-k">Progreso del pedido</div><div class="sg2-pc"><b>' + pct2 + '%</b><small>' + segN(d.hecho) + ' de ' + segN(d.total) + '</small></div>'
+    + '<div class="sg2-bar' + (fin ? ' ok' : ko ? ' ko' : '') + '"><b style="width:' + Math.max(pct, pct > 0 ? 1 : 0) + '%"></b></div>'
+    + '<div class="sg2-g"><div><b>' + segN(d.hecho) + '</b><small>enviados</small></div><div><b>' + segN(d.faltan) + '</b><small>faltan</small></div><div><b>' + (fin ? 'Listo' : ko ? '—' : (segTiempo(resta) || '…')) + '</b><small>' + (fin ? 'terminado' : 'restante') + '</small></div></div>'
+    + '<div class="sg2-st">' + stp + '</div></div>';
+  // velocidad
+  if(!fin && !ko){
+    var llegando = V.actual > 0 || (V.ev[0] && Date.now() - V.ev[0].t < 5 * 60000);
+    h += '<div class="sg2-c"><div class="sg2-vh"><div class="sg2-k">Velocidad</div><span class="sg2-chip ' + (llegando ? 'ok' : 'pe') + '" style="font-size:.74rem"><i></i>' + (V.midiendo ? 'Midiendo' : (llegando ? 'Llegando' : 'En pausa')) + '</span></div>'
+      + '<div class="sg2-vv"><b>' + segN(V.actual) + '</b><small>seguidores por minuto</small></div>' + segGrafica(V.cubos) + '</div>';
+    h += '<div class="sg2-c"><ul class="sg2-ev">' + (V.ev.length ? V.ev.map(function(e){ return '<li><i></i><span><b>+' + segN(e.n) + '</b> seguidores</span><small>' + fmt(e.t) + ' · ' + hace(e.t) + '</small></li>'; }).join('') : '<li style="justify-content:center;color:#8b96aa;font-weight:500">Midiendo la llegada de seguidores… deja esta página abierta.</li>') + '</ul>'
+      + '<div class="sg2-nota">' + (V.midiendo ? 'Las cifras se van llenando mientras tengas abierto el seguimiento.' : (V.pausas ? 'Hubo ' + V.pausas + ' pausa' + (V.pausas > 1 ? 's' : '') + '; los envíos siguen su curso.' : 'Todo en marcha: seguidores llegando sin pausas.')) + '</div></div>';
+    h += '<div class="sg2-mini"><div><b>' + (V.prom != null ? segN(Math.round(V.prom)) : (rate ? segN(Math.round(rate)) : '—')) + '</b><small>prom. / min</small></div><div><b>' + segN(V.pico) + '</b><small>pico / min</small></div><div><b>' + segN(V.pausas) + '</b><small>pausas</small></div></div>';
+  }
+  if(ko) h += '<div class="sg2-c" style="border-color:#5b2424"><div class="sg2-nota" style="color:#fca5a5">El pedido no se pudo completar. Si pagaste con saldo, se te devuelve automáticamente.</div></div>';
+  // detalles
+  var f2 = function(t){ var x = new Date(t); return x.toLocaleDateString('es-MX', { day:'2-digit', month:'2-digit' }) + ' a las ' + x.toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', hour12:false }); };
+  h += '<div class="sg2-c"><div class="sg2-k">Detalles del pedido</div><div class="sg2-dt">'
+    + '<div><span>Ítem</span><b>' + segEsc(d.total >= 100000 ? 'Craftland · +' + Math.round(d.total / 1000) + 'K seguidores' : 'Nick Verde · Craftland') + '</b></div>'
+    + (d.antes != null ? '<div><span>Seguidores antes</span><b>' + segN(d.antes) + '</b></div>' : '')
+    + (d.creado ? '<div><span>Pedido hecho</span><b>' + f2(d.creado) + '</b></div>' : '')
+    + (d.terminado ? '<div><span>Terminado</span><b>' + f2(d.terminado) + '</b></div>' : (resta ? '<div><span>Tiempo restante</span><b>' + segEsc(segTiempoLargo(resta)) + ' (estimado)</b></div>' : ''))
+    + '</div></div>';
+  // compartir
+  h += '<div class="sg2-c"><div class="sg2-k">Compartir seguimiento</div><div class="seg-b" style="margin-top:.7rem"><button type="button" class="p" onclick="segCompartir()">Compartir</button><button type="button" onclick="segCopiar()">Copiar link</button></div><div class="seg-lnk">' + segEsc(segUrl(SEG.code)) + '</div></div>'
+    + '<div class="seg-n">Se actualiza solo cada 15 segundos' + (SEG.hora ? ' · última vez ' + SEG.hora.toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false }) : '') + '<br>Los seguidores llegan poco a poco. ¿Dudas? Escríbenos por WhatsApp desde ciberstore.lat</div>'
+    + '<div style="text-align:center;margin-top:.8rem">' + cerrar + '</div></div>';
+  o.innerHTML = h;
+};
